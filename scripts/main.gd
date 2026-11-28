@@ -94,6 +94,8 @@ func _ready() -> void:
 	hud.terminar_turno_pedido.connect(_pedir_terminar_turno)
 	hud.nuevo_mapa_pedido.connect(nuevo_mapa)
 	reglas.unidad_atacada.connect(func(a, _o, _d, _c): if a.equipo == "azul": evento.emit("ataque", a))
+	reglas.unidad_atacada.connect(func(a, _o, _d, critico): if a.equipo == "azul" and critico: _logro("golpe_critico"))
+	reglas.habilidad_usada.connect(func(nombre, equipo): if equipo == "azul" and nombre == "nuclear": _logro("nuclear"))
 	reglas.ciudad_capturada.connect(func(_c, e): evento.emit("capturada", e))
 	if modo_prueba:
 		_cargar_mapa_de_prueba()
@@ -208,8 +210,27 @@ func continuar_partida() -> bool:
 	return true
 
 
+## ¿Esta partida cuenta para el progreso? (no el tutorial, ni las pruebas, ni el truco del dinero)
+func _cuenta_progreso() -> bool:
+	return _guardable and not modo_prueba and tutorial == null and not Reglas.dinero_infinito
+
+
+## Desbloquea un logro y avisa en pantalla.
+func _logro(id: String) -> void:
+	if _cuenta_progreso() and Progreso.desbloquear(id):
+		hud.mostrar_aviso("★ Logro: %s" % Progreso.nombre_de(id), 4.0)
+
+
+func _revisar_veteranos() -> void:
+	for u in mapa.unidades_de("azul"):
+		if u.rango >= Unidad.MAX_RANGO:
+			_logro("veterano")
+			return
+
+
 ## Guarda la partida al empezar el turno del jugador (solo partidas normales).
 func _autoguardar() -> void:
+	_revisar_veteranos()
 	if _guardable and not modo_prueba and tutorial == null and not juego_terminado:
 		Guardado.guardar(self)
 
@@ -1493,10 +1514,35 @@ func terminar_partida(ganador: String) -> void:
 		Guardado.borrar()  # la partida terminó: ya no hay nada que continuar
 	_cerrar_menu()
 	deseleccionar()
-	hud.mostrar_fin(ganador, _texto_estadisticas())
+	var nuevos: Array = []
+	if _cuenta_progreso():
+		_revisar_veteranos()
+		nuevos = Progreso.registrar_partida({"ganador": ganador, "motivo": _motivo_victoria(ganador),
+			"turnos": numero_turno, "dificultad": Config.dificultad, "niebla": mapa.niebla_activa,
+			"azul": reglas.estadisticas.get("azul", {})})
+	# La pantalla final casi no tiene espacio: si hay logros nuevos, uno de ellos reemplaza una fila.
+	var texto := _texto_estadisticas(not nuevos.is_empty())
+	if nuevos.size() == 1:
+		texto += "\n★ Logro nuevo: %s" % Progreso.nombre_de(nuevos[0])
+	elif nuevos.size() > 1:
+		texto += "\n★ %d logros nuevos (míralos en Logros)" % nuevos.size()
+	hud.mostrar_fin(ganador, texto)
 
 
-func _texto_estadisticas() -> String:
+## Cómo ganó "ganador": "conquista" (capturó el Centro Urbano), "demolicion" (lo destruyó)
+## o "aniquilacion" (se quedó sin ejército).
+func _motivo_victoria(ganador: String) -> String:
+	var rival := reglas.otro_equipo(ganador)
+	var centro: Vector2i = reglas._cuarteles.get(rival, Vector2i(-1, -1))
+	if mapa.en_mapa(centro) and mapa.dueno_en(centro) != rival:
+		return "conquista"
+	if reglas.vida_centro.get(rival, 1) <= 0:
+		return "demolicion"
+	return "aniquilacion"
+
+
+## Texto de la pantalla final. Con sin_compradas se quita esa fila para dejar espacio a un logro nuevo.
+func _texto_estadisticas(sin_compradas := false) -> String:
 	if reglas.estadisticas.is_empty():
 		return ""
 	var a: Dictionary = reglas.estadisticas["azul"]
@@ -1506,10 +1552,11 @@ func _texto_estadisticas() -> String:
 		["Unidades destruidas", a["destruidas"], r["destruidas"]],
 		["Unidades perdidas", a["perdidas"], r["perdidas"]],
 		["Ciudades capturadas", a["capturadas"], r["capturadas"]],
-		["Unidades compradas", a["compradas"], r["compradas"]],
-		["Habilidades usadas", a["habilidades"], r["habilidades"]],
-		["Dinero gastado", "$%d" % a["gastado"], "$%d" % r["gastado"]],
 	]
+	if not sin_compradas:
+		filas.append(["Unidades compradas", a["compradas"], r["compradas"]])
+	filas.append(["Habilidades usadas", a["habilidades"], r["habilidades"]])
+	filas.append(["Dinero gastado", "$%d" % a["gastado"], "$%d" % r["gastado"]])
 	var texto := "Turnos: %d   ·   Dificultad: %s\n" % [numero_turno, Datos.DIFICULTADES[Config.dificultad]["nombre"]]
 	for f in filas:
 		texto += "%-20s %6s %6s\n" % [f[0], str(f[1]), str(f[2])]

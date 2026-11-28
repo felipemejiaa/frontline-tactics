@@ -5,6 +5,7 @@ extends Control
 
 
 var _ajustes: PanelAjustes
+var _logros: PanelLogros
 
 
 func _ready() -> void:
@@ -41,19 +42,33 @@ func _on_continuar() -> void:
 	get_tree().change_scene_to_file("res://scenes/main.tscn")
 
 
-## Botón "Ajustes" (entre "Cómo jugar" y "Salir") y su pantalla.
+## Fila con "Logros" y "Ajustes" (entre "Cómo jugar" y "Salir") y sus pantallas.
 func _crear_ajustes() -> void:
-	var boton := Button.new()
-	boton.text = "Ajustes"
-	boton.name = "BotonAjustes"
-	boton.custom_minimum_size = Vector2(140, 24)
-	boton.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	Progreso.cargar()
+	var fila := HBoxContainer.new()
+	fila.name = "FilaLogrosAjustes"
+	fila.add_theme_constant_override("separation", 4)
+	fila.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var lista := %BotonSalir.get_parent()
-	lista.add_child(boton)
-	lista.move_child(boton, %BotonSalir.get_index())
+	lista.add_child(fila)
+	lista.move_child(fila, %BotonSalir.get_index())
+	var b_logros := _boton_fila(fila, "BotonLogros", "Logros (%d/%d)" % [Progreso.cuantos(), Progreso.LOGROS.size()])
+	var b_ajustes := _boton_fila(fila, "BotonAjustes", "Ajustes")
 	_ajustes = PanelAjustes.new()
 	add_child(_ajustes)
-	boton.pressed.connect(_ajustes.abrir)
+	b_ajustes.pressed.connect(_ajustes.abrir)
+	_logros = PanelLogros.new()
+	add_child(_logros)
+	b_logros.pressed.connect(_logros.abrir)
+
+
+func _boton_fila(fila: Control, nombre: String, texto: String) -> Button:
+	var b := Button.new()
+	b.name = nombre
+	b.text = texto
+	b.custom_minimum_size = Vector2(68, 24)
+	fila.add_child(b)
+	return b
 
 
 ## Reutiliza el generador del juego para que el fondo sea distinto cada vez.
@@ -166,7 +181,9 @@ func _on_salir() -> void:
 ## Botón "atrás" de Android: cierra la ayuda si está abierta; si no, sale del juego.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if _ajustes != null and _ajustes.visible:
+		if _logros != null and _logros.visible:
+			_logros.cerrar()
+		elif _ajustes != null and _ajustes.visible:
 			_ajustes.cerrar()
 		elif _panel_partida != null and _panel_partida.visible:
 			_panel_partida.hide()
