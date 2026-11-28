@@ -4,13 +4,33 @@ extends Control
 @onready var mapa_fondo: GameMap = $MapaFondo
 
 
+var _ajustes: PanelAjustes
+
+
 func _ready() -> void:
+	Config.cargar()  # lee los ajustes guardados (volumen, dificultad, etc.)
 	# Conectar cada botón con la función que debe ejecutar al presionarlo.
 	%BotonJugar.pressed.connect(_on_jugar)
 	%BotonComoJugar.pressed.connect(_on_como_jugar)
 	%BotonSalir.pressed.connect(_on_salir)
+	_crear_ajustes()
 	_poner_mapa_de_fondo()
 	Sonido.iniciar()
+
+
+## Botón "Ajustes" (entre "Cómo jugar" y "Salir") y su pantalla.
+func _crear_ajustes() -> void:
+	var boton := Button.new()
+	boton.text = "Ajustes"
+	boton.name = "BotonAjustes"
+	boton.custom_minimum_size = Vector2(140, 24)
+	boton.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var lista := %BotonSalir.get_parent()
+	lista.add_child(boton)
+	lista.move_child(boton, %BotonSalir.get_index())
+	_ajustes = PanelAjustes.new()
+	add_child(_ajustes)
+	boton.pressed.connect(_ajustes.abrir)
 
 
 ## Reutiliza el generador del juego para que el fondo sea distinto cada vez.
@@ -94,11 +114,13 @@ const EXPLICACION := {
 func _cambiar_dificultad() -> void:
 	var i := ORDEN_DIFICULTAD.find(Config.dificultad)
 	Config.dificultad = ORDEN_DIFICULTAD[(i + 1) % ORDEN_DIFICULTAD.size()]
+	Config.guardar()
 	_actualizar_opciones()
 
 
 func _cambiar_niebla() -> void:
 	Config.niebla = not Config.niebla
+	Config.guardar()
 	_actualizar_opciones()
 
 
@@ -121,7 +143,9 @@ func _on_salir() -> void:
 ## Botón "atrás" de Android: cierra la ayuda si está abierta; si no, sale del juego.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if _panel_partida != null and _panel_partida.visible:
+		if _ajustes != null and _ajustes.visible:
+			_ajustes.cerrar()
+		elif _panel_partida != null and _panel_partida.visible:
 			_panel_partida.hide()
 		else:
 			_on_salir()
