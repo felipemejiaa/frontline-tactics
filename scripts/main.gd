@@ -27,6 +27,8 @@ var modo_prueba := false
 var tutorial: Tutorial = null
 ## Semilla del mapa actual (sirve para repetir un mapa que salió bueno).
 var semilla := 0
+## Solo las partidas normales (mapa con semilla) se guardan para "Continuar".
+var _guardable := false
 
 var estado := Estado.LIBRE
 var turno_ia := false  # mientras juega la máquina se ignoran los toques
@@ -99,7 +101,10 @@ func _ready() -> void:
 		tutorial = Tutorial.new()
 		add_child(tutorial)
 		tutorial.preparar(self)
+	elif Config.continuar and continuar_partida():
+		Config.continuar = false
 	else:
+		Config.continuar = false
 		nuevo_mapa()
 
 
@@ -129,10 +134,13 @@ func nuevo_mapa(semilla_fija: int = -1) -> void:
 	for u in generado["unidades"]:
 		mapa.crear_unidad(u["tipo"], u["equipo"], u["celda"])
 	print("Mapa generado con semilla ", semilla)
+	_guardable = true
 	_empezar_partida()
+	_autoguardar()
 
 
 func _cargar_mapa_de_prueba() -> void:
+	_guardable = false
 	mapa.cargar_desde_texto(GameMap.MAPA_PRUEBA)
 	mapa.crear_unidad("infanteria", "azul", Vector2i(2, 4))
 	mapa.crear_unidad("tanque", "azul", Vector2i(3, 2))
@@ -163,6 +171,47 @@ func _empezar_partida() -> void:
 	_actualizar_hud()
 	if not modo_prueba:
 		hud.mostrar_cartel("TU TURNO", Color(0.2, 0.45, 0.9))
+
+
+## Retoma la partida guardada (botón "Continuar"). Devuelve false si no se pudo.
+func continuar_partida() -> bool:
+	var datos := Guardado.leer()
+	if datos.is_empty():
+		return false
+	var generado := GeneradorMapa.new().generar(int(datos["semilla"]))
+	if generado.is_empty():
+		return false
+	semilla = int(datos["semilla"])
+	Config.dificultad = str(datos["dificultad"])
+	Config.niebla = bool(datos.get("niebla", false))
+	mapa.cargar_desde_texto(generado["lineas"])  # sin las unidades iniciales: vienen del guardado
+	equipo_actual = "azul"
+	numero_turno = int(datos["turno"])
+	juego_terminado = false
+	_guardable = true
+	_cerrar_menu()
+	hud.cerrar_todo()
+	hud.bloquear_botones(false)
+	ia.dificultad = Config.dificultad
+	reglas.iniciar(mapa)
+	reglas.multiplicador_ingreso = {"azul": 1.0, "rojo": Datos.DIFICULTADES[Config.dificultad]["ingreso"]}
+	Guardado.aplicar(self, datos)
+	reglas.aplicar_dinero_infinito()
+	mapa.niebla_activa = Config.niebla
+	mapa.actualizar_vision("azul")
+	mapa.position = Vector2.ZERO
+	var cuartel := mapa.buscar_edificio("cuartel", "azul")
+	camara.position = _limitar_camara(mapa.celda_a_pos(cuartel) if mapa.en_mapa(cuartel) else Vector2.ZERO)
+	camara.reset_smoothing()
+	_actualizar_hud()
+	hud.mostrar_cartel("TU TURNO", Color(0.2, 0.45, 0.9))
+	return true
+
+
+## Guarda la partida al empezar el turno del jugador (solo partidas normales).
+func _autoguardar() -> void:
+	if _guardable and not modo_prueba and tutorial == null and not juego_terminado:
+		Guardado.guardar(self)
 
 
 # ---------------------------------------------------------------- cámara
@@ -1428,6 +1477,7 @@ func terminar_turno() -> void:
 			terminar_turno()
 	else:
 		evento.emit("turno_azul", numero_turno)
+		_autoguardar()
 		if not modo_prueba:
 			await hud.mostrar_cartel("TU TURNO", Color(0.2, 0.45, 0.9))
 
@@ -1439,6 +1489,8 @@ func _on_partida_terminada(ganador: String) -> void:
 ## Muestra la pantalla de victoria o derrota con las estadísticas. ganador: "azul" o "rojo".
 func terminar_partida(ganador: String) -> void:
 	juego_terminado = true
+	if _guardable and not modo_prueba:
+		Guardado.borrar()  # la partida terminó: ya no hay nada que continuar
 	_cerrar_menu()
 	deseleccionar()
 	hud.mostrar_fin(ganador, _texto_estadisticas())

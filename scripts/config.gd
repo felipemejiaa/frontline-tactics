@@ -9,6 +9,7 @@ const ARCHIVO := "user://ajustes.cfg"
 static var dificultad := "normal"   # "facil", "normal" o "dificil" (ver Datos.DIFICULTADES)
 static var niebla := false
 static var tutorial := false   # "Cómo jugar" abre la partida guiada
+static var continuar := false  # "Continuar" abre la partida guardada
 static var volumen := 1.0      # de 0.0 (mudo) a 1.0
 static var vibracion := true   # el celular vibra con golpes y explosiones
 

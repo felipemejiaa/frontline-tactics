@@ -14,8 +14,31 @@ func _ready() -> void:
 	%BotonComoJugar.pressed.connect(_on_como_jugar)
 	%BotonSalir.pressed.connect(_on_salir)
 	_crear_ajustes()
+	_crear_continuar()
 	_poner_mapa_de_fondo()
 	Sonido.iniciar()
+
+
+## Si hay una partida guardada, aparece "Continuar" arriba de todo, con el turno y la dificultad.
+func _crear_continuar() -> void:
+	var resumen := Guardado.resumen()
+	if resumen == "":
+		return
+	var boton := Button.new()
+	boton.name = "BotonContinuar"
+	boton.text = "Continuar (%s)" % resumen
+	boton.custom_minimum_size = Vector2(140, 24)
+	boton.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var lista := %BotonJugar.get_parent()
+	lista.add_child(boton)
+	lista.move_child(boton, %BotonJugar.get_index())
+	boton.pressed.connect(_on_continuar)
+
+
+func _on_continuar() -> void:
+	Config.tutorial = false
+	Config.continuar = true
+	get_tree().change_scene_to_file("res://scenes/main.tscn")
 
 
 ## Botón "Ajustes" (entre "Cómo jugar" y "Salir") y su pantalla.
