@@ -50,9 +50,12 @@ El número es cuántos puntos de movimiento gasta entrar a esa casilla.
 - **Habilidades** (Tienda), cada una con su animación: Reparación (corazón), Bombardeo (un avión suelta bombas), Marcha forzada (las unidades saltan), Radar (ondas, solo con niebla) y **Bomba nuclear** ($15000, radio 3, destruye en el centro y también le pega a lo tuyo). Cada uso sube el precio.
 - **Fichas:** tocar una unidad muestra una ficha corta; mantenerla presionada muestra la completa.
 - **Niebla:** negro = sin explorar, gris = explorado sin vista. Pasar por donde hay un enemigo escondido es una emboscada.
-- **Centro Urbano** (el edificio con estrella dorada): se gana capturándolo (3 turnos de infantería) o destruyéndolo a golpes (unos 6 ataques; solo si no hay nadie encima). También se gana dejando al rival sin unidades y sin forma de comprar.
+- **Centro Urbano** (el edificio con estrella dorada): se gana capturándolo (3 turnos de infantería) o destruyéndolo a golpes (unos 6 ataques; solo si no hay nadie encima). Al tocarlo con infantería sale un menú: **Ocupar y capturar** o **Golpear**; las demás unidades solo lo golpean. También se gana dejando al rival sin unidades y sin forma de comprar.
 - **Defensa en edificios propios:** una unidad dentro de un edificio de su equipo recibe menos daño (infantería +2 niveles, vehículos +1). Dejar un tanque en tu Centro Urbano impide que lo capturen o lo golpeen.
 - **Base temporal:** si pierdes tu base o el enemigo la está capturando, el juego elige al azar otro edificio tuyo para comprar.
+- **Continuar:** la partida se guarda sola al empezar cada turno tuyo y se borra al terminar. En el menú principal aparece "Continuar (Turno N · dificultad)".
+- **Ajustes** (menú principal y pausa): sonido, volumen, vibración y cinemáticas. Todo se guarda en el celular, igual que la dificultad y la niebla.
+- **Logros y estadísticas** (menú principal): 13 logros y las estadísticas de todas tus partidas. No cuentan el tutorial ni las partidas con el truco del dinero.
 - **Halo:** lo que brilla es lo que todavía puedes usar (unidades y el lugar donde comprar). Antes de pasar turno, el juego avisa si quedan cosas por hacer.
 - **Tienda:** cada unidad y habilidad tiene su ficha (contra quién es fuerte o débil y cuánto daño hace, con crítico) antes de comprar.
 - **Habilidades de área** (bombardeo y nuclear): el primer toque muestra el área y el daño; otro toque en la misma casilla la lanza.
@@ -129,6 +132,16 @@ godot --headless --path . --script res://tests/prueba_animaciones.gd
 godot --headless --path . --script res://tests/prueba_estrategia.gd
 godot --headless --path . --script res://tests/prueba_tutorial.gd
 godot --headless --path . --script res://tests/prueba_ajustes.gd
+godot --headless --path . --script res://tests/prueba_conquista.gd
+godot --headless --path . --script res://tests/prueba_opciones.gd
+godot --headless --path . --script res://tests/prueba_guardado.gd
+godot --headless --path . --script res://tests/prueba_progreso.gd
+```
+
+Para revisar el equilibrio hay un simulador de partidas de IA contra IA (imprime resultados, no es una prueba):
+
+```
+godot --headless --path . --script res://tests/simular_balance.gd -- 10 1
 ```
 
 ## Créditos
