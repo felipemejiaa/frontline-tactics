@@ -304,6 +304,10 @@ func tocar_celda(celda: Vector2i) -> void:
 				# Tocar un enemigo marcado en rojo: la unidad va y lo ataca (el daño ya se ve encima).
 				# Si la casilla es el Centro Urbano vacío, lo golpea.
 				var blanco = mapa.unidad_en(celda)
+				if blanco == null and _puede_ocupar_centro(seleccionada, celda):
+					# La infantería puede entrar al Centro Urbano vacío (para capturarlo) o golpearlo.
+					_preguntar_ocupar_o_golpear(seleccionada, ataques_posibles[celda], celda)
+					return
 				_mover_y_atacar(seleccionada, ataques_posibles[celda], blanco if blanco != null else celda)
 			elif _puede_mover(seleccionada) and celda == seleccionada.celda:
 				# Tocar otra vez la unidad: se queda quieta y abre el menú de acciones.
@@ -463,6 +467,34 @@ func _mover_y_atacar(u: Unidad, desde: Vector2i, objetivo) -> void:
 	else:
 		await atacar_centro_animado(u)
 	estado = Estado.LIBRE
+
+
+## La infantería puede ocupar el Centro Urbano enemigo si está vacío y llega hasta él.
+func _puede_ocupar_centro(u: Unidad, celda: Vector2i) -> bool:
+	return u.tipo == "infanteria" and celda == reglas.centro_rival(u.equipo) \
+		and mapa.unidad_en(celda) == null and alcance.has("destinos") and celda in alcance["destinos"]
+
+
+## Menú al tocar el Centro Urbano enemigo con infantería: entrar a capturarlo o golpearlo.
+func _preguntar_ocupar_o_golpear(u: Unidad, desde: Vector2i, centro: Vector2i) -> void:
+	deseleccionar()
+	estado = Estado.MENU
+	unidad_menu = u
+	_mostrar_menu([
+		["Centro Urbano enemigo", null],
+		["Ocupar y capturar", _accion_ocupar_centro.bind(u, centro)],
+		["Golpear (-%d)" % reglas.dano_estructura(u), _accion_golpear_desde.bind(u, desde, centro)],
+		["Cancelar", _cerrar_menu]], centro)
+
+
+func _accion_ocupar_centro(u: Unidad, centro: Vector2i) -> void:
+	_cerrar_menu()
+	await mover(u, centro)  # al llegar se abre el menú con "Capturar"
+
+
+func _accion_golpear_desde(u: Unidad, desde: Vector2i, centro: Vector2i) -> void:
+	_cerrar_menu()
+	await _mover_y_atacar(u, desde, centro)
 
 
 ## Golpear el Centro Urbano enemigo: animación rápida en el mapa y su barra de vida baja.
