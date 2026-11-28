@@ -10,8 +10,11 @@ const EFECTOS := ["clic", "disparo", "canon", "explosion", "golpe", "paso", "sel
 	"compra", "captura", "turno", "victoria", "derrota", "critico", "destruccion", "sirena", "nuclear"]
 const CANALES := 8  # cuántos sonidos pueden sonar a la vez
 
-## Se cambia desde el menú de pausa.
+## Se cambia desde la pantalla de ajustes (el volumen está en Config.volumen).
 static var activado := true
+
+## Cuántos milisegundos vibra el celular con cada sonido fuerte (si la vibración está activada).
+const VIBRACION := {"golpe": 35, "critico": 90, "explosion": 80, "destruccion": 120, "nuclear": 450}
 
 static var _yo: Sonido
 
@@ -22,6 +25,7 @@ var _siguiente := 0
 
 ## Crea el reproductor si todavía no existe.
 static func iniciar() -> void:
+	Config.cargar()
 	if is_instance_valid(_yo):
 		return
 	_yo = Sonido.new()
@@ -31,7 +35,14 @@ static func iniciar() -> void:
 
 static func reproducir(nombre: String, volumen_db := 0.0) -> void:
 	iniciar()
+	vibrar(nombre)
 	_yo._reproducir(nombre, volumen_db)
+
+
+## El celular vibra con los sonidos fuertes. No hace nada en el computador.
+static func vibrar(nombre: String) -> void:
+	if Config.vibracion and VIBRACION.has(nombre):
+		Input.vibrate_handheld(VIBRACION[nombre])
 
 
 func _init() -> void:
@@ -51,12 +62,12 @@ func _ready() -> void:
 
 
 func _reproducir(nombre: String, volumen_db: float) -> void:
-	if not activado or not is_inside_tree() or not _sonidos.has(nombre):
+	if not activado or Config.volumen <= 0.001 or not is_inside_tree() or not _sonidos.has(nombre):
 		return
 	var p := _canales[_siguiente]
 	_siguiente = (_siguiente + 1) % CANALES
 	p.stream = _sonidos[nombre]
-	p.volume_db = volumen_db
+	p.volume_db = volumen_db + linear_to_db(Config.volumen)
 	p.pitch_scale = randf_range(0.95, 1.05)  # pequeña variación para que no suene repetitivo
 	p.play()
 

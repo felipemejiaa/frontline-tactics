@@ -27,6 +27,8 @@ var modo_prueba := false
 var tutorial: Tutorial = null
 ## Semilla del mapa actual (sirve para repetir un mapa que salió bueno).
 var semilla := 0
+## Solo las partidas normales (mapa con semilla) se guardan para "Continuar".
+var _guardable := false
 
 var estado := Estado.LIBRE
 var turno_ia := false  # mientras juega la máquina se ignoran los toques
@@ -92,6 +94,8 @@ func _ready() -> void:
 	hud.terminar_turno_pedido.connect(_pedir_terminar_turno)
 	hud.nuevo_mapa_pedido.connect(nuevo_mapa)
 	reglas.unidad_atacada.connect(func(a, _o, _d, _c): if a.equipo == "azul": evento.emit("ataque", a))
+	reglas.unidad_atacada.connect(func(a, _o, _d, critico): if a.equipo == "azul" and critico: _logro("golpe_critico"))
+	reglas.habilidad_usada.connect(func(nombre, equipo): if equipo == "azul" and nombre == "nuclear": _logro("nuclear"))
 	reglas.ciudad_capturada.connect(func(_c, e): evento.emit("capturada", e))
 	if modo_prueba:
 		_cargar_mapa_de_prueba()
@@ -99,7 +103,10 @@ func _ready() -> void:
 		tutorial = Tutorial.new()
 		add_child(tutorial)
 		tutorial.preparar(self)
+	elif Config.continuar and continuar_partida():
+		Config.continuar = false
 	else:
+		Config.continuar = false
 		nuevo_mapa()
 
 
@@ -129,10 +136,13 @@ func nuevo_mapa(semilla_fija: int = -1) -> void:
 	for u in generado["unidades"]:
 		mapa.crear_unidad(u["tipo"], u["equipo"], u["celda"])
 	print("Mapa generado con semilla ", semilla)
+	_guardable = true
 	_empezar_partida()
+	_autoguardar()
 
 
 func _cargar_mapa_de_prueba() -> void:
+	_guardable = false
 	mapa.cargar_desde_texto(GameMap.MAPA_PRUEBA)
 	mapa.crear_unidad("infanteria", "azul", Vector2i(2, 4))
 	mapa.crear_unidad("tanque", "azul", Vector2i(3, 2))
@@ -163,6 +173,66 @@ func _empezar_partida() -> void:
 	_actualizar_hud()
 	if not modo_prueba:
 		hud.mostrar_cartel("TU TURNO", Color(0.2, 0.45, 0.9))
+
+
+## Retoma la partida guardada (botón "Continuar"). Devuelve false si no se pudo.
+func continuar_partida() -> bool:
+	var datos := Guardado.leer()
+	if datos.is_empty():
+		return false
+	var generado := GeneradorMapa.new().generar(int(datos["semilla"]))
+	if generado.is_empty():
+		return false
+	semilla = int(datos["semilla"])
+	Config.dificultad = str(datos["dificultad"])
+	Config.niebla = bool(datos.get("niebla", false))
+	mapa.cargar_desde_texto(generado["lineas"])  # sin las unidades iniciales: vienen del guardado
+	equipo_actual = "azul"
+	numero_turno = int(datos["turno"])
+	juego_terminado = false
+	_guardable = true
+	_cerrar_menu()
+	hud.cerrar_todo()
+	hud.bloquear_botones(false)
+	ia.dificultad = Config.dificultad
+	reglas.iniciar(mapa)
+	reglas.multiplicador_ingreso = {"azul": 1.0, "rojo": Datos.DIFICULTADES[Config.dificultad]["ingreso"]}
+	Guardado.aplicar(self, datos)
+	reglas.aplicar_dinero_infinito()
+	mapa.niebla_activa = Config.niebla
+	mapa.actualizar_vision("azul")
+	mapa.position = Vector2.ZERO
+	var cuartel := mapa.buscar_edificio("cuartel", "azul")
+	camara.position = _limitar_camara(mapa.celda_a_pos(cuartel) if mapa.en_mapa(cuartel) else Vector2.ZERO)
+	camara.reset_smoothing()
+	_actualizar_hud()
+	hud.mostrar_cartel("TU TURNO", Color(0.2, 0.45, 0.9))
+	return true
+
+
+## ¿Esta partida cuenta para el progreso? (no el tutorial, ni las pruebas, ni el truco del dinero)
+func _cuenta_progreso() -> bool:
+	return _guardable and not modo_prueba and tutorial == null and not Reglas.dinero_infinito
+
+
+## Desbloquea un logro y avisa en pantalla.
+func _logro(id: String) -> void:
+	if _cuenta_progreso() and Progreso.desbloquear(id):
+		hud.mostrar_aviso("★ Logro: %s" % Progreso.nombre_de(id), 4.0)
+
+
+func _revisar_veteranos() -> void:
+	for u in mapa.unidades_de("azul"):
+		if u.rango >= Unidad.MAX_RANGO:
+			_logro("veterano")
+			return
+
+
+## Guarda la partida al empezar el turno del jugador (solo partidas normales).
+func _autoguardar() -> void:
+	_revisar_veteranos()
+	if _guardable and not modo_prueba and tutorial == null and not juego_terminado:
+		Guardado.guardar(self)
 
 
 # ---------------------------------------------------------------- cámara
@@ -304,6 +374,10 @@ func tocar_celda(celda: Vector2i) -> void:
 				# Tocar un enemigo marcado en rojo: la unidad va y lo ataca (el daño ya se ve encima).
 				# Si la casilla es el Centro Urbano vacío, lo golpea.
 				var blanco = mapa.unidad_en(celda)
+				if blanco == null and _puede_ocupar_centro(seleccionada, celda):
+					# La infantería puede entrar al Centro Urbano vacío (para capturarlo) o golpearlo.
+					_preguntar_ocupar_o_golpear(seleccionada, ataques_posibles[celda], celda)
+					return
 				_mover_y_atacar(seleccionada, ataques_posibles[celda], blanco if blanco != null else celda)
 			elif _puede_mover(seleccionada) and celda == seleccionada.celda:
 				# Tocar otra vez la unidad: se queda quieta y abre el menú de acciones.
@@ -463,6 +537,34 @@ func _mover_y_atacar(u: Unidad, desde: Vector2i, objetivo) -> void:
 	else:
 		await atacar_centro_animado(u)
 	estado = Estado.LIBRE
+
+
+## La infantería puede ocupar el Centro Urbano enemigo si está vacío y llega hasta él.
+func _puede_ocupar_centro(u: Unidad, celda: Vector2i) -> bool:
+	return u.tipo == "infanteria" and celda == reglas.centro_rival(u.equipo) \
+		and mapa.unidad_en(celda) == null and alcance.has("destinos") and celda in alcance["destinos"]
+
+
+## Menú al tocar el Centro Urbano enemigo con infantería: entrar a capturarlo o golpearlo.
+func _preguntar_ocupar_o_golpear(u: Unidad, desde: Vector2i, centro: Vector2i) -> void:
+	deseleccionar()
+	estado = Estado.MENU
+	unidad_menu = u
+	_mostrar_menu([
+		["Centro Urbano enemigo", null],
+		["Ocupar y capturar", _accion_ocupar_centro.bind(u, centro)],
+		["Golpear (-%d)" % reglas.dano_estructura(u), _accion_golpear_desde.bind(u, desde, centro)],
+		["Cancelar", _cerrar_menu]], centro)
+
+
+func _accion_ocupar_centro(u: Unidad, centro: Vector2i) -> void:
+	_cerrar_menu()
+	await mover(u, centro)  # al llegar se abre el menú con "Capturar"
+
+
+func _accion_golpear_desde(u: Unidad, desde: Vector2i, centro: Vector2i) -> void:
+	_cerrar_menu()
+	await _mover_y_atacar(u, desde, centro)
 
 
 ## Golpear el Centro Urbano enemigo: animación rápida en el mapa y su barra de vida baja.
@@ -1396,6 +1498,7 @@ func terminar_turno() -> void:
 			terminar_turno()
 	else:
 		evento.emit("turno_azul", numero_turno)
+		_autoguardar()
 		if not modo_prueba:
 			await hud.mostrar_cartel("TU TURNO", Color(0.2, 0.45, 0.9))
 
@@ -1407,12 +1510,39 @@ func _on_partida_terminada(ganador: String) -> void:
 ## Muestra la pantalla de victoria o derrota con las estadísticas. ganador: "azul" o "rojo".
 func terminar_partida(ganador: String) -> void:
 	juego_terminado = true
+	if _guardable and not modo_prueba:
+		Guardado.borrar()  # la partida terminó: ya no hay nada que continuar
 	_cerrar_menu()
 	deseleccionar()
-	hud.mostrar_fin(ganador, _texto_estadisticas())
+	var nuevos: Array = []
+	if _cuenta_progreso():
+		_revisar_veteranos()
+		nuevos = Progreso.registrar_partida({"ganador": ganador, "motivo": _motivo_victoria(ganador),
+			"turnos": numero_turno, "dificultad": Config.dificultad, "niebla": mapa.niebla_activa,
+			"azul": reglas.estadisticas.get("azul", {})})
+	# La pantalla final casi no tiene espacio: si hay logros nuevos, uno de ellos reemplaza una fila.
+	var texto := _texto_estadisticas(not nuevos.is_empty())
+	if nuevos.size() == 1:
+		texto += "\n★ Logro nuevo: %s" % Progreso.nombre_de(nuevos[0])
+	elif nuevos.size() > 1:
+		texto += "\n★ %d logros nuevos (míralos en Logros)" % nuevos.size()
+	hud.mostrar_fin(ganador, texto)
 
 
-func _texto_estadisticas() -> String:
+## Cómo ganó "ganador": "conquista" (capturó el Centro Urbano), "demolicion" (lo destruyó)
+## o "aniquilacion" (se quedó sin ejército).
+func _motivo_victoria(ganador: String) -> String:
+	var rival := reglas.otro_equipo(ganador)
+	var centro: Vector2i = reglas._cuarteles.get(rival, Vector2i(-1, -1))
+	if mapa.en_mapa(centro) and mapa.dueno_en(centro) != rival:
+		return "conquista"
+	if reglas.vida_centro.get(rival, 1) <= 0:
+		return "demolicion"
+	return "aniquilacion"
+
+
+## Texto de la pantalla final. Con sin_compradas se quita esa fila para dejar espacio a un logro nuevo.
+func _texto_estadisticas(sin_compradas := false) -> String:
 	if reglas.estadisticas.is_empty():
 		return ""
 	var a: Dictionary = reglas.estadisticas["azul"]
@@ -1422,10 +1552,11 @@ func _texto_estadisticas() -> String:
 		["Unidades destruidas", a["destruidas"], r["destruidas"]],
 		["Unidades perdidas", a["perdidas"], r["perdidas"]],
 		["Ciudades capturadas", a["capturadas"], r["capturadas"]],
-		["Unidades compradas", a["compradas"], r["compradas"]],
-		["Habilidades usadas", a["habilidades"], r["habilidades"]],
-		["Dinero gastado", "$%d" % a["gastado"], "$%d" % r["gastado"]],
 	]
+	if not sin_compradas:
+		filas.append(["Unidades compradas", a["compradas"], r["compradas"]])
+	filas.append(["Habilidades usadas", a["habilidades"], r["habilidades"]])
+	filas.append(["Dinero gastado", "$%d" % a["gastado"], "$%d" % r["gastado"]])
 	var texto := "Turnos: %d   ·   Dificultad: %s\n" % [numero_turno, Datos.DIFICULTADES[Config.dificultad]["nombre"]]
 	for f in filas:
 		texto += "%-20s %6s %6s\n" % [f[0], str(f[1]), str(f[2])]

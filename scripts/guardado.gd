@@ -1,0 +1,136 @@
+class_name Guardado
+extends RefCounted
+## Guardado de la partida en curso. Se guarda solo, al empezar cada turno del jugador,
+## y se borra cuando la partida termina. Sirve para el botón "Continuar" del menú principal.
+##
+## Como el mapa sale de una semilla, no se guarda el mapa entero: solo la semilla y lo que
+## cambió desde entonces (dueños de edificios, unidades, dinero, vida de los Centros, etc.).
+
+const ARCHIVO := "user://partida.json"
+const VERSION := 1
+
+
+static func existe() -> bool:
+	return FileAccess.file_exists(ARCHIVO)
+
+
+static func borrar() -> void:
+	if existe():
+		DirAccess.remove_absolute(ProjectSettings.globalize_path(ARCHIVO))
+
+
+## Foto de la partida actual. Solo tiene sentido al empezar el turno del jugador.
+static func capturar(main: Node) -> Dictionary:
+	var reglas: Reglas = main.reglas
+	var mapa: GameMap = main.mapa
+	var datos := {
+		"version": VERSION,
+		"semilla": main.semilla,
+		"dificultad": Config.dificultad,
+		"niebla": mapa.niebla_activa,
+		"turno": main.numero_turno,
+		"creditos": reglas.creditos.duplicate(),
+		"usos_habilidad": reglas.usos_habilidad.duplicate(true),
+		"vida_centro": reglas.vida_centro.duplicate(),
+		"estadisticas": reglas.estadisticas.duplicate(true),
+		"duenos": [],
+		"unidades": [],
+		"captura": [],
+		"base_temporal": {},
+		"explorado": [],
+	}
+	# El truco del dinero infinito no se guarda: se guarda el dinero de verdad.
+	if Reglas._creditos_antes_del_truco >= 0:
+		datos["creditos"]["azul"] = Reglas._creditos_antes_del_truco
+	for c in mapa.duenos:
+		datos["duenos"].append([c.x, c.y, mapa.duenos[c]])
+	for u in mapa.unidades.values():
+		datos["unidades"].append({"tipo": u.tipo, "equipo": u.equipo, "x": u.celda.x, "y": u.celda.y,
+			"vida": u.vida, "rango": u.rango})
+	for c in reglas._captura:
+		var u := mapa.unidad_en(c)
+		if u != null:
+			datos["captura"].append([c.x, c.y, reglas._captura[c], u.equipo])
+	for e in reglas._base_temporal:
+		var b: Vector2i = reglas._base_temporal[e]
+		datos["base_temporal"][e] = [b.x, b.y]
+	if mapa.niebla_activa:
+		for c in mapa.explorado:
+			datos["explorado"].append([c.x, c.y])
+	return datos
+
+
+static func guardar(main: Node) -> void:
+	var f := FileAccess.open(ARCHIVO, FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(capturar(main)))
+	f.close()
+
+
+## Lee el archivo. Devuelve {} si no hay partida guardada o el archivo no sirve.
+static func leer() -> Dictionary:
+	if not existe():
+		return {}
+	var f := FileAccess.open(ARCHIVO, FileAccess.READ)
+	if f == null:
+		return {}
+	var texto := f.get_as_text()
+	f.close()
+	var json := JSON.new()
+	if json.parse(texto) != OK:  # archivo dañado: se ignora sin hacer ruido
+		return {}
+	var datos = json.data
+	if not (datos is Dictionary) or int(datos.get("version", 0)) != VERSION:
+		return {}
+	for clave in ["semilla", "dificultad", "turno", "creditos", "unidades", "duenos"]:
+		if not datos.has(clave):
+			return {}
+	if not Datos.DIFICULTADES.has(str(datos["dificultad"])):
+		return {}
+	return datos
+
+
+## Texto corto para el botón "Continuar".
+static func resumen() -> String:
+	var d := leer()
+	if d.is_empty():
+		return ""
+	return "Turno %d · %s" % [int(d["turno"]), Datos.DIFICULTADES[str(d["dificultad"])]["nombre"]]
+
+
+## Pone en el juego lo que cambió desde el inicio del mapa. El mapa y reglas.iniciar()
+## ya tienen que estar hechos (con el mismo mapa de la semilla).
+static func aplicar(main: Node, datos: Dictionary) -> void:
+	var reglas: Reglas = main.reglas
+	var mapa: GameMap = main.mapa
+	for e in Reglas.EQUIPOS:
+		reglas.creditos[e] = int(datos["creditos"].get(e, 0))
+		reglas.vida_centro[e] = int(datos.get("vida_centro", {}).get(e, Datos.VIDA_CENTRO))
+		var usos: Dictionary = datos.get("usos_habilidad", {}).get(e, {})
+		reglas.usos_habilidad[e] = {}
+		for nombre in usos:
+			reglas.usos_habilidad[e][nombre] = int(usos[nombre])
+		var est: Dictionary = datos.get("estadisticas", {}).get(e, {})
+		for clave in est:
+			reglas.estadisticas[e][clave] = int(est[clave])
+		if mapa.en_mapa(reglas._cuarteles[e]):
+			mapa.mostrar_vida_centro(reglas._cuarteles[e], float(reglas.vida_centro[e]) / Datos.VIDA_CENTRO)
+		reglas.creditos_cambiados.emit(e, reglas.creditos[e])
+	for d in datos["duenos"]:
+		mapa.cambiar_dueno(Vector2i(int(d[0]), int(d[1])), str(d[2]))
+	for u in mapa.unidades.values().duplicate():
+		mapa.eliminar_unidad(u)
+	for d in datos["unidades"]:
+		var u := mapa.crear_unidad(str(d["tipo"]), str(d["equipo"]), Vector2i(int(d["x"]), int(d["y"])))
+		u.vida = int(d["vida"])
+		u.rango = int(d.get("rango", 0))
+	for c in datos.get("captura", []):
+		var celda := Vector2i(int(c[0]), int(c[1]))
+		reglas._captura[celda] = int(c[2])
+		mapa.mostrar_progreso(celda, float(c[2]) / reglas.puntos_para_capturar(celda), str(c[3]))
+	for e in datos.get("base_temporal", {}):
+		var b: Array = datos["base_temporal"][e]
+		reglas._base_temporal[e] = Vector2i(int(b[0]), int(b[1]))
+	for c in datos.get("explorado", []):
+		mapa.explorado[Vector2i(int(c[0]), int(c[1]))] = true

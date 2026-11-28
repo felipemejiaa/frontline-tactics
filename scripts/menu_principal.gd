@@ -4,13 +4,71 @@ extends Control
 @onready var mapa_fondo: GameMap = $MapaFondo
 
 
+var _ajustes: PanelAjustes
+var _logros: PanelLogros
+
+
 func _ready() -> void:
+	Config.cargar()  # lee los ajustes guardados (volumen, dificultad, etc.)
 	# Conectar cada botón con la función que debe ejecutar al presionarlo.
 	%BotonJugar.pressed.connect(_on_jugar)
 	%BotonComoJugar.pressed.connect(_on_como_jugar)
 	%BotonSalir.pressed.connect(_on_salir)
+	_crear_ajustes()
+	_crear_continuar()
 	_poner_mapa_de_fondo()
 	Sonido.iniciar()
+
+
+## Si hay una partida guardada, aparece "Continuar" arriba de todo, con el turno y la dificultad.
+func _crear_continuar() -> void:
+	var resumen := Guardado.resumen()
+	if resumen == "":
+		return
+	var boton := Button.new()
+	boton.name = "BotonContinuar"
+	boton.text = "Continuar (%s)" % resumen
+	boton.custom_minimum_size = Vector2(140, 24)
+	boton.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var lista := %BotonJugar.get_parent()
+	lista.add_child(boton)
+	lista.move_child(boton, %BotonJugar.get_index())
+	boton.pressed.connect(_on_continuar)
+
+
+func _on_continuar() -> void:
+	Config.tutorial = false
+	Config.continuar = true
+	get_tree().change_scene_to_file("res://scenes/main.tscn")
+
+
+## Fila con "Logros" y "Ajustes" (entre "Cómo jugar" y "Salir") y sus pantallas.
+func _crear_ajustes() -> void:
+	Progreso.cargar()
+	var fila := HBoxContainer.new()
+	fila.name = "FilaLogrosAjustes"
+	fila.add_theme_constant_override("separation", 4)
+	fila.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var lista := %BotonSalir.get_parent()
+	lista.add_child(fila)
+	lista.move_child(fila, %BotonSalir.get_index())
+	var b_logros := _boton_fila(fila, "BotonLogros", "Logros (%d/%d)" % [Progreso.cuantos(), Progreso.LOGROS.size()])
+	var b_ajustes := _boton_fila(fila, "BotonAjustes", "Ajustes")
+	_ajustes = PanelAjustes.new()
+	add_child(_ajustes)
+	b_ajustes.pressed.connect(_ajustes.abrir)
+	_logros = PanelLogros.new()
+	add_child(_logros)
+	b_logros.pressed.connect(_logros.abrir)
+
+
+func _boton_fila(fila: Control, nombre: String, texto: String) -> Button:
+	var b := Button.new()
+	b.name = nombre
+	b.text = texto
+	b.custom_minimum_size = Vector2(68, 24)
+	fila.add_child(b)
+	return b
 
 
 ## Reutiliza el generador del juego para que el fondo sea distinto cada vez.
@@ -94,11 +152,13 @@ const EXPLICACION := {
 func _cambiar_dificultad() -> void:
 	var i := ORDEN_DIFICULTAD.find(Config.dificultad)
 	Config.dificultad = ORDEN_DIFICULTAD[(i + 1) % ORDEN_DIFICULTAD.size()]
+	Config.guardar()
 	_actualizar_opciones()
 
 
 func _cambiar_niebla() -> void:
 	Config.niebla = not Config.niebla
+	Config.guardar()
 	_actualizar_opciones()
 
 
@@ -121,7 +181,11 @@ func _on_salir() -> void:
 ## Botón "atrás" de Android: cierra la ayuda si está abierta; si no, sale del juego.
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if _panel_partida != null and _panel_partida.visible:
+		if _logros != null and _logros.visible:
+			_logros.cerrar()
+		elif _ajustes != null and _ajustes.visible:
+			_ajustes.cerrar()
+		elif _panel_partida != null and _panel_partida.visible:
 			_panel_partida.hide()
 		else:
 			_on_salir()

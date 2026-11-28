@@ -58,6 +58,7 @@ func _ready() -> void:
 	%BotonTienda.pressed.connect(func(): if not _ayuda_mostrada: tienda_pedida.emit())
 	%BotonCinematicas.pressed.connect(_alternar_cinematicas)
 	%BotonSonido.pressed.connect(_alternar_sonido)
+	_crear_ajustes()
 	_actualizar_opciones()
 	%BotonContinuar.pressed.connect(cerrar_pausa)
 	%BotonNuevoMapa.pressed.connect(_pedir_nuevo_mapa)
@@ -172,12 +173,31 @@ func mostrar_cartel(texto: String, color: Color) -> void:
 
 func _alternar_cinematicas() -> void:
 	Cinematica.activadas = not Cinematica.activadas
+	Config.guardar()
 	_actualizar_opciones()
 
 
 func _alternar_sonido() -> void:
 	Sonido.activado = not Sonido.activado
+	Config.guardar()
 	_actualizar_opciones()
+
+
+var ajustes: PanelAjustes
+
+
+## Botón "Ajustes" en la pausa (volumen y vibración) y su pantalla, encima de todo.
+func _crear_ajustes() -> void:
+	ajustes = PanelAjustes.new()
+	add_child(ajustes)
+	ajustes.cerrado.connect(_actualizar_opciones)
+	var boton := Button.new()
+	boton.name = "BotonAjustes"
+	boton.text = "Ajustes"
+	boton.custom_minimum_size = Vector2(150, 24)
+	%BotonSonido.get_parent().add_child(boton)
+	%BotonSonido.get_parent().move_child(boton, %BotonSonido.get_index() + 1)
+	boton.pressed.connect(ajustes.abrir)
 
 
 func _actualizar_opciones() -> void:
@@ -186,7 +206,7 @@ func _actualizar_opciones() -> void:
 
 
 func hay_menu_abierto() -> bool:
-	return %MenuPausa.visible or %PantallaFin.visible
+	return %MenuPausa.visible or %PantallaFin.visible or (ajustes != null and ajustes.visible)
 
 
 func abrir_pausa() -> void:
@@ -195,6 +215,9 @@ func abrir_pausa() -> void:
 
 
 func cerrar_pausa() -> void:
+	if ajustes != null and ajustes.visible:
+		ajustes.cerrar()  # el botón "atrás" primero cierra los ajustes
+		return
 	%MenuPausa.hide()
 
 
