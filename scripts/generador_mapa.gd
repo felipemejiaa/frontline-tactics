@@ -150,8 +150,7 @@ func _manchon(letra: String, tamano: int, zona: Rect2i) -> void:
 			tamano -= 1
 			if tamano == 0:
 				return
-		var paso: Vector2i = GameMap.DIRECCIONES[rng.randi_range(0, 3)]
-		var siguiente := c + paso
+		var siguiente: Vector2i = Hex.vecinos(c)[rng.randi_range(0, 5)]
 		if zona.has_point(siguiente) and _en_mitad(siguiente):
 			c = siguiente
 
@@ -167,16 +166,14 @@ func _poner_ciudad(zona: Rect2i, edificios: Array[Vector2i]) -> void:
 
 ## Deja en llanura la casilla y sus vecinas (para que los edificios no queden encerrados).
 func _despejar(centro: Vector2i) -> void:
-	for dy in range(-1, 2):
-		for dx in range(-1, 2):
-			var c := centro + Vector2i(dx, dy)
-			if _en_mitad(c) and _letra(c) != "c":
-				_poner(c, ".")
+	for c in Hex.en_radio(centro, 1):
+		if _en_mitad(c) and _letra(c) != "c":
+			_poner(c, ".")
 
 
 func _lejos_de(c: Vector2i, otros: Array[Vector2i], minimo: int) -> bool:
 	for o in otros:
-		if absi(o.x - c.x) + absi(o.y - c.y) < minimo:
+		if Hex.distancia(o, c) < minimo:
 			return false
 	return true
 
@@ -201,7 +198,7 @@ func _casillas_libres_cerca(origen: Vector2i, cuantas: int) -> Array[Vector2i]:
 			if _letra(c) == "." and c != origen:
 				candidatas.append(c)
 	candidatas.sort_custom(func(a, b):
-		return absi(a.x - origen.x) + absi(a.y - origen.y) < absi(b.x - origen.x) + absi(b.y - origen.y))
+		return Hex.distancia(a, origen) < Hex.distancia(b, origen))
 	return candidatas.slice(0, cuantas)
 
 
@@ -215,8 +212,7 @@ func _todo_conectado(base_azul: Vector2i, arranque: Array[Vector2i]) -> bool:
 	var cola: Array[Vector2i] = [base_azul]
 	while not cola.is_empty():
 		var actual: Vector2i = cola.pop_front()
-		for dir in GameMap.DIRECCIONES:
-			var v: Vector2i = actual + dir
+		for v in Hex.vecinos(actual):
 			if v.x < 0 or v.y < 0 or v.x >= ANCHO or v.y >= ALTO or visitadas.has(v):
 				continue
 			if costos[GameMap.letra_a_terreno(g[v.y][v.x])] < 0:

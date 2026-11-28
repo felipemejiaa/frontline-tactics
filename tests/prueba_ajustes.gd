@@ -87,11 +87,11 @@ func _initialize() -> void:
 	main._usar_habilidad("bombardeo")
 	main.tocar_celda(Vector2i(6, 2))
 	revisar(main.estado == main.Estado.APUNTAR and main._celda_prevista == Vector2i(6, 2), "primer toque: muestra el área")
-	revisar(main.resaltado.celdas.size() == 9 and main.resaltado.etiquetas.has(e1.celda), "se ven las 9 casillas y el daño sobre el enemigo")
+	revisar(main.resaltado.celdas.size() == 7 and main.resaltado.etiquetas.has(e1.celda), "se ven las 7 casillas y el daño sobre el enemigo")
 	revisar(e1.vida == 10 and reglas.creditos["azul"] == 20000, "todavía no se lanza ni se cobra")
-	main.tocar_celda(Vector2i(7, 3))
-	revisar(main._celda_prevista == Vector2i(7, 3), "tocar otra casilla mueve el área")
-	main.tocar_celda(Vector2i(7, 3))
+	main.tocar_celda(Vector2i(6, 3))
+	revisar(main._celda_prevista == Vector2i(6, 3), "tocar otra casilla mueve el área")
+	main.tocar_celda(Vector2i(6, 3))
 	while main.estado == main.Estado.MOVIENDO or reglas.creditos["azul"] == 20000:
 		await process_frame
 	revisar(e1.vida == 7, "segundo toque en la misma casilla: lanza el bombardeo")

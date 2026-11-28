@@ -39,25 +39,33 @@ func limpiar() -> void:
 
 
 func _draw() -> void:
-	var t := Datos.TAM_CASILLA
 	for c in celdas:
-		draw_rect(Rect2(Vector2(c * t), Vector2(t, t)), color)
+		draw_colored_polygon(Hex.poligono(c, 0.95), color)
+		_borde(c, 0.95, Color(color.r, color.g, color.b, 0.9), 1.5)
 	for c in zona_ataque:
-		var r := Rect2(Vector2(c * t), Vector2(t, t))
-		draw_rect(r, COLOR_ZONA_ATAQUE)
-		draw_rect(r.grow(-1.0), Color(1, 0.2, 0.2, 0.6), false, 1.0)
+		draw_colored_polygon(Hex.poligono(c, 0.95), COLOR_ZONA_ATAQUE)
+		_borde(c, 0.9, Color(1, 0.2, 0.2, 0.6), 1.5)
 	for c in ataque:
-		var r := Rect2(Vector2(c * t), Vector2(t, t))
-		draw_rect(r, Color(1, 0.2, 0.2, 0.35))
-		draw_rect(r.grow(-0.5), Color(1, 0.25, 0.25), false, 1.0)
+		draw_colored_polygon(Hex.poligono(c, 0.95), Color(1, 0.2, 0.2, 0.35))
+		_borde(c, 0.92, Color(1, 0.25, 0.25), 2.5)
 	var fuente := ThemeDB.fallback_font
 	for c in etiquetas:
 		var texto: String = etiquetas[c]
 		var ancho := fuente.get_string_size(texto, HORIZONTAL_ALIGNMENT_LEFT, -1, 9).x
-		var pos := Vector2(c * t) + Vector2((t - ancho) / 2.0, -2)
+		var pos := Hex.centro(c) + Vector2(-ancho / 2.0, -16)
 		draw_string_outline(fuente, pos, texto, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, 4, Color.BLACK)
 		draw_string(fuente, pos, texto, HORIZONTAL_ALIGNMENT_LEFT, -1, 9, Color(1, 0.85, 0.3))
 	if cursor.x >= 0:
-		draw_texture_rect_region(Datos.ATLAS,
-			Rect2(Vector2(cursor * t), Vector2(t, t)),
-			Rect2(Vector2(TILE_CURSOR * t), Vector2(t, t)))
+		var latido := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 180.0)
+		_borde(cursor, 1.0 + 0.04 * latido, Color(1, 0.95, 0.4), 2.5)
+		queue_redraw()
+
+
+func _borde(c: Vector2i, escala: float, col: Color, ancho: float) -> void:
+	var p := Hex.poligono(c, escala)
+	p.append(p[0])
+	draw_polyline(p, col, ancho)
+
+
+func _ready() -> void:
+	z_index = 2

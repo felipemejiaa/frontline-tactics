@@ -191,13 +191,11 @@ func celdas_torreta(equipo: String) -> Array[Vector2i]:
 	if not mapa.en_mapa(cuartel):
 		return lista
 	var r := Datos.DISTANCIA_TORRETA
-	for dy in range(-r, r + 1):
-		for dx in range(-r, r + 1):
-			var c := cuartel + Vector2i(dx, dy)
-			if c == cuartel or absi(dx) + absi(dy) > r or not mapa.en_mapa(c):
-				continue
-			if mapa.unidad_en(c) == null and mapa.dueno_en(c) == "" and mapa.terreno_en(c) in ["llanura", "bosque"]:
-				lista.append(c)
+	for c in Hex.en_radio(cuartel, r):
+		if c == cuartel or not mapa.en_mapa(c):
+			continue
+		if mapa.unidad_en(c) == null and mapa.dueno_en(c) == "" and mapa.terreno_en(c) in ["llanura", "bosque"]:
+			lista.append(c)
 	return lista
 
 
@@ -282,8 +280,7 @@ func nivel_defensa(u: Unidad, celda: Vector2i) -> int:
 func aliados_flanqueando(equipo: String, celda_objetivo: Vector2i, celda_atacante: Vector2i,
 		atacante: Unidad = null) -> int:
 	var n := 0
-	for d in GameMap.DIRECCIONES:
-		var c: Vector2i = celda_objetivo + d
+	for c in Hex.vecinos(celda_objetivo):
 		if c == celda_atacante:
 			continue
 		var u := mapa.unidad_en(c)
@@ -430,19 +427,18 @@ func usar_reparacion(equipo: String, u: Unidad) -> bool:
 	return true
 
 
-## Bombardeo en un área de 3x3 alrededor de "centro". No destruye: deja mínimo 1 de vida.
+## Bombardeo en un área de 7 casillas alrededor de "centro". No destruye: deja mínimo 1 de vida.
 func usar_bombardeo(equipo: String, centro: Vector2i) -> bool:
 	if not puede_pagar_habilidad("bombardeo", equipo) or not mapa.en_mapa(centro):
 		return false
 	_pagar_habilidad("bombardeo", equipo)
-	for dy in range(-1, 2):
-		for dx in range(-1, 2):
-			var u := mapa.unidad_en(centro + Vector2i(dx, dy))
-			if u != null and u.equipo != equipo:
-				var dano := mini(Datos.DANO_BOMBARDEO, u.vida - 1)
-				if dano > 0:
-					u.vida -= dano
-					unidad_danada.emit(u, dano)
+	for c in Hex.en_radio(centro, 1):
+		var u := mapa.unidad_en(c)
+		if u != null and u.equipo != equipo:
+			var dano := mini(Datos.DANO_BOMBARDEO, u.vida - 1)
+			if dano > 0:
+				u.vida -= dano
+				unidad_danada.emit(u, dano)
 	return true
 
 
@@ -450,16 +446,14 @@ func usar_bombardeo(equipo: String, centro: Vector2i) -> bool:
 func area_nuclear(centro: Vector2i) -> Dictionary:
 	var area := {}
 	var r := int(ceil(Datos.RADIO_NUCLEAR))
-	for dy in range(-r, r + 1):
-		for dx in range(-r, r + 1):
-			var c := centro + Vector2i(dx, dy)
-			var dist := Vector2(dx, dy).length()
-			if not mapa.en_mapa(c) or dist > Datos.RADIO_NUCLEAR:
-				continue
-			for escalon in Datos.DANO_NUCLEAR:
-				if dist <= escalon[0]:
-					area[c] = escalon[1]
-					break
+	for c in Hex.en_radio(centro, r):
+		var dist := float(Hex.distancia(centro, c))
+		if not mapa.en_mapa(c) or dist > Datos.RADIO_NUCLEAR:
+			continue
+		for escalon in Datos.DANO_NUCLEAR:
+			if dist <= escalon[0]:
+				area[c] = escalon[1]
+				break
 	return area
 
 

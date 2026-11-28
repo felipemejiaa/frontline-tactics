@@ -22,7 +22,6 @@ const MAPA_PRUEBA := [
 	"..m....~~....b..",
 ]
 
-const DIRECCIONES := [Vector2i.RIGHT, Vector2i.LEFT, Vector2i.DOWN, Vector2i.UP]
 const EDIFICIOS := ["cuartel", "base", "ciudad"]
 
 var ancho: int = 0
@@ -49,9 +48,13 @@ var niebla_activa := false
 var explorado := {}
 var visible_ahora := {}
 var _capa_niebla := CapaNiebla.new()
+## Decoraciones ordenadas por altura (celda -> Sprite2D).
+var _decos := {}
 
 
 func _ready() -> void:
+	y_sort_enabled = true
+	texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 	_marcas.mapa = self
 	_marcas.z_index = 5
 	add_child(_marcas)
@@ -106,6 +109,7 @@ func cargar_desde_texto(lineas: Array) -> void:
 			if dueno != "":
 				duenos[Vector2i(x, y)] = dueno
 		terrenos.append(fila)
+	_refrescar_decoraciones()
 	queue_redraw()
 	_marcas.queue_redraw()
 	_capa_peligro.queue_redraw()
@@ -131,6 +135,7 @@ func dueno_en(celda: Vector2i) -> String:
 func cambiar_dueno(celda: Vector2i, equipo: String) -> void:
 	if duenos.has(celda):
 		duenos[celda] = equipo
+		_actualizar_decoracion(celda)
 		queue_redraw()
 		_marcas.queue_redraw()
 
@@ -173,15 +178,15 @@ func buscar_edificio(tipo: String, equipo: String) -> Vector2i:
 
 ## Centro de la casilla en coordenadas locales del mapa.
 func celda_a_pos(celda: Vector2i) -> Vector2:
-	return Vector2(celda * Datos.TAM_CASILLA) + Vector2.ONE * Datos.TAM_CASILLA / 2.0
+	return Hex.centro(celda)
 
 
 func pos_a_celda(pos_local: Vector2) -> Vector2i:
-	return Vector2i((pos_local / Datos.TAM_CASILLA).floor())
+	return Hex.celda_en(pos_local)
 
 
 func distancia(a: Vector2i, b: Vector2i) -> int:
-	return absi(a.x - b.x) + absi(a.y - b.y)
+	return Hex.distancia(a, b)
 
 
 # ---------------------------------------------------------------- unidades
@@ -218,7 +223,7 @@ func mover_registro(u: Unidad, destino: Vector2i) -> void:
 
 func eliminar_unidad(u: Unidad) -> void:
 	unidades.erase(u.celda)
-	u.queue_free()
+	u.morir()
 
 
 # ---------------------------------------------------------------- movimiento
@@ -244,8 +249,7 @@ func calcular_alcance(u: Unidad, ignorar := {}) -> Dictionary:
 				idx = i
 		var actual: Vector2i = pendientes.pop_at(idx)
 
-		for dir in DIRECCIONES:
-			var vecino: Vector2i = actual + dir
+		for vecino in Hex.vecinos(actual):
 			if not en_mapa(vecino):
 				continue
 			var paso: int = datos["costo_terreno"][terreno_en(vecino)]
@@ -293,74 +297,72 @@ func _draw() -> void:
 	for y in alto:
 		for x in ancho:
 			var celda := Vector2i(x, y)
-			var info: Dictionary = Datos.TERRENOS[terreno_en(celda)]
-			_dibujar_tile(celda, info["tile"])
-			var dueno := dueno_en(celda)
-			if dueno != "" and info.has("adorno_" + dueno):
-				_dibujar_tile(celda, info["adorno_" + dueno])
-			elif info.has("adorno"):
-				_dibujar_tile(celda, info["adorno"])
+			var tex := Arte.base_de(terreno_en(celda))
+			draw_set_transform(Hex.centro(celda), 0.0, Vector2.ONE * Arte.ESC)
+			draw_texture(tex, -Arte.ANCLA_TILE)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
-func _dibujar_tile(celda: Vector2i, tile: Vector2i) -> void:
-	var t := Datos.TAM_CASILLA
-	draw_texture_rect_region(Datos.ATLAS,
-		Rect2(Vector2(celda * t), Vector2(t, t)),
-		Rect2(Vector2(tile * t), Vector2(t, t)))
+## Crea (o actualiza) las imágenes que se ordenan por altura: árboles, montañas y edificios.
+func _refrescar_decoraciones() -> void:
+	for c in _decos:
+		_decos[c].queue_free()
+	_decos.clear()
+	for y in alto:
+		for x in ancho:
+			var celda := Vector2i(x, y)
+			var tex := Arte.deco_de(terreno_en(celda), celda, dueno_en(celda))
+			if tex == null:
+				continue
+			var s := Sprite2D.new()
+			s.texture = tex
+			s.centered = false
+			s.offset = -Arte.ANCLA_TILE
+			s.scale = Vector2.ONE * Arte.ESC
+			s.position = Hex.centro(celda)
+			add_child(s)
+			_decos[celda] = s
+
+
+func _actualizar_decoracion(celda: Vector2i) -> void:
+	if _decos.has(celda):
+		_decos[celda].texture = Arte.deco_de(terreno_en(celda), celda, dueno_en(celda))
 
 
 ## Dibuja, encima de las unidades, una banderita del color del dueño en cada edificio
 ## (así se ve de quién es aunque haya una unidad encima) y la barra de captura.
 class Marcas extends Node2D:
-	const TILE_BANDERA := Vector2i(14, 10)
 	const COLORES := {"azul": Color(0.35, 0.65, 1.0), "rojo": Color(1.0, 0.35, 0.3)}
 	var mapa: GameMap
 
 	func _draw() -> void:
-		var t := Datos.TAM_CASILLA
-		for c in mapa.duenos:
-			var dueno: String = mapa.duenos[c]
-			if COLORES.has(dueno):
-				draw_texture_rect_region(Datos.ATLAS, Rect2(Vector2(c * t) + Vector2(-2, -3), Vector2(10, 10)),
-					Rect2(Vector2(TILE_BANDERA * t), Vector2(t, t)), COLORES[dueno])
+		# Barra de captura sobre el edificio.
 		for c in mapa.progreso_captura:
 			var fraccion: float = mapa.progreso_captura[c][0]
 			var color: Color = COLORES.get(mapa.progreso_captura[c][1], Color.WHITE)
-			var base := Vector2(c * t) + Vector2(1, t - 4)
-			draw_rect(Rect2(base, Vector2(t - 2, 3)), Color(0, 0, 0, 0.75))
-			draw_rect(Rect2(base + Vector2(0.5, 0.5), Vector2((t - 3) * fraccion, 2)), color)
-		# Centro Urbano: estrella dorada (para reconocerlo de lejos) y su vida si lo han golpeado.
+			var base := Hex.centro(c) + Vector2(-14, 8)
+			draw_rect(Rect2(base, Vector2(28, 4)), Color(0, 0, 0, 0.75))
+			draw_rect(Rect2(base + Vector2(1, 1), Vector2(26 * fraccion, 2)), color)
+		# Vida del Centro Urbano si lo han golpeado.
 		for c in mapa.duenos:
 			if mapa.terreno_en(c) != "cuartel":
 				continue
-			_estrella(Vector2(c * t) + Vector2(t - 3, 5), 4.0)
 			var vida: float = mapa.vida_centros.get(c, 1.0)
 			if vida < 1.0:
-				var arriba := Vector2(c * t) + Vector2(1, -4)
-				draw_rect(Rect2(arriba, Vector2(t - 2, 3)), Color(0, 0, 0, 0.8))
-				draw_rect(Rect2(arriba + Vector2(0.5, 0.5), Vector2((t - 3) * vida, 2)),
+				var arriba := Hex.centro(c) + Vector2(-14, -52)
+				draw_rect(Rect2(arriba, Vector2(28, 4)), Color(0, 0, 0, 0.8))
+				draw_rect(Rect2(arriba + Vector2(1, 1), Vector2(26 * vida, 2)),
 					Color(0.35, 0.9, 0.4) if vida > 0.5 else (Color(1, 0.8, 0.25) if vida > 0.25 else Color(1, 0.3, 0.25)))
 		# Halo que late donde el jugador puede comprar.
 		var latido := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 250.0)
 		for c in mapa.puntos_compra:
-			var r := Rect2(Vector2(c * t), Vector2(t, t)).grow(0.5 + latido)
-			draw_rect(r, Color(1, 0.9, 0.35, 0.4 + 0.5 * latido), false, 1.0)
+			var poli := Hex.poligono(c, 0.9 + 0.08 * latido)
+			poli.append(poli[0])
+			draw_polyline(poli, Color(1, 0.9, 0.35, 0.5 + 0.5 * latido), 2.0)
 
 	func _process(_delta: float) -> void:
 		if not mapa.puntos_compra.is_empty():
 			queue_redraw()
-
-	func _estrella(centro: Vector2, radio: float) -> void:
-		var puntos := PackedVector2Array()
-		for i in 10:
-			var ang := -PI / 2 + i * PI / 5
-			var r := radio if i % 2 == 0 else radio * 0.45
-			puntos.append(centro + Vector2(cos(ang), sin(ang)) * r)
-		var borde := PackedVector2Array()
-		for p in puntos:
-			borde.append(centro + (p - centro) * 1.35)
-		draw_colored_polygon(borde, Color(0.15, 0.1, 0.0))
-		draw_colored_polygon(puntos, Color(1, 0.85, 0.2))
 
 
 # ---------------------------------------------------------------- niebla y peligro
@@ -410,11 +412,9 @@ func ocultos_para(equipo: String) -> Dictionary:
 
 
 func _marcar_radio(conjunto: Dictionary, centro: Vector2i, radio: int) -> void:
-	for dy in range(-radio, radio + 1):
-		for dx in range(-radio, radio + 1):
-			var c := centro + Vector2i(dx, dy)
-			if absi(dx) + absi(dy) <= radio and en_mapa(c):
-				conjunto[c] = true
+	for c in Hex.en_radio(centro, radio):
+		if en_mapa(c):
+			conjunto[c] = true
 
 
 ## Rojo suave con borde en las casillas que el enemigo puede atacar.
@@ -422,11 +422,8 @@ class CapaPeligro extends Node2D:
 	var mapa: GameMap
 
 	func _draw() -> void:
-		var t := Datos.TAM_CASILLA
 		for c in mapa.zona_peligro:
-			var r := Rect2(Vector2(c * t), Vector2(t, t))
-			draw_rect(r, Color(1, 0.15, 0.1, 0.22))
-			draw_line(r.position, r.position + Vector2(t, t), Color(1, 0.2, 0.1, 0.35), 1.0)
+			draw_colored_polygon(Hex.poligono(c, 0.95), Color(1, 0.15, 0.1, 0.25))
 
 
 ## Negro donde nunca has explorado, gris donde exploraste pero ahora no ves.
@@ -436,11 +433,10 @@ class CapaNiebla extends Node2D:
 	func _draw() -> void:
 		if not mapa.niebla_activa:
 			return
-		var t := Datos.TAM_CASILLA
 		for y in mapa.alto:
 			for x in mapa.ancho:
 				var c := Vector2i(x, y)
 				if mapa.visible_ahora.has(c):
 					continue
 				var color := Color(0.05, 0.05, 0.08, 0.5) if mapa.explorado.has(c) else Color(0.02, 0.02, 0.04, 1.0)
-				draw_rect(Rect2(Vector2(c * t), Vector2(t, t)), color)
+				draw_colored_polygon(Hex.poligono(c, 1.04), color)

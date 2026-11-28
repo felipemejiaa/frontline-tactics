@@ -31,11 +31,43 @@ var halo := false:
 func _ready() -> void:
 	var datos: Dictionary = Datos.UNIDADES[tipo]
 	vida = datos["vida_max"]
-	texture = Datos.ATLAS
-	region_enabled = true
-	var t := Datos.TAM_CASILLA
-	region_rect = Rect2(Vector2(Datos.tile_unidad(tipo, equipo) * t), Vector2(t, t))
-	flip_h = equipo == "rojo" and not datos.get("construccion", false)  # los rojos miran a la izquierda
+	centered = false
+	offset = -Arte.ANCLA_UNIDAD
+	scale = Vector2.ONE * Arte.ESC
+	_poner_cuadro()
+
+
+## Animación actual (idle, walk, attack, hit, death) y su avance.
+var anim := "idle"
+var _tiempo := 0.0
+var _terminada := false
+signal anim_terminada
+
+const FPS := 11.0
+
+
+func _poner_cuadro() -> void:
+	var lista := Arte.cuadros(tipo, equipo, anim)
+	var i := int(_tiempo * FPS)
+	if Arte.ANIMACIONES[anim][1]:
+		i = i % lista.size()
+	else:
+		i = mini(i, lista.size() - 1)
+	texture = lista[i]
+
+
+## Cambia de animación. Las que no se repiten vuelven solas a "idle" (menos "death").
+func reproducir(nombre: String) -> void:
+	anim = nombre
+	_tiempo = 0.0
+	_terminada = false
+	_poner_cuadro()
+
+
+## Reproduce una animación y espera a que acabe. Usar con: await unidad.animar("attack")
+func animar(nombre: String) -> void:
+	reproducir(nombre)
+	await anim_terminada
 
 
 func datos() -> Dictionary:
@@ -58,32 +90,64 @@ func nombre_con_rango() -> String:
 func recorrer(puntos: Array[Vector2]) -> void:
 	if puntos.is_empty():
 		return
+	reproducir("walk")
 	var tween := create_tween()
 	for p in puntos:
 		tween.tween_callback(Sonido.reproducir.bind("paso", -6.0))
-		tween.tween_property(self, "position", p, 0.08)
+		tween.tween_property(self, "position", p, 0.14)
 	await tween.finished
+	if anim == "walk":
+		reproducir("idle")
 
 
 ## Dibuja la vida (como en Advanced Wars) solo cuando la unidad está herida,
 ## y unas rayitas doradas arriba según su veteranía.
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	_tiempo += delta
+	_poner_cuadro()
+	if not Arte.ANIMACIONES[anim][1] and not _terminada:
+		if int(_tiempo * FPS) >= Arte.ANIMACIONES[anim][0]:
+			_terminada = true
+			anim_terminada.emit()
+			if anim != "death":
+				reproducir("idle")
 	if halo:
 		queue_redraw()
 
 
 func _draw() -> void:
-	var t := Datos.TAM_CASILLA
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE / Arte.ESC)   # dibujar en píxeles del mapa
 	if halo:
 		var latido := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 220.0)
-		draw_rect(Rect2(-8, -8, 16, 16).grow(0.5 + latido), Color(1, 1, 0.75, 0.35 + 0.55 * latido), false, 1.0)
+		var p := Hex.poligono(Vector2i.ZERO, 0.8 + 0.1 * latido)
+		var o := Hex.centro(Vector2i.ZERO)
+		for i in p.size():
+			p[i] -= o
+		p.append(p[0])
+		draw_polyline(p, Color(1, 1, 0.75, 0.4 + 0.5 * latido), 2.0)
 	if vida > 0 and vida < datos()["vida_max"]:
-		# Los números 0-9 están en la fila 10 de la hoja de gráficos de Kenney.
-		draw_texture_rect_region(Datos.ATLAS, Rect2(0, 0, 9, 9), Rect2(vida * t, 10 * t, t, t))
+		var fuente := ThemeDB.fallback_font
+		var texto := str(vida)
+		draw_circle(Vector2(15, 4), 7.0, Color(0, 0, 0, 0.75))
+		draw_string(fuente, Vector2(15, 4) + Vector2(-3.2 * texto.length(), 4), texto, HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color.WHITE)
 	for i in rango:
-		var x := -7.0 + i * 3.0
-		draw_rect(Rect2(x - 0.5, -8.5, 3, 3), Color.BLACK)
-		draw_rect(Rect2(x, -8, 2, 2), Color(1, 0.85, 0.2))
+		var x := -9.0 + i * 8.0
+		draw_rect(Rect2(x - 1, -39, 7, 7), Color.BLACK)
+		draw_rect(Rect2(x, -38, 5, 5), Color(1, 0.85, 0.2))
+
+
+## Cae (animación de muerte) y desaparece.
+func morir() -> void:
+	if not is_inside_tree():
+		queue_free()
+		return
+	halo = false
+	reproducir("death")
+	await anim_terminada
+	var tw := create_tween()
+	tw.tween_property(self, "modulate:a", 0.0, 0.35)
+	await tw.finished
+	queue_free()
 
 
 ## Parpadeo de un color (rojo al recibir un golpe, verde al curarse).

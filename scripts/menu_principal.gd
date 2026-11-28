@@ -79,8 +79,9 @@ func _poner_mapa_de_fondo() -> void:
 	mapa_fondo.cargar_desde_texto(generado["lineas"])
 	for u in generado["unidades"]:
 		mapa_fondo.crear_unidad(u["tipo"], u["equipo"], u["celda"])
-	var tamano := Vector2(mapa_fondo.ancho, mapa_fondo.alto) * Datos.TAM_CASILLA
-	mapa_fondo.position = ((size - tamano) / 2.0).floor()
+	var tamano := Hex.tamano_mapa(mapa_fondo.ancho, mapa_fondo.alto)
+	mapa_fondo.scale = Vector2.ONE * (size.y / tamano.y) * 1.0
+	mapa_fondo.position = ((size - tamano * mapa_fondo.scale.x) / 2.0).floor()
 
 
 ## "Jugar" abre el panel de nueva partida (dificultad y niebla).

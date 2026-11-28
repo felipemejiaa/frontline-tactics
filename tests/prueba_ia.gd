@@ -64,8 +64,7 @@ func _initialize() -> void:
 		if u.tipo == "tanque":
 			tanque_rojo = u
 	var celda_victima := Vector2i(-1, -1)
-	for dir in GameMap.DIRECCIONES:
-		var c: Vector2i = tanque_rojo.celda + dir
+	for c in Hex.vecinos(tanque_rojo.celda):
 		if mapa.en_mapa(c) and mapa.unidad_en(c) == null and mapa.terreno_en(c) in ["llanura", "bosque"]:
 			celda_victima = c
 			break

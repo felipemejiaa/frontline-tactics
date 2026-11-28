@@ -146,7 +146,7 @@ const HABILIDADES := {
 	"reparacion": {"nombre": "Reparación", "precio": 1500, "objetivo": "unidad_propia",
 		"texto": "+5 de vida a una unidad tuya"},
 	"bombardeo": {"nombre": "Bombardeo", "precio": 3500, "objetivo": "casilla",
-		"texto": "3 de daño en un área de 3x3 (no destruye)"},
+		"texto": "3 de daño en un área de 7 casillas (no destruye)"},
 	"marcha": {"nombre": "Marcha forzada", "precio": 2000, "objetivo": "",
 		"texto": "+2 de movimiento a todas tus unidades este turno"},
 	"radar": {"nombre": "Radar", "precio": 1000, "objetivo": "", "solo_niebla": true,

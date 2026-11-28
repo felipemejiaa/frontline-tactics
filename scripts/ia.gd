@@ -183,8 +183,7 @@ func _distancias_desde(objetivos: Array[Vector2i], u: Unidad) -> Dictionary:
 			if dist[pendientes[i]] < dist[pendientes[idx]]:
 				idx = i
 		var actual: Vector2i = pendientes.pop_at(idx)
-		for dir in GameMap.DIRECCIONES:
-			var vecino: Vector2i = actual + dir
+		for vecino in Hex.vecinos(actual):
 			if not mapa.en_mapa(vecino):
 				continue
 			var paso: int = costos_terreno[mapa.terreno_en(vecino)]
@@ -270,7 +269,7 @@ func _usar_habilidades() -> void:
 	for e in mapa.unidades_de(_equipo_rival()):
 		var cuenta := 0
 		for otro in mapa.unidades_de(_equipo_rival()):
-			if absi(otro.celda.x - e.celda.x) <= 1 and absi(otro.celda.y - e.celda.y) <= 1:
+			if Hex.distancia(otro.celda, e.celda) <= 1:
 				cuenta += 1
 		if cuenta > mejor_cuenta:
 			mejor_cuenta = cuenta
