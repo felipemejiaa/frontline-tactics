@@ -102,6 +102,30 @@ func _initialize() -> void:
 	revisar(texto.count("\n") <= 9, "sin pasarse del espacio de la pantalla (%d líneas)" % (texto.count("\n") + 1))
 	revisar(not Guardado.existe(), "y se borra el guardado")
 
+	print("El truco solo vale para la partida donde se activa")
+	var mt: Node = await nueva_partida()
+	mt._alternar_dinero_infinito()
+	revisar(Reglas.dinero_infinito and mt.uso_truco, "el truco se activa y marca la partida")
+	mt._alternar_dinero_infinito()
+	revisar(not Reglas.dinero_infinito and mt.uso_truco and not mt._cuenta_progreso(), "aunque lo apagues, esa partida ya no da logros")
+	mt._alternar_dinero_infinito()  # lo dejamos prendido a propósito
+	mt.nuevo_mapa()
+	revisar(not Reglas.dinero_infinito and not mt.uso_truco and mt._cuenta_progreso(), "en la partida nueva el truco empieza apagado y sí cuenta")
+	mt.queue_free()
+	await process_frame
+
+	print("Aviso en la pantalla final")
+	var mt2: Node = await nueva_partida()
+	mt2._alternar_dinero_infinito()
+	mt2.reglas.vida_centro["rojo"] = 0
+	mt2.reglas.revisar_victoria()
+	await process_frame
+	var t2: String = mt2.hud.get_node("%EstadisticasFin").text
+	revisar("sin logros (truco)" in t2, "con truco dice por qué no hay logros")
+	revisar(Progreso.estadisticas["partidas"] == 1, "y no suma la partida (%d)" % Progreso.estadisticas["partidas"])
+	mt2.queue_free()
+	await process_frame
+
 	print("Lo que NO cuenta")
 	m.queue_free()
 	await process_frame

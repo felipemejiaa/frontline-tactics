@@ -32,6 +32,8 @@ var _guardable := false
 
 var estado := Estado.LIBRE
 var turno_ia := false  # mientras juega la máquina se ignoran los toques
+## true si en esta partida se usó el truco del dinero infinito (la partida no da logros).
+var uso_truco := false
 var equipo_actual := "azul"
 var numero_turno := 1
 var seleccionada: Unidad = null
@@ -89,6 +91,7 @@ func _ready() -> void:
 	reglas.base_temporal_asignada.connect(_avisar_base_temporal)
 	hud.tienda_pedida.connect(_on_tienda)
 	hud.truco_dinero.connect(_alternar_dinero_infinito)
+	hud.guardar_y_salir_pedido.connect(_guardar_y_salir)
 	unidad_movida.connect(_on_unidad_movida)
 	_construir_interfaz()
 	hud.terminar_turno_pedido.connect(_pedir_terminar_turno)
@@ -139,6 +142,7 @@ func nuevo_mapa(semilla_fija: int = -1) -> void:
 	_guardable = true
 	_empezar_partida()
 	_autoguardar()
+	hud.set_guarda_al_salir(_guardable and not modo_prueba and tutorial == null)
 
 
 func _cargar_mapa_de_prueba() -> void:
@@ -157,6 +161,7 @@ func _empezar_partida() -> void:
 	equipo_actual = "azul"
 	numero_turno = 1
 	juego_terminado = false
+	_reiniciar_truco()  # el truco solo vale para la partida donde se activa
 	_cerrar_menu()
 	hud.cerrar_todo()
 	hud.bloquear_botones(false)
@@ -175,6 +180,11 @@ func _empezar_partida() -> void:
 		hud.mostrar_cartel("TU TURNO", Color(0.2, 0.45, 0.9))
 
 
+func _reiniciar_truco() -> void:
+	uso_truco = false
+	Reglas.dinero_infinito = false
+
+
 ## Retoma la partida guardada (botón "Continuar"). Devuelve false si no se pudo.
 func continuar_partida() -> bool:
 	var datos := Guardado.leer()
@@ -190,6 +200,8 @@ func continuar_partida() -> bool:
 	equipo_actual = "azul"
 	numero_turno = int(datos["turno"])
 	juego_terminado = false
+	_reiniciar_truco()
+	uso_truco = bool(datos.get("uso_truco", false))  # una partida con truco sigue sin dar logros
 	_guardable = true
 	_cerrar_menu()
 	hud.cerrar_todo()
@@ -206,13 +218,36 @@ func continuar_partida() -> bool:
 	camara.position = _limitar_camara(mapa.celda_a_pos(cuartel) if mapa.en_mapa(cuartel) else Vector2.ZERO)
 	camara.reset_smoothing()
 	_actualizar_hud()
+	hud.set_guarda_al_salir(not modo_prueba)
 	hud.mostrar_cartel("TU TURNO", Color(0.2, 0.45, 0.9))
+	return true
+
+
+## Botón "Guardar y salir" de la pausa: guarda la partida tal como está (aunque estés a mitad
+## de turno), avisa que quedó guardada y vuelve al menú principal.
+func _guardar_y_salir() -> void:
+	if not guardar_ahora():
+		hud.ir_al_menu_principal()
+		return
+	hud.cerrar_todo()
+	Sonido.reproducir("compra")
+	hud.mostrar_aviso("✔ Partida guardada", 1.4)
+	await get_tree().create_timer(1.2).timeout
+	hud.ir_al_menu_principal()
+
+
+## Guarda la partida en este instante. Devuelve false si esta partida no se puede guardar
+## (tutorial, pruebas o si ya terminó).
+func guardar_ahora() -> bool:
+	if not _guardable or modo_prueba or tutorial != null or juego_terminado:
+		return false
+	Guardado.guardar(self)
 	return true
 
 
 ## ¿Esta partida cuenta para el progreso? (no el tutorial, ni las pruebas, ni el truco del dinero)
 func _cuenta_progreso() -> bool:
-	return _guardable and not modo_prueba and tutorial == null and not Reglas.dinero_infinito
+	return _guardable and not modo_prueba and tutorial == null and not uso_truco and not Reglas.dinero_infinito
 
 
 ## Desbloquea un logro y avisa en pantalla.
@@ -748,7 +783,9 @@ func _alternar_dinero_infinito() -> void:
 	reglas.aplicar_dinero_infinito()
 	_actualizar_hud()
 	Sonido.reproducir("compra" if Reglas.dinero_infinito else "clic")
-	hud.mostrar_aviso("Modo prueba: dinero infinito " + ("ACTIVADO" if Reglas.dinero_infinito else "desactivado"), 2.0)
+	if Reglas.dinero_infinito:
+		uso_truco = true
+	hud.mostrar_aviso("Modo prueba: dinero infinito " + ("ACTIVADO (esta partida no da logros)" if Reglas.dinero_infinito else "desactivado (esta partida ya no da logros)" if uso_truco else "desactivado"), 2.5)
 
 
 # ---------------------------------------------------------------- efectos en el mapa
@@ -1521,7 +1558,10 @@ func terminar_partida(ganador: String) -> void:
 			"turnos": numero_turno, "dificultad": Config.dificultad, "niebla": mapa.niebla_activa,
 			"azul": reglas.estadisticas.get("azul", {})})
 	# La pantalla final casi no tiene espacio: si hay logros nuevos, uno de ellos reemplaza una fila.
-	var texto := _texto_estadisticas(not nuevos.is_empty())
+	var nota := ""
+	if not modo_prueba and not _cuenta_progreso():
+		nota = "tutorial" if tutorial != null else "truco"
+	var texto := _texto_estadisticas(not nuevos.is_empty(), nota)
 	if nuevos.size() == 1:
 		texto += "\n★ Logro nuevo: %s" % Progreso.nombre_de(nuevos[0])
 	elif nuevos.size() > 1:
@@ -1542,7 +1582,7 @@ func _motivo_victoria(ganador: String) -> String:
 
 
 ## Texto de la pantalla final. Con sin_compradas se quita esa fila para dejar espacio a un logro nuevo.
-func _texto_estadisticas(sin_compradas := false) -> String:
+func _texto_estadisticas(sin_compradas := false, nota := "") -> String:
 	if reglas.estadisticas.is_empty():
 		return ""
 	var a: Dictionary = reglas.estadisticas["azul"]
@@ -1557,7 +1597,8 @@ func _texto_estadisticas(sin_compradas := false) -> String:
 		filas.append(["Unidades compradas", a["compradas"], r["compradas"]])
 	filas.append(["Habilidades usadas", a["habilidades"], r["habilidades"]])
 	filas.append(["Dinero gastado", "$%d" % a["gastado"], "$%d" % r["gastado"]])
-	var texto := "Turnos: %d   ·   Dificultad: %s\n" % [numero_turno, Datos.DIFICULTADES[Config.dificultad]["nombre"]]
+	var texto := "Turnos: %d · %s%s\n" % [numero_turno, Datos.DIFICULTADES[Config.dificultad]["nombre"],
+		" · sin logros (%s)" % nota if nota != "" else ""]
 	for f in filas:
 		texto += "%-20s %6s %6s\n" % [f[0], str(f[1]), str(f[2])]
 	return texto.strip_edges(false, true)
