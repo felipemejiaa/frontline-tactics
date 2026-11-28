@@ -25,7 +25,7 @@ func nueva_partida(continuar := false) -> Node:
 func foto(m: Node) -> Dictionary:
 	var unidades := []
 	for u in m.mapa.unidades.values():
-		unidades.append("%s|%s|%d|%d|%d|%d" % [u.tipo, u.equipo, u.celda.x, u.celda.y, u.vida, u.rango])
+		unidades.append("%s|%s|%d|%d|%d|%d|%s|%s|%d" % [u.tipo, u.equipo, u.celda.x, u.celda.y, u.vida, u.rango, u.ya_se_movio, u.ya_ataco, u.bono_mov])
 	unidades.sort()
 	var duenos := []
 	for c in m.mapa.duenos:
@@ -93,10 +93,70 @@ func _initialize() -> void:
 	revisar(despues["captura"] == antes["captura"], "misma captura a medias")
 	revisar(m2.mapa.progreso_captura.has(ciudad), "la barra de captura se vuelve a ver")
 	revisar(m2.equipo_actual == "azul" and not m2.juego_terminado and not m2.turno_ia, "te toca a ti")
-	revisar(m2.mapa.unidad_en(ciudad) != null and not m2.mapa.unidad_en(ciudad).ya_se_movio, "las unidades están listas para moverse")
+	revisar(m2.mapa.unidad_en(ciudad) != null and m2.mapa.unidad_en(ciudad).ya_ataco, "la unidad que ya capturó este turno sigue marcada como usada")
 	revisar(not Config.continuar, "la bandera de continuar se apaga")
 
+	print("Guardar y salir a mitad de turno")
+	m2.nuevo_mapa(31337)
+	var botones: Array = []
+	m2.hud.guardar_y_salir_pedido.disconnect(m2._guardar_y_salir)
+	m2.hud.guardar_y_salir_pedido.connect(func(): botones.append(1))
+	var boton_salir: Button = m2.hud.get_node("%BotonMenuPrincipal")
+	revisar(boton_salir.text == "Guardar y salir", "el botón de la pausa dice: %s" % boton_salir.text)
+	boton_salir.pressed.emit()
+	revisar(botones.size() == 1, "el botón pide guardar y salir")
+	var mios: Array = m2.mapa.unidades_de("azul")
+	mios[0].ya_se_movio = true
+	m2.reglas.marcar_lista(mios[1])
+	mios[2].bono_mov = 1
+	m2.reglas.creditos["azul"] = 4321
+	m2._alternar_dinero_infinito()
+	m2._alternar_dinero_infinito()  # truco usado y apagado: la partida ya no da logros
+	revisar(m2.guardar_ahora(), "se puede guardar a mitad de turno")
+	var antes2 := foto(m2)
+	var celda0: Vector2i = mios[0].celda
+	var celda1: Vector2i = mios[1].celda
+	revisar(Guardado.existe(), "queda el archivo")
+	m2.queue_free()
+	await process_frame
+	var m5: Node = await nueva_partida(true)
+	var despues2 := foto(m5)
+	revisar(despues2["unidades"] == antes2["unidades"], "cada unidad recuerda si ya se movió o atacó")
+	revisar(despues2["creditos"]["azul"] == antes2["creditos"]["azul"], "el dinero queda igual (%d)" % despues2["creditos"]["azul"])
+	var u0: Unidad = m5.mapa.unidad_en(celda0)
+	var u1: Unidad = m5.mapa.unidad_en(celda1)
+	revisar(u0.ya_se_movio and not u0.ya_ataco and u1.ya_se_movio and u1.ya_ataco, "las banderas están bien puestas")
+	revisar(u1.modulate.r < 0.9 and u0.modulate.r > 0.9, "la unidad que ya actuó se ve gris")
+	revisar(m5.uso_truco and not Reglas.dinero_infinito and not m5._cuenta_progreso(), "una partida con truco sigue sin dar logros al continuar")
+	revisar(m5.hud.get_node("%BotonMenuPrincipal").text == "Guardar y salir", "y el botón sigue diciendo Guardar y salir")
+	m5.terminar_partida("azul")
+	m5.queue_free()
+	await process_frame
+
+	print("Cuándo NO se guarda")
+	Config.tutorial = false
+	var mp: Node = load("res://scenes/main.tscn").instantiate()
+	mp.modo_prueba = true
+	root.add_child(mp)
+	await process_frame
+	revisar(not mp.guardar_ahora() and not Guardado.existe(), "una partida de prueba no se guarda")
+	revisar(mp.hud.get_node("%BotonMenuPrincipal").text == "Salir al menú", "el botón dice Salir al menú")
+	mp.queue_free()
+	await process_frame
+	Config.tutorial = true
+	var mtut: Node = load("res://scenes/main.tscn").instantiate()
+	root.add_child(mtut)
+	await process_frame
+	revisar(not mtut.guardar_ahora() and not Guardado.existe(), "el tutorial no se guarda")
+	revisar(mtut.hud.get_node("%BotonMenuPrincipal").text == "Salir al menú", "y su botón dice Salir al menú")
+	Config.tutorial = false
+	mtut.queue_free()
+	await process_frame
+
 	print("Truco del dinero infinito no se guarda")
+	m2 = await nueva_partida()
+	m2.nuevo_mapa(424242)
+	m2.reglas.creditos["azul"] = 1234
 	Reglas.dinero_infinito = true
 	m2.reglas.aplicar_dinero_infinito()
 	var d := Guardado.capturar(m2)

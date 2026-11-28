@@ -8,6 +8,7 @@ signal terminar_turno_pedido
 signal nuevo_mapa_pedido
 signal tienda_pedida
 signal truco_dinero  # 5 toques seguidos en el texto del dinero
+signal guardar_y_salir_pedido
 
 const ESCENA_MENU := "res://scenes/menu_principal.tscn"
 
@@ -24,6 +25,7 @@ var _ayuda: PanelContainer
 var _boton_presionado: Button
 var _tiempo_boton := 0.0
 var _ayuda_mostrada := false
+var _guarda_al_salir := false
 var _tween_terminar: Tween
 
 
@@ -62,7 +64,7 @@ func _ready() -> void:
 	_actualizar_opciones()
 	%BotonContinuar.pressed.connect(cerrar_pausa)
 	%BotonNuevoMapa.pressed.connect(_pedir_nuevo_mapa)
-	%BotonMenuPrincipal.pressed.connect(ir_al_menu_principal)
+	%BotonMenuPrincipal.pressed.connect(_on_boton_salir)
 	%BotonJugarOtraVez.pressed.connect(_pedir_nuevo_mapa)
 	%BotonSalirAlMenu.pressed.connect(ir_al_menu_principal)
 
@@ -297,6 +299,19 @@ func _pedir_nuevo_mapa() -> void:
 	%MenuPausa.hide()
 	%PantallaFin.hide()
 	nuevo_mapa_pedido.emit()
+
+
+## "Guardar y salir" (partidas normales) o "Salir al menú" (tutorial y pruebas).
+func set_guarda_al_salir(guarda: bool) -> void:
+	_guarda_al_salir = guarda
+	%BotonMenuPrincipal.text = "Guardar y salir" if guarda else "Salir al menú"
+
+
+func _on_boton_salir() -> void:
+	if _guarda_al_salir:
+		guardar_y_salir_pedido.emit()
+	else:
+		ir_al_menu_principal()
 
 
 func ir_al_menu_principal() -> void:

@@ -138,7 +138,7 @@ text = "Sonido: Sí"
 unique_name_in_owner = true
 custom_minimum_size = Vector2(150, 24)
 layout_mode = 2
-text = "Menú principal"
+text = "Salir al menú"
 
 [node name="PantallaFin" type="ColorRect" parent="HUD"]
 unique_name_in_owner = true
@@ -192,4 +192,4 @@ text = "Jugar otra vez"
 unique_name_in_owner = true
 custom_minimum_size = Vector2(150, 24)
 layout_mode = 2
-text = "Menú principal"
+text = "Salir al menú"

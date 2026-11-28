@@ -1,7 +1,8 @@
 class_name Guardado
 extends RefCounted
-## Guardado de la partida en curso. Se guarda solo, al empezar cada turno del jugador,
-## y se borra cuando la partida termina. Sirve para el botón "Continuar" del menú principal.
+## Guardado de la partida en curso. Se guarda solo al empezar cada turno del jugador y con
+## el botón "Guardar y salir" de la pausa (incluso a mitad de turno), y se borra cuando la
+## partida termina. Sirve para el botón "Continuar" del menú principal.
 ##
 ## Como el mapa sale de una semilla, no se guarda el mapa entero: solo la semilla y lo que
 ## cambió desde entonces (dueños de edificios, unidades, dinero, vida de los Centros, etc.).
@@ -19,7 +20,7 @@ static func borrar() -> void:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(ARCHIVO))
 
 
-## Foto de la partida actual. Solo tiene sentido al empezar el turno del jugador.
+## Foto de la partida actual (al empezar tu turno o cuando eliges "Guardar y salir").
 static func capturar(main: Node) -> Dictionary:
 	var reglas: Reglas = main.reglas
 	var mapa: GameMap = main.mapa
@@ -29,6 +30,7 @@ static func capturar(main: Node) -> Dictionary:
 		"dificultad": Config.dificultad,
 		"niebla": mapa.niebla_activa,
 		"turno": main.numero_turno,
+		"uso_truco": main.uso_truco,
 		"creditos": reglas.creditos.duplicate(),
 		"usos_habilidad": reglas.usos_habilidad.duplicate(true),
 		"vida_centro": reglas.vida_centro.duplicate(),
@@ -46,7 +48,7 @@ static func capturar(main: Node) -> Dictionary:
 		datos["duenos"].append([c.x, c.y, mapa.duenos[c]])
 	for u in mapa.unidades.values():
 		datos["unidades"].append({"tipo": u.tipo, "equipo": u.equipo, "x": u.celda.x, "y": u.celda.y,
-			"vida": u.vida, "rango": u.rango})
+			"vida": u.vida, "rango": u.rango, "movio": u.ya_se_movio, "ataco": u.ya_ataco, "bono": u.bono_mov})
 	for c in reglas._captura:
 		var u := mapa.unidad_en(c)
 		if u != null:
@@ -125,6 +127,11 @@ static func aplicar(main: Node, datos: Dictionary) -> void:
 		var u := mapa.crear_unidad(str(d["tipo"]), str(d["equipo"]), Vector2i(int(d["x"]), int(d["y"])))
 		u.vida = int(d["vida"])
 		u.rango = int(d.get("rango", 0))
+		# Si guardaste a mitad de turno, cada unidad recuerda si ya se movió o atacó.
+		u.ya_se_movio = bool(d.get("movio", false))
+		u.ya_ataco = bool(d.get("ataco", false))
+		u.bono_mov = int(d.get("bono", 0))
+		u.marcar_usada(u.ya_se_movio and u.ya_ataco)
 	for c in datos.get("captura", []):
 		var celda := Vector2i(int(c[0]), int(c[1]))
 		reglas._captura[celda] = int(c[2])
