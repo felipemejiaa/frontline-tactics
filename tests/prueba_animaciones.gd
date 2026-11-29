@@ -102,7 +102,7 @@ func _initialize() -> void:
 	ataque_hecho[0] = false
 	f.call(a, b)
 	await create_timer(0.04).timeout
-	revisar(a.position != pos_original, "el atacante se lanza hacia el enemigo")
+	revisar(a.anim == "attack", "el atacante hace su animación de ataque")
 	while not ataque_hecho[0]:
 		await process_frame
 	revisar(a.position == pos_original, "y vuelve a su casilla")
@@ -138,8 +138,7 @@ func _initialize() -> void:
 	var azul: Unidad = mapa.unidades_de("azul")[0]
 	var rojo: Unidad = mapa.unidades_de("rojo")[0]
 	var libre := Vector2i(-1, -1)
-	for d in GameMap.DIRECCIONES:
-		var c: Vector2i = rojo.celda + d
+	for c in Hex.vecinos(rojo.celda):
 		if mapa.en_mapa(c) and mapa.unidad_en(c) == null and mapa.terreno_en(c) in ["llanura", "ciudad"]:
 			libre = c
 	mapa.mover_registro(azul, libre)

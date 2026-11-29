@@ -75,8 +75,7 @@ func _tanque_llega(mapa: GameMap, desde: Vector2i, hasta: Vector2i) -> bool:
 		var c: Vector2i = cola.pop_front()
 		if c == hasta:
 			return true
-		for d in GameMap.DIRECCIONES:
-			var v: Vector2i = c + d
+		for v in Hex.vecinos(c):
 			if mapa.en_mapa(v) and not vistas.has(v) and costos[mapa.terreno_en(v)] >= 0:
 				vistas[v] = true
 				cola.append(v)

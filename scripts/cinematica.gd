@@ -10,7 +10,7 @@ extends CanvasLayer
 ##       await cine.reproducir(info_azul, info_rojo, eventos)
 
 ## Se puede apagar desde el menú de pausa.
-static var activadas := true
+static var activadas := false
 
 const ESCALA := 2.5
 const ALTO_PANEL := 200.0

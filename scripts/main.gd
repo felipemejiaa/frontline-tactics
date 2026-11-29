@@ -274,8 +274,8 @@ func _autoguardar() -> void:
 
 ## Mantiene la cámara dentro del mapa (si el mapa es más pequeño que la pantalla, lo centra).
 func _limitar_camara(pos: Vector2) -> Vector2:
-	var vista := get_viewport_rect().size
-	var tamano := Vector2(mapa.ancho, mapa.alto) * Datos.TAM_CASILLA
+	var vista := get_viewport_rect().size / camara.zoom.x
+	var tamano := Hex.tamano_mapa(mapa.ancho, mapa.alto)
 	var margen := 8.0
 	var resultado := pos
 	var min_x := vista.x / 2.0 - margen
@@ -315,6 +315,15 @@ func _en_pantalla(celda: Vector2i) -> Vector2:
 ## así que esto funciona igual en el PC y en el celular.
 ## Arrastrar el dedo mueve la cámara; un toque corto selecciona.
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMagnifyGesture:
+		cambiar_zoom(event.factor)
+		return
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_UP:
+		cambiar_zoom(1.12)
+		return
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+		cambiar_zoom(1.0 / 1.12)
+		return
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		if event.pressed:
 			_presionado = true
@@ -330,7 +339,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		if not _arrastrando and event.position.distance_to(_inicio_toque) > UMBRAL_ARRASTRE:
 			_arrastrando = true
 		if _arrastrando:
-			camara.position = _limitar_camara(camara.position - event.relative)
+			camara.position = _limitar_camara(camara.position - event.relative / camara.zoom.x)
+
+
+const ZOOM_MIN := 0.45
+const ZOOM_MAX := 1.6
+
+
+## Acerca o aleja la cámara (rueda del ratón o pellizco en el celular).
+func cambiar_zoom(factor: float) -> void:
+	var z := clampf(camara.zoom.x * factor, ZOOM_MIN, ZOOM_MAX)
+	camara.zoom = Vector2(z, z)
+	camara.position = _limitar_camara(camara.position)
 
 
 func _toque_en_pantalla(pos: Vector2) -> void:
@@ -483,14 +503,12 @@ func _zona_ataque(u: Unidad, destinos: Array[Vector2i]) -> Array[Vector2i]:
 		en_movimiento[c] = true
 	var zona := {}
 	for o in origenes:
-		for dy in range(-d["rango_max"], d["rango_max"] + 1):
-			for dx in range(-d["rango_max"], d["rango_max"] + 1):
-				var dist := absi(dx) + absi(dy)
-				var c := o + Vector2i(dx, dy)
-				# Si ataca sin moverse (artillería), se muestra toda su zona aunque se cruce con el movimiento.
-				var tapada := en_movimiento.has(c) and origenes.size() > 1
-				if dist >= d["rango_min"] and dist <= d["rango_max"] and mapa.en_mapa(c) and not tapada:
-					zona[c] = true
+		for c in Hex.en_radio(o, d["rango_max"]):
+			var dist := Hex.distancia(o, c)
+			# Si ataca sin moverse (artillería), se muestra toda su zona aunque se cruce con el movimiento.
+			var tapada := en_movimiento.has(c) and origenes.size() > 1
+			if dist >= d["rango_min"] and mapa.en_mapa(c) and not tapada:
+				zona[c] = true
 	var lista: Array[Vector2i] = []
 	lista.assign(zona.keys())
 	return lista
@@ -700,12 +718,9 @@ func calcular_peligro(equipo: String) -> Dictionary:
 			desde = mapa.calcular_alcance(e)["destinos"]
 		var alcanzadas := {}
 		for origen in desde:
-			for dy in range(-d["rango_max"], d["rango_max"] + 1):
-				for dx in range(-d["rango_max"], d["rango_max"] + 1):
-					var dist := absi(dx) + absi(dy)
-					var c := origen + Vector2i(dx, dy)
-					if dist >= d["rango_min"] and dist <= d["rango_max"] and mapa.en_mapa(c):
-						alcanzadas[c] = true
+			for c in Hex.en_radio(origen, d["rango_max"]):
+				if Hex.distancia(origen, c) >= d["rango_min"] and mapa.en_mapa(c):
+					alcanzadas[c] = true
 		for c in alcanzadas:
 			zona[c] = zona.get(c, 0) + 1
 	return zona
@@ -796,12 +811,12 @@ func _numero_flotante(pos: Vector2, texto: String, color: Color, tamano := 12) -
 	etiqueta.add_theme_font_size_override("font_size", tamano)
 	etiqueta.add_theme_color_override("font_color", color)
 	etiqueta.add_theme_color_override("font_outline_color", Color.BLACK)
-	etiqueta.add_theme_constant_override("outline_size", 4)
-	etiqueta.position = pos + Vector2(-6 - 2 * maxi(0, texto.length() - 3), -18)
+	etiqueta.add_theme_constant_override("outline_size", 6)
+	etiqueta.position = pos + Vector2(-10 - 4 * maxi(0, texto.length() - 3), -30)
 	etiqueta.z_index = 10
 	mapa.add_child(etiqueta)
 	var tween := etiqueta.create_tween()
-	tween.tween_property(etiqueta, "position:y", etiqueta.position.y - 10, 0.9)
+	tween.tween_property(etiqueta, "position:y", etiqueta.position.y - 24, 0.9)
 	tween.parallel().tween_property(etiqueta, "modulate:a", 0.0, 0.9).set_delay(0.4)
 	tween.tween_callback(etiqueta.queue_free)
 
@@ -859,12 +874,12 @@ func animar_bombardeo(centro: Vector2i, equipo := "azul") -> void:
 	var avion := Sprite2D.new()
 	avion.texture = Datos.ATLAS
 	avion.region_enabled = true
-	var t := Datos.TAM_CASILLA
-	avion.region_rect = Rect2(10 * t, Datos.FILA_EQUIPO[equipo] * t, t, t)
+	var t := Hex.ANCHO
+	avion.region_rect = Rect2(10 * Datos.TAM_CASILLA, Datos.FILA_EQUIPO[equipo] * Datos.TAM_CASILLA, Datos.TAM_CASILLA, Datos.TAM_CASILLA)
 	avion.flip_h = hacia < 0
-	avion.scale = Vector2(2, 2)
+	avion.scale = Vector2(6, 6)
 	avion.z_index = 25
-	var altura := objetivo.y - 34.0
+	var altura := objetivo.y - 130.0
 	var inicio_x := camara.position.x - mitad * hacia
 	var fin_x := camara.position.x + mitad * hacia
 	avion.position = Vector2(inicio_x, altura)
@@ -872,14 +887,14 @@ func animar_bombardeo(centro: Vector2i, equipo := "azul") -> void:
 	# Sombra del avión en el suelo.
 	var sombra := ColorRect.new()
 	sombra.color = Color(0, 0, 0, 0.3)
-	sombra.size = Vector2(18, 4)
+	sombra.size = Vector2(70, 14)
 	sombra.z_index = 4
 	mapa.add_child(sombra)
 	var duracion := 1.3
 	var tw := create_tween()
 	tw.tween_method(func(x: float):
 		avion.position.x = x
-		sombra.position = Vector2(x - 9, objetivo.y + 6), inicio_x, fin_x, duracion)
+		sombra.position = Vector2(x - 35, objetivo.y + 6), inicio_x, fin_x, duracion)
 	Sonido.reproducir("paso", 4.0)
 	# Soltar una tanda de bombas cuando el avión pasa por cada columna.
 	for dx in [-1, 0, 1]:
@@ -902,12 +917,12 @@ func _soltar_bombas(columna: Vector2i, altura: float) -> void:
 		var destino := mapa.celda_a_pos(c)
 		var bomba := ColorRect.new()
 		bomba.color = Color(0.15, 0.15, 0.15)
-		bomba.size = Vector2(3, 5)
-		bomba.position = Vector2(destino.x - 1.5, altura)
+		bomba.size = Vector2(8, 13)
+		bomba.position = Vector2(destino.x - 4, altura)
 		bomba.z_index = 24
 		mapa.add_child(bomba)
 		var tw := bomba.create_tween()
-		tw.tween_property(bomba, "position:y", destino.y - 2, 0.28).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+		tw.tween_property(bomba, "position:y", destino.y - 6, 0.28).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 		tw.tween_callback(func():
 			Efectos.explosion(mapa, destino, 0.8)
 			bomba.queue_free())
@@ -918,18 +933,15 @@ func _soltar_bombas(columna: Vector2i, altura: float) -> void:
 func animar_nuclear(centro: Vector2i) -> void:
 	await enfocar_celda(centro)
 	var pos := mapa.celda_a_pos(centro)
-	var t := Datos.TAM_CASILLA
 	# 1. Alarma: la zona afectada parpadea en rojo.
 	Sonido.reproducir("sirena")
 	var zona := Node2D.new()
 	zona.z_index = 7
 	mapa.add_child(zona)
 	for c in reglas.area_nuclear(centro):
-		var r := ColorRect.new()
+		var r := Polygon2D.new()
 		r.color = Color(1, 0.0, 0.0, 0.55)
-		r.size = Vector2(t, t)
-		r.position = Vector2(c * t)
-		r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		r.polygon = Hex.poligono(c, 0.95)
 		zona.add_child(r)
 	var tw := zona.create_tween().set_loops(3)
 	tw.tween_property(zona, "modulate:a", 0.2, 0.3)
@@ -941,13 +953,13 @@ func animar_nuclear(centro: Vector2i) -> void:
 	misil.z_index = 26
 	var cuerpo := ColorRect.new()
 	cuerpo.color = Color(0.85, 0.87, 0.9)
-	cuerpo.size = Vector2(5, 16)
-	cuerpo.position = Vector2(-2.5, -16)
+	cuerpo.size = Vector2(12, 40)
+	cuerpo.position = Vector2(-6, -40)
 	misil.add_child(cuerpo)
 	var punta := ColorRect.new()
 	punta.color = Color(0.9, 0.15, 0.1)
-	punta.size = Vector2(5, 4)
-	punta.position = Vector2(-2.5, 0)
+	punta.size = Vector2(12, 9)
+	punta.position = Vector2(-6, 0)
 	misil.add_child(punta)
 	var estela := CPUParticles2D.new()
 	estela.amount = 30
@@ -956,10 +968,10 @@ func animar_nuclear(centro: Vector2i) -> void:
 	estela.spread = 15.0
 	estela.initial_velocity_min = 20.0
 	estela.initial_velocity_max = 40.0
-	estela.scale_amount_min = 1.5
-	estela.scale_amount_max = 3.0
+	estela.scale_amount_min = 4.0
+	estela.scale_amount_max = 8.0
 	estela.color = Color(1, 0.6, 0.2)
-	estela.position = Vector2(0, -16)
+	estela.position = Vector2(0, -40)
 	misil.add_child(estela)
 	misil.position = pos + Vector2(0, -get_viewport_rect().size.y)
 	mapa.add_child(misil)
@@ -983,14 +995,14 @@ func animar_nuclear(centro: Vector2i) -> void:
 	tw_d.tween_callback(capa.queue_free)
 	sacudir_camara(7.0, 16)
 	for k in 3:
-		Efectos.onda(mapa, pos, 75.0 + k * 15, Color(1, 0.65 - k * 0.15, 0.2), 0.9 + k * 0.2)
-	Efectos.explosion(mapa, pos, 4.0)
+		Efectos.onda(mapa, pos, 210.0 + k * 45, Color(1, 0.65 - k * 0.15, 0.2), 0.9 + k * 0.2)
+	Efectos.explosion(mapa, pos, 9.0)
 	Efectos.hongo(mapa, pos)
 	var celdas: Array = reglas.area_nuclear(centro).keys()
 	celdas.shuffle()
 	for i in mini(14, celdas.size()):
 		get_tree().create_timer(0.05 * i).timeout.connect(
-			Efectos.explosion.bind(mapa, mapa.celda_a_pos(celdas[i]), 1.2))
+			Efectos.explosion.bind(mapa, mapa.celda_a_pos(celdas[i]), 3.0))
 	await get_tree().create_timer(1.3).timeout
 
 
@@ -1003,12 +1015,13 @@ func animar_reparacion(u: Unidad) -> void:
 	corazon.region_enabled = true
 	var t := Datos.TAM_CASILLA
 	corazon.region_rect = Rect2(15 * t, 10 * t, t, t)
-	corazon.position = u.position + Vector2(0, -6)
+	corazon.scale = Vector2(2.5, 2.5)
+	corazon.position = u.position + Vector2(0, -30)
 	corazon.z_index = 22
 	mapa.add_child(corazon)
-	Efectos.chispas(mapa, u.position + Vector2(0, 4), 18, 1.2, Color(0.4, 1, 0.5), true)
+	Efectos.chispas(mapa, u.position + Vector2(0, 4), 18, 3.0, Color(0.4, 1, 0.5), true)
 	var tw := corazon.create_tween()
-	tw.tween_property(corazon, "position:y", corazon.position.y - 16, 0.7)
+	tw.tween_property(corazon, "position:y", corazon.position.y - 30, 0.7)
 	tw.parallel().tween_property(corazon, "modulate:a", 0.0, 0.7).set_delay(0.3)
 	tw.tween_callback(corazon.queue_free)
 	await get_tree().create_timer(0.5).timeout
@@ -1083,30 +1096,71 @@ func _info_combate(u: Unidad) -> Dictionary:
 		"nombre": u.nombre_con_rango()}
 
 
-## Animación rápida en el mapa: el atacante se lanza hacia el enemigo y vuelve.
-## La artillería y la torreta, en cambio, disparan un proyectil.
+## Animación en el mapa: el atacante hace su ataque; los arqueros y magos lanzan un proyectil.
 func _embestida(atacante: Unidad, objetivo: Unidad) -> void:
-	var origen := atacante.position
-	if mapa.distancia(atacante.celda, objetivo.celda) > 1:
+	var espera := 0.0 if modo_prueba else 1.0
+	atacante.reproducir("attack")
+	await get_tree().create_timer(0.32 * espera).timeout
+	if not is_instance_valid(objetivo):
+		return
+	if Hex.distancia(atacante.celda, objetivo.celda) > 1:
 		Sonido.reproducir("canon")
-		var bala := ColorRect.new()
-		bala.color = Color(1, 0.9, 0.4)
-		bala.size = Vector2(3, 3)
-		bala.position = origen
-		bala.z_index = 15
-		mapa.add_child(bala)
-		var tw := bala.create_tween()
-		tw.tween_property(bala, "position", objetivo.position, 0.3)
-		await tw.finished
-		bala.queue_free()
+		if not modo_prueba:
+			await _lanzar_proyectil(atacante, objetivo)
 	else:
 		Sonido.reproducir("disparo")
-		var dir := (objetivo.position - origen).normalized()
-		var tw := atacante.create_tween()
-		tw.tween_property(atacante, "position", origen + dir * 6, 0.07)
-		tw.tween_property(atacante, "position", origen, 0.1)
-		await tw.finished
-	Efectos.chispas(mapa, objetivo.position, 10)
+		await get_tree().create_timer(0.12 * espera).timeout
+	if is_instance_valid(objetivo):
+		objetivo.reproducir("hit")
+		Efectos.chispas(mapa, objetivo.position + Vector2(0, -22), 12, 2.4)
+
+
+## Flecha (arqueros) o bola de energía (magos y otros) que viaja hasta el objetivo.
+func _lanzar_proyectil(atacante: Unidad, objetivo: Unidad) -> void:
+	var desde := atacante.position + Vector2(0, -26)
+	var hasta := objetivo.position + Vector2(0, -22)
+	var proyectil := Node2D.new()
+	proyectil.z_index = 15
+	if atacante.tipo == "antiaerea":   # arquero
+		var flecha := Line2D.new()
+		flecha.points = PackedVector2Array([Vector2(-9, 0), Vector2(9, 0)])
+		flecha.width = 2.0
+		flecha.default_color = Color(0.45, 0.3, 0.15)
+		proyectil.add_child(flecha)
+		var punta := Polygon2D.new()
+		punta.polygon = PackedVector2Array([Vector2(9, -3), Vector2(14, 0), Vector2(9, 3)])
+		punta.color = Color(0.85, 0.85, 0.9)
+		proyectil.add_child(punta)
+		proyectil.rotation = (hasta - desde).angle()
+	else:
+		var orbe := Polygon2D.new()
+		var puntos := PackedVector2Array()
+		for k in 16:
+			puntos.append(Vector2.from_angle(TAU * k / 16.0) * 6.0)
+		orbe.polygon = puntos
+		orbe.color = Color(0.7, 0.4, 1.0) if equipo_de(atacante) == "azul" else Color(1.0, 0.45, 0.3)
+		proyectil.add_child(orbe)
+		var brillo := CPUParticles2D.new()
+		brillo.amount = 14
+		brillo.lifetime = 0.3
+		brillo.spread = 180.0
+		brillo.gravity = Vector2.ZERO
+		brillo.initial_velocity_min = 8.0
+		brillo.initial_velocity_max = 20.0
+		brillo.scale_amount_min = 2.0
+		brillo.scale_amount_max = 3.5
+		brillo.color = orbe.color.lightened(0.4)
+		proyectil.add_child(brillo)
+	proyectil.position = desde
+	mapa.add_child(proyectil)
+	var tw := proyectil.create_tween()
+	tw.tween_property(proyectil, "position", hasta, 0.28)
+	await tw.finished
+	proyectil.queue_free()
+
+
+func equipo_de(u: Unidad) -> String:
+	return u.equipo
 
 
 ## Número de daño flotando sobre la unidad golpeada, parpadeo y explosión si muere.
@@ -1118,13 +1172,13 @@ func _mostrar_dano(atacante: Unidad, objetivo: Unidad, dano: int, critico := fal
 	else:
 		Sonido.reproducir(sonido_de_golpe(objetivo.vida <= 0, critico))
 	if objetivo.vida <= 0:
-		Efectos.explosion(mapa, objetivo.position, 1.3)
+		Efectos.explosion(mapa, objetivo.position + Vector2(0, -14), 3.0)
 	if critico:
-		_numero_flotante(objetivo.position + Vector2(0, -8), "¡CRÍTICO!", Color(1, 0.9, 0.2), 11)
-		Efectos.chispas(mapa, objetivo.position, 18, 1.3, Color(1, 0.95, 0.4))
+		_numero_flotante(objetivo.position + Vector2(0, -40), "¡CRÍTICO!", Color(1, 0.9, 0.2), 18)
+		Efectos.chispas(mapa, objetivo.position + Vector2(0, -22), 18, 3.0, Color(1, 0.95, 0.4))
 		if not _grabando:
 			sacudir_camara(3.0)
-	_numero_flotante(objetivo.position, "-%d" % dano, Color(1, 0.35, 0.3), 14 if critico else 12)
+	_numero_flotante(objetivo.position + Vector2(0, -24), "-%d" % dano, Color(1, 0.35, 0.3), 24 if critico else 20)
 	if objetivo.vida > 0:
 		objetivo.destello()
 	elif not _grabando:
@@ -1398,7 +1452,7 @@ func _usar_habilidad(nombre: String) -> void:
 				for x in mapa.ancho:
 					if mapa.se_ve(Vector2i(x, y)):
 						todas.append(Vector2i(x, y))
-			_apuntar(todas, "Bombardeo: toca dónde caerá (3x3)", _bombardear, true, _area_bombardeo)
+			_apuntar(todas, "Bombardeo: toca dónde caerá (7 casillas)", _bombardear, true, _area_bombardeo)
 		"marcha":
 			_cerrar_menu()
 			if reglas.usar_marcha(equipo_actual):
@@ -1420,16 +1474,14 @@ func _usar_habilidad(nombre: String) -> void:
 				estado = Estado.LIBRE
 
 
-## Área del bombardeo: 3x3 alrededor del centro, solo daña enemigos y no destruye.
+## Área del bombardeo: la casilla y sus 6 vecinas alrededor del centro, solo daña enemigos y no destruye.
 func _area_bombardeo(centro: Vector2i) -> Dictionary:
 	var area := {}
-	for dy in range(-1, 2):
-		for dx in range(-1, 2):
-			var c := centro + Vector2i(dx, dy)
-			if mapa.en_mapa(c):
-				var u := mapa.unidad_en(c)
-				if u == null or u.equipo != equipo_actual:
-					area[c] = Datos.DANO_BOMBARDEO
+	for c in Hex.en_radio(centro, 1):
+		if mapa.en_mapa(c):
+			var u := mapa.unidad_en(c)
+			if u == null or u.equipo != equipo_actual:
+				area[c] = Datos.DANO_BOMBARDEO
 	return area
 
 

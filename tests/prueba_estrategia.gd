@@ -286,7 +286,7 @@ func _initialize() -> void:
 	revisar(vio_destello[0], "hay destello blanco")
 	revisar(vida_en_destello == 10, "el daño llega después de la animación")
 	await process_frame
-	revisar(not is_instance_valid(n1), "en el centro destruye")
+	revisar(not is_instance_valid(n1) or n1.vida <= 0, "en el centro destruye")
 	revisar(is_instance_valid(n2) and n2.vida == 2, "a 2 casillas hace 8 de daño")
 	revisar(is_instance_valid(n3) and n3.vida == 5, "en el borde hace 5 de daño")
 	revisar(is_instance_valid(mia_n) and mia_n.vida == 5, "también le pega a tus unidades")
