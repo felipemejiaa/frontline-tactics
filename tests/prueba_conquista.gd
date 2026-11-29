@@ -42,6 +42,7 @@ func esperar_libre() -> void:
 
 
 func _initialize() -> void:
+	Reglas.edad_inicial = 3
 	Config.tutorial = false
 	main = load("res://scenes/main.tscn").instantiate()
 	main.modo_prueba = true

@@ -1,7 +1,7 @@
 class_name Efectos
 extends RefCounted
 ## Efectos visuales reutilizables: chispas y explosiones hechas con partículas.
-## Se usan tanto en el mapa como en la cinemática de combate.
+## Se usan en el mapa.
 
 
 ## Chispas pequeñas (impacto de un disparo).

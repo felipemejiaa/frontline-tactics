@@ -15,6 +15,8 @@ const PERSONAJE := {
 	"infanteria": "caballero", "tanque": "caballeria", "artilleria": "catapulta",
 	"antiaerea": "arquero", "helicoptero": "dragon", "torreta": "torre",
 }
+## Ajuste de tamaño de algunos modelos (el caballero se veía grande).
+const AJUSTE_TAMANO := {"infanteria": 0.78}
 const COLOR_EDIFICIO := {"azul": "blue", "rojo": "red", "neutral": "yellow", "verde": "green"}
 
 static var _tiles := {}
@@ -56,3 +58,7 @@ static func cuadros(tipo: String, equipo: String, anim: String, atras := false) 
 			lista.append(load("res://arte/unidades/%s_%d.png" % [clave, i]))
 		_frames[clave] = lista
 	return _frames[clave]
+
+
+static func escala_de(tipo: String) -> float:
+	return ESC * AJUSTE_TAMANO.get(tipo, 1.0)

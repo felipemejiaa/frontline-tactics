@@ -10,6 +10,7 @@ signal unidad_danada(objetivo: Unidad, dano: int)      # daño que no viene de u
 signal unidad_curada(unidad: Unidad, cantidad: int)
 signal ciudad_capturada(celda: Vector2i, equipo: String)
 signal habilidad_usada(nombre: String, equipo: String)
+signal edad_subida(equipo: String, edad: int)
 signal partida_terminada(ganador: String)
 signal centro_danado(equipo: String, dano: int, vida: int)   # alguien golpeó un Centro Urbano
 signal base_temporal_asignada(equipo: String, celda: Vector2i)
@@ -45,6 +46,12 @@ const DINERO_TRUCO := 999999
 static var _creditos_antes_del_truco := -1
 ## Vida del Centro Urbano de cada equipo (se puede destruir a golpes).
 var vida_centro := {}
+## Edad (1 a 3) del Centro Urbano de cada equipo: decide qué unidades y habilidades hay.
+var edad := {"azul": 1, "rojo": 1}
+## Edad con la que empieza cada partida (las pruebas la suben para poder usarlo todo).
+static var edad_inicial := 1
+## Bono de daño temporal de cada equipo (Grito de guerra).
+var bono_dano := {"azul": 0.0, "rojo": 0.0}
 ## Si la base se pierde o el enemigo la está capturando, se compra en un edificio elegido al azar.
 var _base_temporal := {}
 var _captura := {}    # celda -> puntos acumulados
@@ -59,6 +66,8 @@ func iniciar(mapa_ref: GameMap) -> void:
 	_cuarteles.clear()
 	radar_activo.clear()
 	_base_temporal.clear()
+	edad = {"azul": edad_inicial, "rojo": edad_inicial}
+	bono_dano = {"azul": 0.0, "rojo": 0.0}
 	_creditos_antes_del_truco = -1
 	for e in EQUIPOS:
 		creditos[e] = CREDITOS_INICIALES
@@ -96,8 +105,14 @@ func otro_equipo(equipo: String) -> String:
 ## main.gd lo llama cuando empieza el turno de un equipo: cobra y cura.
 func al_empezar_turno(equipo: String) -> void:
 	radar_activo.erase(equipo)
+	bono_dano[equipo] = 0.0
 	_sumar_creditos(equipo, ingreso_de(equipo))
 	for u in mapa.unidades_de(equipo):
+		u.bono_def = 0   # Muralla y Blindaje duran hasta el próximo turno de su dueño
+		if u.paralizada:
+			u.paralizada = false
+			marcar_lista(u)
+			continue
 		var en_edificio_propio := mapa.dueno_en(u.celda) == equipo
 		var max_vida: int = u.datos()["vida_max"]
 		if en_edificio_propio and u.vida < max_vida:
@@ -170,6 +185,9 @@ func poblacion(equipo: String) -> int:
 func motivo_no_compra(tipo: String, equipo: String) -> String:
 	if terminada:
 		return "La partida terminó"
+	var edad_pedida := Datos.edad_de_unidad(tipo)
+	if edad_pedida > edad[equipo]:
+		return "Pide Edad " + Datos.EDADES[edad_pedida - 1]["romano"]
 	if creditos[equipo] < Datos.UNIDADES[tipo]["precio"]:
 		return "Sin créditos"
 	if poblacion(equipo) >= limite_poblacion(equipo):
@@ -257,10 +275,9 @@ func _dano(atacante: Unidad, vida_atacante: int, celda_atacante: Vector2i,
 	# Daño base de la tabla de Advanced Wars (ver Datos.DANO_BASE).
 	var mult := Datos.dano_base(atacante.tipo, objetivo.tipo) / 100.0
 	mult *= 1.0 + BONO_RANGO * atacante.rango
+	mult *= 1.0 + bono_dano.get(atacante.equipo, 0.0)
 	mult *= 1.0 + BONO_FLANQUEO * aliados_flanqueando(atacante.equipo, celda_objetivo, celda_atacante, atacante)
-	var defensa := 0.0
-	if not objetivo.es_aerea():
-		defensa = nivel_defensa(objetivo, celda_objetivo) * DEFENSA_POR_NIVEL
+	var defensa := nivel_defensa(objetivo, celda_objetivo) * DEFENSA_POR_NIVEL
 	var dano: float = vida_max_obj * mult * fuerza * (1.0 - defensa)
 	return maxi(1, int(round(dano)))
 
@@ -269,11 +286,11 @@ func _dano(atacante: Unidad, vida_atacante: int, celda_atacante: Vector2i,
 ## si está dentro de un edificio de su propio equipo (ver Datos.BONO_DEFENSA_PROPIO).
 func nivel_defensa(u: Unidad, celda: Vector2i) -> int:
 	if u.es_aerea():
-		return 0
+		return u.bono_def
 	var nivel: int = Datos.TERRENOS[mapa.terreno_en(celda)]["defensa"]
 	if mapa.dueno_en(celda) == u.equipo:
 		nivel += Datos.BONO_DEFENSA_PROPIO.get(u.tipo, 0)
-	return nivel
+	return nivel + u.bono_def
 
 
 ## Cuántos aliados del atacante están pegados al objetivo (sin contar al atacante).
@@ -401,8 +418,14 @@ func precio_habilidad(nombre: String, equipo: String) -> int:
 	return int(Datos.HABILIDADES[nombre]["precio"] * (1.0 + 0.5 * usos))
 
 
+## ¿Está disponible en la edad actual del equipo? (las comunes siempre)
+func habilidad_disponible(nombre: String, equipo: String) -> bool:
+	var e: int = Datos.HABILIDADES[nombre]["edad"]
+	return e == 0 or e == edad[equipo]
+
+
 func puede_pagar_habilidad(nombre: String, equipo: String) -> bool:
-	return not terminada and creditos[equipo] >= precio_habilidad(nombre, equipo)
+	return not terminada and habilidad_disponible(nombre, equipo) and creditos[equipo] >= precio_habilidad(nombre, equipo)
 
 
 func _pagar_habilidad(nombre: String, equipo: String) -> void:
@@ -427,15 +450,17 @@ func usar_reparacion(equipo: String, u: Unidad) -> bool:
 	return true
 
 
-## Bombardeo en un área de 7 casillas alrededor de "centro". No destruye: deja mínimo 1 de vida.
-func usar_bombardeo(equipo: String, centro: Vector2i) -> bool:
-	if not puede_pagar_habilidad("bombardeo", equipo) or not mapa.en_mapa(centro):
+## Bombardeo (o Lluvia de flechas) en un área de 7 casillas alrededor de "centro".
+## No destruye: deja mínimo 1 de vida.
+func usar_bombardeo(equipo: String, centro: Vector2i, nombre := "bombardeo") -> bool:
+	if not puede_pagar_habilidad(nombre, equipo) or not mapa.en_mapa(centro):
 		return false
-	_pagar_habilidad("bombardeo", equipo)
+	_pagar_habilidad(nombre, equipo)
+	var dano_area: int = Datos.HABILIDADES[nombre]["dano"]
 	for c in Hex.en_radio(centro, 1):
 		var u := mapa.unidad_en(c)
 		if u != null and u.equipo != equipo:
-			var dano := mini(Datos.DANO_BOMBARDEO, u.vida - 1)
+			var dano := mini(dano_area, u.vida - 1)
 			if dano > 0:
 				u.vida -= dano
 				unidad_danada.emit(u, dano)
@@ -494,6 +519,147 @@ func usar_radar(equipo: String) -> bool:
 		return false
 	_pagar_habilidad("radar", equipo)
 	radar_activo[equipo] = true
+	return true
+
+
+## Muralla: +3 de defensa para una unidad hasta tu próximo turno.
+func usar_muralla(equipo: String, u: Unidad) -> bool:
+	if not puede_pagar_habilidad("muralla", equipo) or u.equipo != equipo:
+		return false
+	_pagar_habilidad("muralla", equipo)
+	u.bono_def = maxi(u.bono_def, Datos.DEFENSA_MURALLA)
+	return true
+
+
+## Grito de guerra: todas tus unidades pegan más hasta tu próximo turno.
+func usar_grito(equipo: String) -> bool:
+	if not puede_pagar_habilidad("grito", equipo):
+		return false
+	_pagar_habilidad("grito", equipo)
+	bono_dano[equipo] = Datos.BONO_GRITO
+	return true
+
+
+## Segundo aliento: una unidad que ya actuó vuelve a poder moverse y atacar.
+func usar_aliento(equipo: String, u: Unidad) -> bool:
+	if not puede_pagar_habilidad("aliento", equipo) or u.equipo != equipo or not (u.ya_se_movio or u.ya_ataco):
+		return false
+	_pagar_habilidad("aliento", equipo)
+	u.reiniciar_turno()
+	return true
+
+
+## Fuego de asedio: daño fuerte a un solo enemigo (deja mínimo 1 de vida).
+func usar_asedio(equipo: String, objetivo: Unidad) -> bool:
+	if not puede_pagar_habilidad("asedio", equipo) or objetivo.equipo == equipo:
+		return false
+	_pagar_habilidad("asedio", equipo)
+	var dano := mini(Datos.HABILIDADES["asedio"]["dano"], objetivo.vida - 1)
+	if dano > 0:
+		objetivo.vida -= dano
+		unidad_danada.emit(objetivo, dano)
+	return true
+
+
+## Bendición: todas tus unidades heridas recuperan vida.
+func usar_bendicion(equipo: String) -> bool:
+	if not puede_pagar_habilidad("bendicion", equipo):
+		return false
+	_pagar_habilidad("bendicion", equipo)
+	for u in mapa.unidades_de(equipo):
+		var cura := mini(Datos.VIDA_BENDICION, u.datos()["vida_max"] - u.vida)
+		if cura > 0:
+			u.vida += cura
+			unidad_curada.emit(u, cura)
+	return true
+
+
+## Ascenso: una unidad sube un rango de veteranía.
+func usar_ascenso(equipo: String, u: Unidad) -> bool:
+	if not puede_pagar_habilidad("ascenso", equipo) or u.equipo != equipo or u.rango >= Unidad.MAX_RANGO:
+		return false
+	_pagar_habilidad("ascenso", equipo)
+	u.rango += 1
+	return true
+
+
+## Parálisis: el enemigo pierde su próximo turno (se aplica cuando le toca).
+func usar_paralisis(equipo: String, objetivo: Unidad) -> bool:
+	if not puede_pagar_habilidad("paralisis", equipo) or objetivo.equipo == equipo:
+		return false
+	_pagar_habilidad("paralisis", equipo)
+	objetivo.paralizada = true
+	objetivo.modulate = Color(0.6, 0.8, 1.0)
+	return true
+
+
+## Blindaje: todas tus unidades ganan defensa hasta tu próximo turno.
+func usar_blindaje(equipo: String) -> bool:
+	if not puede_pagar_habilidad("blindaje", equipo):
+		return false
+	_pagar_habilidad("blindaje", equipo)
+	for u in mapa.unidades_de(equipo):
+		u.bono_def = maxi(u.bono_def, Datos.DEFENSA_BLINDAJE)
+	return true
+
+
+## Casillas libres junto al Centro Urbano donde pueden caer los paracaidistas.
+func celdas_paracaidistas(equipo: String) -> Array[Vector2i]:
+	var lista: Array[Vector2i] = []
+	var cuartel := mapa.buscar_edificio("cuartel", equipo)
+	if not mapa.en_mapa(cuartel):
+		return lista
+	for c in Hex.en_radio(cuartel, 2):
+		if mapa.en_mapa(c) and mapa.unidad_en(c) == null and mapa.terreno_en(c) in ["llanura", "bosque", "cuartel", "base", "ciudad"]:
+			lista.append(c)
+	return lista
+
+
+## Paracaidistas: aparecen soldados gratis (respetando la población). Devuelve las unidades creadas.
+func usar_paracaidistas(equipo: String) -> Array[Unidad]:
+	var nuevas: Array[Unidad] = []
+	if not puede_pagar_habilidad("paracaidistas", equipo):
+		return nuevas
+	var libres := celdas_paracaidistas(equipo)
+	if libres.is_empty() or poblacion(equipo) >= limite_poblacion(equipo):
+		return nuevas
+	_pagar_habilidad("paracaidistas", equipo)
+	for c in libres:
+		if nuevas.size() >= Datos.CANTIDAD_PARACAIDISTAS or poblacion(equipo) >= limite_poblacion(equipo):
+			break
+		var u := mapa.crear_unidad("infanteria", equipo, c)
+		marcar_lista(u)
+		nuevas.append(u)
+	return nuevas
+
+
+# ---------------- EDADES ----------------
+## Cuánto cuesta subir a la siguiente edad (0 si ya está en la última).
+func costo_mejora(equipo: String) -> int:
+	return Datos.COSTO_EDAD.get(edad[equipo] + 1, 0)
+
+
+## "" si se puede mejorar el Centro Urbano, o el motivo por el que no.
+func motivo_no_mejora(equipo: String) -> String:
+	if terminada:
+		return "La partida terminó"
+	if edad[equipo] >= Datos.EDAD_MAX:
+		return "Ya está en la última edad"
+	if _dueno_en(_cuarteles[equipo]) != equipo:
+		return "Perdiste el Centro Urbano"
+	if creditos[equipo] < costo_mejora(equipo):
+		return "Sin créditos"
+	return ""
+
+
+func mejorar_centro(equipo: String) -> bool:
+	if motivo_no_mejora(equipo) != "":
+		return false
+	var precio := costo_mejora(equipo)
+	_sumar_creditos(equipo, -precio)
+	estadisticas[equipo]["gastado"] += precio
+	edad[equipo] += 1
+	edad_subida.emit(equipo, edad[equipo])
 	return true
 
 

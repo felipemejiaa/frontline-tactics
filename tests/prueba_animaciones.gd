@@ -23,13 +23,6 @@ func tocar(pos_juego: Vector2) -> void:
 		await process_frame
 
 
-func cinematica_abierta(main: Node) -> bool:
-	for h in main.get_children():
-		if h is Cinematica:
-			return true
-	return false
-
-
 func preparar_duelo(main: Node) -> Array:
 	var mapa: GameMap = main.mapa
 	for u in mapa.unidades.values():
@@ -42,6 +35,7 @@ func preparar_duelo(main: Node) -> Array:
 
 
 func _initialize() -> void:
+	Reglas.edad_inicial = 3
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	current_scene = main
@@ -59,42 +53,15 @@ func _initialize() -> void:
 	revisar(letrero, "al empezar aparece el letrero TU TURNO")
 	await create_timer(1.2).timeout
 
-	print("Cinemática")
-	Cinematica.activadas = true
 	var duelo := await preparar_duelo(main)
 	var a: Unidad = duelo[0]
 	var b: Unidad = duelo[1]
-	var inicio := Time.get_ticks_msec()
 	var ataque_hecho := [false]
 	var f := func(x: Unidad, y: Unidad):
 		await main.ejecutar_ataque(x, y)
 		ataque_hecho[0] = true
-	f.call(a, b)
-	await create_timer(0.4).timeout
-	revisar(cinematica_abierta(main), "se abre la cinemática")
-	revisar(b.vida < 10, "el daño ya se aplicó")
-	while not ataque_hecho[0]:
-		await process_frame
-	var duracion := (Time.get_ticks_msec() - inicio) / 1000.0
-	revisar(duracion > 1.5 and duracion < 5.0, "la cinemática dura un par de segundos (%.1f s)" % duracion)
-	await process_frame
-	revisar(not cinematica_abierta(main), "la cinemática se cierra sola")
-
-	print("Saltar la cinemática")
-	a.reiniciar_turno()
-	a.vida = 10
-	inicio = Time.get_ticks_msec()
-	ataque_hecho[0] = false
-	f.call(a, b)
-	await create_timer(0.3).timeout
-	await tocar(Vector2(240, 135))
-	while not ataque_hecho[0]:
-		await process_frame
-	duracion = (Time.get_ticks_msec() - inicio) / 1000.0
-	revisar(duracion < 1.4, "tocando la pantalla se salta (%.1f s)" % duracion)
 
 	print("Animación rápida en el mapa")
-	Cinematica.activadas = false
 	duelo = await preparar_duelo(main)
 	a = duelo[0]
 	b = duelo[1]
@@ -106,7 +73,6 @@ func _initialize() -> void:
 	while not ataque_hecho[0]:
 		await process_frame
 	revisar(a.position == pos_original, "y vuelve a su casilla")
-	revisar(not cinematica_abierta(main), "sin cinemática")
 	b.vida = 1
 	a.reiniciar_turno()
 	ataque_hecho[0] = false
@@ -123,15 +89,12 @@ func _initialize() -> void:
 	await create_timer(0.8).timeout
 	main.hud.abrir_pausa()
 	await process_frame
-	await tocar(main.get_node("%BotonCinematicas").get_global_rect().get_center())
-	revisar(Cinematica.activadas, "el botón vuelve a activar las cinemáticas")
 	await tocar(main.get_node("%BotonSonido").get_global_rect().get_center())
 	revisar(not Sonido.activado and main.get_node("%BotonSonido").text == "Sonido: No", "el botón apaga el sonido")
 	await tocar(main.get_node("%BotonSonido").get_global_rect().get_center())
 	main.hud.cerrar_pausa()
 
-	print("Turno de la IA con cinemáticas")
-	Cinematica.activadas = true
+	print("Turno de la IA")
 	main.nuevo_mapa(11)
 	await create_timer(1.3).timeout
 	var mapa: GameMap = main.mapa
@@ -144,12 +107,8 @@ func _initialize() -> void:
 	mapa.mover_registro(azul, libre)
 	azul.position = mapa.celda_a_pos(libre)
 	main.terminar_turno()
-	var vio_cinematica := false
 	while main.turno_ia:
-		if cinematica_abierta(main):
-			vio_cinematica = true
 		await process_frame
-	revisar(vio_cinematica, "cuando ataca la máquina también se ve la cinemática")
 	revisar(main.equipo_actual == "azul" or main.juego_terminado, "el turno vuelve al jugador")
 
 	print("\n%s" % ("TODO BIEN" if fallos == 0 else "%d FALLAS" % fallos))

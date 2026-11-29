@@ -26,7 +26,6 @@ func _initialize() -> void:
 	Config.volumen = 0.35
 	Config.vibracion = false
 	Sonido.activado = false
-	Cinematica.activadas = false
 	Config.dificultad = "dificil"
 	Config.niebla = true
 	Config.guardar()
@@ -34,13 +33,12 @@ func _initialize() -> void:
 	Config.volumen = 1.0
 	Config.vibracion = true
 	Sonido.activado = true
-	Cinematica.activadas = true
 	Config.dificultad = "normal"
 	Config.niebla = false
 	Config._cargado = false
 	Config.cargar()
 	revisar(is_equal_approx(Config.volumen, 0.35), "el volumen vuelve a 35%% (%.2f)" % Config.volumen)
-	revisar(not Config.vibracion and not Sonido.activado and not Cinematica.activadas, "vibración, sonido y cinemáticas apagados")
+	revisar(not Config.vibracion and not Sonido.activado, "vibración y sonido apagados")
 	revisar(Config.dificultad == "dificil" and Config.niebla, "dificultad y niebla se recuerdan")
 
 	print("Archivo dañado o con valores raros")
@@ -58,7 +56,6 @@ func _initialize() -> void:
 	Config.volumen = 1.0
 	Config.vibracion = true
 	Sonido.activado = true
-	Cinematica.activadas = true
 	Config.dificultad = "normal"
 	Config.niebla = false
 
@@ -86,8 +83,6 @@ func _initialize() -> void:
 	revisar(not Config.vibracion, "el botón apaga la vibración")
 	panel._alternar_sonido()
 	revisar(not Sonido.activado, "el botón apaga el sonido")
-	panel._alternar_cinematicas()
-	revisar(not Cinematica.activadas, "el botón apaga las cinemáticas")
 	revisar("No" in panel._boton_vibracion.text and "40" in panel._etiqueta_volumen.text, "los textos se actualizan")
 	panel.cerrar()
 	revisar(not panel.visible and FileAccess.file_exists(Config.ARCHIVO), "al cerrar queda guardado")
@@ -96,7 +91,6 @@ func _initialize() -> void:
 	Config.volumen = 1.0
 	Config.vibracion = true
 	Sonido.activado = true
-	Cinematica.activadas = true
 
 	print("Botón Ajustes en el menú principal")
 	var menu: Node = load("res://scenes/menu_principal.tscn").instantiate()

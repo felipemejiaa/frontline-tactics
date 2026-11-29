@@ -20,7 +20,6 @@ func esperar_quieto(main: Node) -> void:
 
 func _initialize() -> void:
 	Config.tutorial = true
-	Cinematica.activadas = false
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	current_scene = main

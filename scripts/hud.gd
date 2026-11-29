@@ -59,7 +59,6 @@ func _ready() -> void:
 	%BotonTerminar.pressed.connect(func(): if not _ayuda_mostrada: terminar_turno_pedido.emit())
 	%BotonMenu.pressed.connect(func(): if not _ayuda_mostrada: abrir_pausa())
 	%BotonTienda.pressed.connect(func(): if not _ayuda_mostrada: tienda_pedida.emit())
-	%BotonCinematicas.pressed.connect(_alternar_cinematicas)
 	%BotonSonido.pressed.connect(_alternar_sonido)
 	_crear_ajustes()
 	_actualizar_opciones()
@@ -170,12 +169,6 @@ func mostrar_cartel(texto: String, color: Color) -> void:
 	bloqueo.queue_free()
 
 
-func _alternar_cinematicas() -> void:
-	Cinematica.activadas = not Cinematica.activadas
-	Config.guardar()
-	_actualizar_opciones()
-
-
 func _alternar_sonido() -> void:
 	Sonido.activado = not Sonido.activado
 	Config.guardar()
@@ -200,7 +193,6 @@ func _crear_ajustes() -> void:
 
 
 func _actualizar_opciones() -> void:
-	%BotonCinematicas.text = "Cinemáticas: " + ("Sí" if Cinematica.activadas else "No")
 	%BotonSonido.text = "Sonido: " + ("Sí" if Sonido.activado else "No")
 
 

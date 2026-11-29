@@ -24,6 +24,7 @@ func preparar(lineas: Array) -> void:
 
 
 func _initialize() -> void:
+	Reglas.edad_inicial = 3
 	main = load("res://scenes/main.tscn").instantiate()
 	main.modo_prueba = true
 	root.add_child(main)
@@ -310,7 +311,6 @@ func _initialize() -> void:
 	revisar(not Reglas.dinero_infinito, "pocos toques no hacen nada")
 
 	print("Partidas completas en cada dificultad (con niebla)")
-	Cinematica.activadas = false
 	for dif in ["facil", "normal", "dificil"]:
 		Config.dificultad = dif
 		Config.niebla = true

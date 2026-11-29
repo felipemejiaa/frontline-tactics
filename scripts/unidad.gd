@@ -20,6 +20,9 @@ var rango := 0:
 		queue_redraw()
 ## Movimiento extra de este turno (habilidad Marcha forzada).
 var bono_mov := 0
+## Defensa extra temporal (Muralla, Blindaje) y parálisis (Parálisis).
+var bono_def := 0
+var paralizada := false
 ## Halo que late: "con esta unidad todavía puedes hacer algo".
 var halo := false:
 	set(valor):
@@ -28,15 +31,19 @@ var halo := false:
 			queue_redraw()
 
 
+var _esc := Arte.ESC
+
+
 func _ready() -> void:
 	var datos: Dictionary = Datos.UNIDADES[tipo]
 	vida = datos["vida_max"]
 	centered = false
 	offset = -Arte.ANCLA_UNIDAD
-	scale = Vector2.ONE * Arte.ESC
+	_esc = Arte.escala_de(tipo)
+	scale = Vector2.ONE * _esc
 	var sombra := Ambiente.sombra_unidad(0.18 if es_aerea() else 0.38)
 	# la sombra va en el suelo (el sprite está escalado y desplazado: se corrige aquí)
-	sombra.scale = sombra.scale / Arte.ESC
+	sombra.scale = sombra.scale / _esc
 	sombra.position = Vector2.ZERO + Vector2(Arte.ANCLA_UNIDAD.x, Arte.ANCLA_UNIDAD.y + (14.0 if es_aerea() else 0.0))
 	add_child(sombra)
 	mirar_hacia(Vector2(1, 1) if equipo == "azul" else Vector2(-1, 1))
@@ -142,7 +149,7 @@ func _process(delta: float) -> void:
 
 
 func _draw() -> void:
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE / Arte.ESC)   # dibujar en píxeles del mapa
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE / _esc)   # dibujar en píxeles del mapa
 	if halo:
 		var latido := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 220.0)
 		var p := Hex.poligono(Vector2i.ZERO, 0.8 + 0.1 * latido)

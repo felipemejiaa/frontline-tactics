@@ -19,8 +19,8 @@ Juego de estrategia por turnos para Android, inspirado en Advanced Wars. Hecho e
 - **Tienda** (o tocar tu base): comprar unidades. La máquina nunca tiene más de una unidad por encima de ti.
 - Toca una unidad roja: se ve en rojo hasta dónde puede llegar.
 - **Terminar turno**: juega la máquina (rojo) y luego vuelve tu turno.
-- **Ataques animados:** mini cinemática estilo Advanced Wars (tocar para saltar) o animación rápida en el mapa. Se elige en la pausa.
-- **Menú**: pausa con Continuar, Nuevo mapa, Cinemáticas Sí/No, Sonido Sí/No y Menú principal. En Android el botón "atrás" también abre la pausa.
+- **Ataques animados:** la unidad ataca en el mapa (los arqueros lanzan flechas), con daño flotante y explosión al destruir.
+- **Menú**: pausa con Continuar, Nuevo mapa, Sonido Sí/No y Menú principal. En Android el botón "atrás" también abre la pausa. En el menú principal, "Borrar partida guardada" (pide confirmar).
 
 ### Terreno
 
@@ -47,18 +47,19 @@ El número es cuántos puntos de movimiento gasta entrar a esa casilla.
 - **Enemigos:** al tocarlos se ve en naranja a dónde se mueven y en rojo hasta dónde atacan.
 - **Botones:** mantenerlos presionados muestra qué hacen. "Terminar turno" brilla cuando ya no te queda nada por hacer.
 - **Críticos:** 10 % (+5 % por estrella) de hacer x1.5 de daño. Tres sonidos: golpe, crítico y unidad destruida.
-- **Habilidades** (Tienda), cada una con su animación: Reparación (corazón), Bombardeo (un avión suelta bombas), Marcha forzada (las unidades saltan), Radar (ondas, solo con niebla) y **Bomba nuclear** ($15000, radio 3, destruye en el centro y también le pega a lo tuyo). Cada uso sube el precio.
+- **Edades del Centro Urbano** (Tienda → Subir de edad: Imperial $3000, Industrial $6000). Cada edad desbloquea unidades y cambia las habilidades: Medieval (caballero, arquero, caballería), Imperial (+ catapulta y torre), Industrial (+ dragón).
+- **Habilidades** (Tienda): 2 comunes (Reparación, Marcha forzada) + 4 por edad. **Medieval:** Lluvia de flechas, Muralla, Grito de guerra, Segundo aliento. **Imperial:** Fuego de asedio, Bendición, Ascenso, Parálisis (y Radar con niebla). **Industrial:** Bombardeo, Blindaje, Paracaidistas y **Bomba nuclear** ($15000, radio 3, destruye en el centro y también le pega a lo tuyo). Cada uso sube el precio.
 - **Fichas:** tocar una unidad muestra una ficha corta; mantenerla presionada muestra la completa.
 - **Niebla:** negro = sin explorar, gris = explorado sin vista. Pasar por donde hay un enemigo escondido es una emboscada.
 - **Centro Urbano** (el edificio con estrella dorada): se gana capturándolo (3 turnos de infantería) o destruyéndolo a golpes (unos 6 ataques; solo si no hay nadie encima). Al tocarlo con infantería sale un menú: **Ocupar y capturar** o **Golpear**; las demás unidades solo lo golpean. También se gana dejando al rival sin unidades y sin forma de comprar.
 - **Defensa en edificios propios:** una unidad dentro de un edificio de su equipo recibe menos daño (infantería +2 niveles, vehículos +1). Dejar un tanque en tu Centro Urbano impide que lo capturen o lo golpeen.
 - **Base temporal:** si pierdes tu base o el enemigo la está capturando, el juego elige al azar otro edificio tuyo para comprar.
 - **Continuar:** la partida se guarda sola al empezar cada turno tuyo y se borra al terminar. En el menú principal aparece "Continuar (Turno N · dificultad)".
-- **Ajustes** (menú principal y pausa): sonido, volumen, vibración y cinemáticas. Todo se guarda en el celular, igual que la dificultad y la niebla.
+- **Ajustes** (menú principal y pausa): sonido, volumen, vibración. Todo se guarda en el celular, igual que la dificultad y la niebla.
 - **Logros y estadísticas** (menú principal): 13 logros y las estadísticas de todas tus partidas. No cuentan el tutorial ni las partidas con el truco del dinero.
 - **Halo:** lo que brilla es lo que todavía puedes usar (unidades y el lugar donde comprar). Antes de pasar turno, el juego avisa si quedan cosas por hacer.
 - **Tienda:** cada unidad y habilidad tiene su ficha (contra quién es fuerte o débil y cuánto daño hace, con crítico) antes de comprar.
-- **Habilidades de área** (bombardeo y nuclear): el primer toque muestra el área y el daño; otro toque en la misma casilla la lanza.
+- **Habilidades de área** (flechas, bombardeo y nuclear): el primer toque muestra el área y el daño; otro toque en la misma casilla la lanza.
 - **Cómo jugar:** tutorial interactivo paso a paso (`scripts/tutorial.gd`).
 
 ## Estructura
@@ -68,7 +69,6 @@ scenes/menu_principal.tscn  Menú de inicio (Jugar, Cómo jugar, Salir)
 scenes/main.tscn        La partida (mapa + HUD + menú de pausa + pantalla de fin)
 scripts/menu_principal.gd   Lógica del menú de inicio
 scripts/hud.gd          Barra de arriba, letrero de turno, menú de pausa y pantalla de victoria/derrota
-scripts/cinematica.gd   Cinemática de combate
 scripts/efectos.gd      Chispas y explosiones (partículas)
 scripts/sonido.gd       Efectos de sonido (`Sonido.reproducir("disparo")`)
 assets/sonidos/         Sonidos generados con herramientas/generar_sonidos.py
@@ -86,7 +86,6 @@ scripts/reglas.gd       Reglas: créditos, compra, combate, captura y victoria
 tests/                  Prueba automática del movimiento
 arte/                       Casillas, edificios y unidades prerrenderizados (ver CREDITOS.md)
 ui/                         Tema de madera y pergamino y tipografía (ver CREDITOS.md)
-assets/kenney_tiny_battle/  Efectos pixelart de Kenney.nl (licencia CC0)
 ```
 
 - **Cambiar el tamaño o la cantidad de ciudades, bosques, etc.:** editar `scripts/generador_mapa.gd`.
@@ -138,6 +137,7 @@ godot --headless --path . --script res://tests/prueba_conquista.gd
 godot --headless --path . --script res://tests/prueba_opciones.gd
 godot --headless --path . --script res://tests/prueba_guardado.gd
 godot --headless --path . --script res://tests/prueba_progreso.gd
+godot --headless --path . --script res://tests/prueba_edades.gd
 ```
 
 Para revisar el equilibrio hay un simulador de partidas de IA contra IA (imprime resultados, no es una prueba):

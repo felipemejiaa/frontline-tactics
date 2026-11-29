@@ -37,6 +37,7 @@ func jugar_turno() -> void:
 		await get_tree().create_timer(PAUSA).timeout
 	# Se compra al final: así la base ya quedó libre si una unidad salió de ella.
 	if not main.juego_terminado:
+		_subir_de_edad()
 		_comprar_unidades()
 
 
@@ -199,6 +200,16 @@ func _distancias_desde(objetivos: Array[Vector2i], u: Unidad) -> Dictionary:
 
 # ---------------------------------------------------------------- compras
 
+## Sube el Centro Urbano cuando le sobra el dinero (en fácil se queda en la Edad Imperial).
+func _subir_de_edad() -> void:
+	var reglas: Reglas = main.reglas
+	var tope := 2 if dificultad == "facil" else Datos.EDAD_MAX
+	var turno_minimo: int = 4 * reglas.edad[equipo] + 1
+	if reglas.edad[equipo] >= tope or main.numero_turno < turno_minimo:
+		return
+	if reglas.creditos[equipo] >= reglas.costo_mejora(equipo) + 1500:
+		reglas.mejorar_centro(equipo)
+
 ## Compra lo que le gana al tipo de enemigo más común; si le faltan soldados para capturar,
 ## compra infantería. En difícil construye una torreta si el jugador se acerca a su cuartel.
 func _comprar_unidades() -> void:
@@ -274,12 +285,25 @@ func _usar_habilidades() -> void:
 		if cuenta > mejor_cuenta:
 			mejor_cuenta = cuenta
 			mejor_centro = e.celda
-	if mejor_centro.x >= 0 and reglas.creditos[equipo] >= reglas.precio_habilidad("bombardeo", equipo) + 1000:
-		if main.has_method("animar_bombardeo"):
+	# En la Edad Medieval lanza flechas; en la Industrial, bombardea (en la Imperial no hay habilidad de área).
+	var area_habilidad := "flechas" if reglas.edad[equipo] == 1 else ("bombardeo" if reglas.edad[equipo] == 3 else "")
+	if area_habilidad != "" and mejor_centro.x >= 0 and reglas.creditos[equipo] >= reglas.precio_habilidad(area_habilidad, equipo) + 1000:
+		if area_habilidad == "flechas":
+			if main.has_method("animar_flechas") and mapa.se_ve(mejor_centro):
+				await main.animar_flechas(mejor_centro)
+		elif main.has_method("animar_bombardeo"):
 			await main.animar_bombardeo(mejor_centro, equipo)
-		reglas.usar_bombardeo(equipo, mejor_centro)
+		reglas.usar_bombardeo(equipo, mejor_centro, area_habilidad)
+	# Edad Imperial: bendición si varias unidades están heridas.
+	if reglas.edad[equipo] == 2:
+		var heridas := 0
+		for u in mapa.unidades_de(equipo):
+			if u.vida <= u.datos()["vida_max"] - 3:
+				heridas += 1
+		if heridas >= 3 and reglas.creditos[equipo] >= reglas.precio_habilidad("bendicion", equipo) + 1000:
+			reglas.usar_bendicion(equipo)
 	# Bomba nuclear si tiene muchísimo dinero y 3 o más unidades del jugador juntas (sin propias cerca).
-	if reglas.creditos[equipo] >= reglas.precio_habilidad("nuclear", equipo) + 2000:
+	if reglas.edad[equipo] == 3 and reglas.creditos[equipo] >= reglas.precio_habilidad("nuclear", equipo) + 2000:
 		var mejor_nuke := Vector2i(-1, -1)
 		var mejor_valor := 2
 		for e in mapa.unidades_de(_equipo_rival()):
