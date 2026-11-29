@@ -18,6 +18,7 @@ func _ready() -> void:
 	_crear_continuar()
 	_poner_mapa_de_fondo()
 	Sonido.iniciar()
+	Sonido.musica(true)
 
 
 ## Si hay una partida guardada, aparece "Continuar" arriba de todo, con el turno y la dificultad.

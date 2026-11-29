@@ -47,6 +47,9 @@ El número es cuántos puntos de movimiento gasta entrar a esa casilla.
 - **Enemigos:** al tocarlos se ve en naranja a dónde se mueven y en rojo hasta dónde atacan.
 - **Botones:** mantenerlos presionados muestra qué hacen. "Terminar turno" brilla cuando ya no te queda nada por hacer.
 - **Críticos:** 10 % (+5 % por estrella) de hacer x1.5 de daño. Tres sonidos: golpe, crítico y unidad destruida.
+- **Ataques:** los cuerpo a cuerpo dan un espadazo; arquero (flecha en arco), ballestero (virote), mago (bola de fuego), catapulta (roca, de fuego en la Arcana), torre (flecha o rayo arcano) y dragón (aliento de fuego) lanzan su proyectil.
+- **Habilidades con animación grande:** cartel en pantalla, lluvia real de flechas que se clavan, haces de luz de la Bendición, el general que grita en la Marcha forzada, cielo oscuro y meteoros, y el Cataclismo.
+- **Sonido medieval:** música de laúd, flauta, tambor y zanfona, y efectos de espadas, arcos, cuernos y fuego, todos sintetizados con `herramientas/generar_sonidos.py` (sin muestras ajenas).
 - **Edades del Centro Urbano** (Tienda → Subir de edad: Imperial $6000, Arcana $14000). Se empieza con $1000 y cada edificio da $200 por turno. Cada edad desbloquea unidades y **cada unidad conserva la edad en que se compró**: la Imperial pega x1.4 y recibe x0.75, la Arcana pega x1.9 y recibe x0.55, y cuestan 1.5x y 2.2x. **Medieval:** vikingo, jinete, arquero. **Imperial:** caballero, caballería pesada, ballestero, catapulta, torre y dragón joven. **Arcana:** caballero dorado, caballería real, mago, catapulta de fuego, torre arcana y dragón ancestral. Los edificios cambian de aspecto con la edad.
 - **Habilidades** (Tienda): 2 comunes (Reparación, Marcha forzada) + 2 por edad. **Medieval:** Lluvia de flechas, Grito de guerra. **Imperial:** Fuego de asedio, Bendición, Radar. **Arcana:** Lluvia de meteoros, Cataclismo.
 - **Fichas:** tocar una unidad muestra una ficha corta; mantenerla presionada muestra la completa.
@@ -55,7 +58,7 @@ El número es cuántos puntos de movimiento gasta entrar a esa casilla.
 - **Defensa en edificios propios:** una unidad dentro de un edificio de su equipo recibe menos daño (infantería +2 niveles, vehículos +1). Dejar un tanque en tu Centro Urbano impide que lo capturen o lo golpeen.
 - **Base temporal:** si pierdes tu base o el enemigo la está capturando, el juego elige al azar otro edificio tuyo para comprar.
 - **Continuar:** la partida se guarda sola al empezar cada turno tuyo y se borra al terminar. En el menú principal aparece "Continuar (Turno N · dificultad)".
-- **Ajustes** (menú principal y pausa): sonido, volumen, vibración. Todo se guarda en el celular, igual que la dificultad y la niebla.
+- **Ajustes** (menú principal y pausa): sonido, música, volumen, vibración. Todo se guarda en el celular, igual que la dificultad y la niebla.
 - **Logros y estadísticas** (menú principal): 13 logros y las estadísticas de todas tus partidas. No cuentan el tutorial ni las partidas con el truco del dinero.
 - **Halo:** lo que brilla es lo que todavía puedes usar (unidades y el lugar donde comprar). Antes de pasar turno, el juego avisa si quedan cosas por hacer.
 - **Tienda:** cada unidad y habilidad tiene su ficha (contra quién es fuerte o débil y cuánto daño hace, con crítico) antes de comprar.
@@ -70,7 +73,8 @@ scenes/main.tscn        La partida (mapa + HUD + menú de pausa + pantalla de fi
 scripts/menu_principal.gd   Lógica del menú de inicio
 scripts/hud.gd          Barra de arriba, letrero de turno, menú de pausa y pantalla de victoria/derrota
 scripts/efectos.gd      Chispas y explosiones (partículas)
-scripts/sonido.gd       Efectos de sonido (`Sonido.reproducir("disparo")`)
+scripts/sonido.gd       Efectos de sonido y música (`Sonido.reproducir("disparo")`, `Sonido.musica(true)`)
+scripts/espectaculo.gd  Proyectiles, meteoros, haces de luz, carteles y el general de la Marcha forzada
 assets/sonidos/         Sonidos generados con herramientas/generar_sonidos.py
 ui/tema.tres            Estilo de botones y paneles (se aplica a todo el juego)
 scripts/datos.gd        Datos de terrenos, unidades, ventajas, habilidades y dificultades

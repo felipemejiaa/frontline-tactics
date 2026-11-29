@@ -297,7 +297,7 @@ func _usar_habilidades() -> void:
 	if area_habilidad != "" and mejor_centro.x >= 0 and reglas.creditos[equipo] >= reglas.precio_habilidad(area_habilidad, equipo) + 1000:
 		if area_habilidad == "flechas":
 			if main.has_method("animar_flechas") and mapa.se_ve(mejor_centro):
-				await main.animar_flechas(mejor_centro)
+				await main.animar_flechas(mejor_centro, equipo)
 		elif main.has_method("animar_bombardeo"):
 			await main.animar_bombardeo(mejor_centro, equipo)
 		reglas.usar_bombardeo(equipo, mejor_centro, area_habilidad)
@@ -308,7 +308,10 @@ func _usar_habilidades() -> void:
 			if u.vida <= u.datos()["vida_max"] - 3:
 				heridas += 1
 		if heridas >= 3 and reglas.creditos[equipo] >= reglas.precio_habilidad("bendicion", equipo) + 1000:
-			reglas.usar_bendicion(equipo)
+			if main.has_method("animar_bendicion"):
+				await main.animar_bendicion(equipo, reglas.usar_bendicion.bind(equipo))
+			else:
+				reglas.usar_bendicion(equipo)
 	# Bomba nuclear si tiene muchísimo dinero y 3 o más unidades del jugador juntas (sin propias cerca).
 	if reglas.edad[equipo] == 3 and reglas.creditos[equipo] >= reglas.precio_habilidad("nuclear", equipo) + 2000:
 		var mejor_nuke := Vector2i(-1, -1)

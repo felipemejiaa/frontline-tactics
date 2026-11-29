@@ -268,6 +268,7 @@ func mostrar_fin(ganador: String, estadisticas := "") -> void:
 	%EstadisticasFin.text = estadisticas
 	%EstadisticasFin.visible = estadisticas != ""
 	%MenuPausa.hide()
+	Sonido.musica(false)
 	Sonido.reproducir("victoria" if ganador == "azul" else "derrota")
 	if ganador == "azul":
 		%TituloFin.text = "¡VICTORIA!"

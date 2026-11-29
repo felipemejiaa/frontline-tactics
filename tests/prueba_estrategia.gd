@@ -228,7 +228,7 @@ func _initialize() -> void:
 	var vio_avion := [false]
 	var revisar_avion := func():
 		for h in mapa.get_children():
-			if h is Sprite2D and not (h is Unidad) and h.z_index == 25:
+			if not (h is Unidad) and h is Node2D and h.z_index == 26:   # un meteoro cayendo
 				vio_avion[0] = true
 	var inicio := Time.get_ticks_msec()
 	var listo := [false]
@@ -242,14 +242,14 @@ func _initialize() -> void:
 		if vio_avion[0] and vida_al_ver_avion < 0:
 			vida_al_ver_avion = victima.vida
 		await process_frame
-	revisar(vio_avion[0], "en el bombardeo aparece un avión")
-	revisar(vida_al_ver_avion == 10, "el daño no llega antes de que caigan las bombas")
-	revisar(victima.vida == 7, "después del avión, 3 de daño")
+	revisar(vio_avion[0], "en la lluvia de meteoros caen meteoros")
+	revisar(vida_al_ver_avion == 10, "el daño no llega antes de que caigan los meteoros")
+	revisar(victima.vida == 7, "después de los meteoros, 3 de daño")
 	revisar((Time.get_ticks_msec() - inicio) > 1000, "la animación dura más de un segundo")
 	await main._reparar(propia.celda)
 	revisar(propia.vida == 9, "reparar con animación da +5")
 	main._usar_habilidad("marcha")
-	await create_timer(0.8).timeout
+	await create_timer(2.5).timeout
 	revisar(propia.bono_mov == 2 and main.estado == main.Estado.LIBRE, "marcha forzada con animación")
 
 	print("Quién le gana a quién (Advanced Wars)")

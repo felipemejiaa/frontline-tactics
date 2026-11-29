@@ -38,6 +38,7 @@ var halo := false:
 
 
 var _esc := Arte.ESC
+var _destellando := false
 
 
 func _ready() -> void:
@@ -150,8 +151,13 @@ func _process(delta: float) -> void:
 			anim_terminada.emit()
 			if anim != "death":
 				reproducir("idle")
-	if halo:
+	if halo and not _destellando:
 		queue_redraw()
+		# la unidad misma brilla un poco (late con el halo)
+		var l := 1.12 + 0.13 * (0.5 + 0.5 * sin(Time.get_ticks_msec() / 220.0))
+		self_modulate = Color(l, l, l * 0.92)
+	elif not _destellando and self_modulate != Color.WHITE:
+		self_modulate = Color.WHITE
 
 
 func _draw() -> void:
@@ -163,7 +169,25 @@ func _draw() -> void:
 		for i in p.size():
 			p[i] -= o
 		p.append(p[0])
-		draw_polyline(p, Color(1, 1, 0.75, 0.4 + 0.5 * latido), 2.0)
+		# relleno dorado suave + varios bordes (resplandor) + el borde brillante
+		var relleno := Hex.poligono(Vector2i.ZERO, 0.78)
+		for i in relleno.size():
+			relleno[i] -= o
+		draw_colored_polygon(relleno, Color(1, 0.9, 0.4, 0.12 + 0.14 * latido))
+		for k in 3:
+			var g := Hex.poligono(Vector2i.ZERO, 0.84 + 0.1 * latido + 0.05 * (k + 1))
+			for i in g.size():
+				g[i] -= o
+			g.append(g[0])
+			draw_polyline(g, Color(1, 0.85, 0.3, (0.3 - 0.09 * k) * (0.5 + 0.5 * latido)), 4.0 - k)
+		draw_polyline(p, Color(1, 1, 0.8, 0.6 + 0.4 * latido), 2.5)
+		# chispitas que suben alrededor
+		var tms := Time.get_ticks_msec() / 1000.0
+		for k in 4:
+			var fase := fmod(tms * 0.6 + k * 0.25, 1.0)
+			var ang := k * TAU / 4.0 + tms * 0.5
+			var pos := Vector2(cos(ang) * 14.0, sin(ang) * 6.0 - fase * 36.0)
+			draw_circle(pos, 1.6, Color(1, 0.95, 0.6, (1.0 - fase) * 0.9))
 	if vida > 0 and vida < datos()["vida_max"]:
 		var fuente := ThemeDB.fallback_font
 		var texto := str(vida)
@@ -191,10 +215,12 @@ func morir() -> void:
 
 ## Parpadeo de un color (rojo al recibir un golpe, verde al curarse).
 func destello(color := Color(1, 0.3, 0.3)) -> void:
+	_destellando = true
 	var tween := create_tween()
 	for i in 2:
 		tween.tween_property(self, "self_modulate", color, 0.08)
 		tween.tween_property(self, "self_modulate", Color.WHITE, 0.08)
+	tween.tween_callback(func(): _destellando = false)
 
 
 ## Gris = ya actuó este turno.
