@@ -98,13 +98,13 @@ func _initialize() -> void:
 	revisar(reglas.vida_centro["rojo"] < reglas.vida_centro_max("rojo"), "golpear baja la vida del Centro (%d/%d)" % [reglas.vida_centro["rojo"], reglas.vida_centro_max("rojo")])
 	revisar(inf2.ya_ataco, "la unidad gasta su turno")
 
-	print("Un tanque solo puede golpear (sin menú)")
+	print("Un caballería solo puede golpear (sin menú)")
 	await preparar(["H.......h", "F.......f", "........."])
-	var tanque := mapa.crear_unidad("tanque", "azul", Vector2i(6, 0))
-	main.tocar_celda(tanque.celda)
+	var caballeria := mapa.crear_unidad("caballeria", "azul", Vector2i(6, 0))
+	main.tocar_celda(caballeria.celda)
 	main.tocar_celda(centro)
 	await esperar_libre()
-	revisar(reglas.vida_centro["rojo"] < reglas.vida_centro_max("rojo"), "el tanque lo golpea directo (%d/%d)" % [reglas.vida_centro["rojo"], reglas.vida_centro_max("rojo")])
+	revisar(reglas.vida_centro["rojo"] < reglas.vida_centro_max("rojo"), "el caballería lo golpea directo (%d/%d)" % [reglas.vida_centro["rojo"], reglas.vida_centro_max("rojo")])
 
 	print("Centro Urbano ocupado por un enemigo: no se puede ocupar")
 	await preparar(["H.......h", "F.......f", "........."])

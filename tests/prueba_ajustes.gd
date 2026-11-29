@@ -47,7 +47,7 @@ func _initialize() -> void:
 
 	print("Halo en lo que se puede usar")
 	await preparar(["H.......h", "F.......f", "........."])
-	var a := mapa.crear_unidad("tanque", "azul", Vector2i(2, 2))
+	var a := mapa.crear_unidad("caballeria", "azul", Vector2i(2, 2))
 	var b := mapa.crear_unidad("infanteria", "azul", Vector2i(1, 2))
 	mapa.crear_unidad("infanteria", "rojo", Vector2i(8, 2))
 	reglas.marcar_lista(b)
@@ -71,12 +71,12 @@ func _initialize() -> void:
 	reglas.creditos["azul"] = 9000
 	main._abrir_compra()
 	main._menu_unidades()
-	main._detalle_unidad("antiaerea")
+	main._detalle_unidad("arquero")
 	t = " ".join(textos_menu())
 	revisar("Fuerte contra" in t and "Dragón" in t and "Débil contra" in t, "la ficha dice contra quién es fuerte y débil")
 	revisar("Dragón ancestral 12 (18)" in t, "muestra el daño y el crítico contra cada unidad")
 	revisar(mapa.unidades_de("azul").size() == 2, "ver la ficha no compra nada")
-	main._detalle_habilidad("nuclear")
+	main._detalle_habilidad("cataclismo")
 	t = " ".join(textos_menu())
 	revisar("Centro: 10" in t and "Usar · 15000 oro" in t, "las habilidades también tienen ficha")
 	main._cerrar_menu()
@@ -84,9 +84,9 @@ func _initialize() -> void:
 	print("Habilidades de área: ver el área y confirmar")
 	await preparar(["H..........h", "F..........f", "............", "............", "............"])
 	reglas.creditos["azul"] = 20000
-	var e1 := mapa.crear_unidad("tanque", "rojo", Vector2i(6, 2))
+	var e1 := mapa.crear_unidad("caballeria", "rojo", Vector2i(6, 2))
 	mapa.crear_unidad("infanteria", "azul", Vector2i(1, 4))
-	main._usar_habilidad("bombardeo")
+	main._usar_habilidad("meteoros")
 	main.tocar_celda(Vector2i(6, 2))
 	revisar(main.estado == main.Estado.APUNTAR and main._celda_prevista == Vector2i(6, 2), "primer toque: muestra el área")
 	revisar(main.resaltado.celdas.size() == 7 and main.resaltado.etiquetas.has(e1.celda), "se ven las 7 casillas y el daño sobre el enemigo")
@@ -96,12 +96,12 @@ func _initialize() -> void:
 	main.tocar_celda(Vector2i(6, 3))
 	while main.estado == main.Estado.MOVIENDO or reglas.creditos["azul"] == 20000:
 		await process_frame
-	revisar(e1.vida == 7, "segundo toque en la misma casilla: lanza el bombardeo")
+	revisar(e1.vida == 7, "segundo toque en la misma casilla: lanza el lluvia de meteoros")
 
 	print("Defensa en edificios propios")
 	await preparar(["H.c.....h", "F.c.....f", "........."])
 	mapa.cambiar_dueno(Vector2i(2, 0), "azul")
-	var atacante := mapa.crear_unidad("tanque", "rojo", Vector2i(3, 0))
+	var atacante := mapa.crear_unidad("caballeria", "rojo", Vector2i(3, 0))
 	var en_propia := mapa.crear_unidad("infanteria", "azul", Vector2i(2, 0))
 	var en_neutral := mapa.crear_unidad("infanteria", "azul", Vector2i(2, 1))
 	revisar(reglas.nivel_defensa(en_propia, en_propia.celda) == 4 and reglas.nivel_defensa(en_neutral, en_neutral.celda) == 2,
@@ -110,13 +110,13 @@ func _initialize() -> void:
 	mapa.mover_registro(atacante, Vector2i(3, 1))
 	var d_neutral := reglas.calcular_dano(atacante, en_neutral)
 	revisar(d_propia < d_neutral, "recibe menos daño en su ciudad (%d) que en una neutral (%d)" % [d_propia, d_neutral])
-	var tanque_def := mapa.crear_unidad("tanque", "azul", Vector2i(0, 0))
-	revisar(reglas.nivel_defensa(tanque_def, Vector2i(0, 0)) == 3 + 1, "un tanque en su Centro Urbano: 3 + 1")
+	var caballeria_def := mapa.crear_unidad("caballeria", "azul", Vector2i(0, 0))
+	revisar(reglas.nivel_defensa(caballeria_def, Vector2i(0, 0)) == 3 + 1, "un caballería en su Centro Urbano: 3 + 1")
 
 	print("Centro Urbano: capturar en 5 turnos")
 	await preparar(["H.......h", "F.......f"])
-	mapa.crear_unidad("tanque", "rojo", Vector2i(6, 1))
-	mapa.crear_unidad("tanque", "azul", Vector2i(2, 1))
+	mapa.crear_unidad("caballeria", "rojo", Vector2i(6, 1))
+	mapa.crear_unidad("caballeria", "azul", Vector2i(2, 1))
 	var inf := mapa.crear_unidad("infanteria", "azul", Vector2i(8, 0))
 	for turno in 4:
 		reglas.capturar(inf)
@@ -128,9 +128,9 @@ func _initialize() -> void:
 
 	print("Centro Urbano: destruirlo a golpes")
 	await preparar(["H.......h", "F.......f", "........."])
-	mapa.crear_unidad("tanque", "rojo", Vector2i(5, 2))
-	var golpeador := mapa.crear_unidad("tanque", "azul", Vector2i(7, 0))
-	revisar(reglas.puede_atacar_centro_desde(golpeador, golpeador.celda), "un tanque al lado puede golpearlo")
+	mapa.crear_unidad("caballeria", "rojo", Vector2i(5, 2))
+	var golpeador := mapa.crear_unidad("caballeria", "azul", Vector2i(7, 0))
+	revisar(reglas.puede_atacar_centro_desde(golpeador, golpeador.celda), "un caballería al lado puede golpearlo")
 	main.equipo_actual = "azul"
 	main.seleccionar(golpeador)
 	revisar(main.ataques_posibles.has(Vector2i(8, 0)) and main.resaltado.etiquetas.has(Vector2i(8, 0)), "aparece marcado como blanco con su daño")
@@ -142,10 +142,10 @@ func _initialize() -> void:
 		reglas.atacar_centro(golpeador)
 		golpes += 1
 		await process_frame
-	revisar(main.juego_terminado and golpes == esperados and golpes >= 12, "destruirlo toma %d golpes de tanque (%d)" % [esperados, golpes])
+	revisar(main.juego_terminado and golpes == esperados and golpes >= 12, "destruirlo toma %d golpes de caballería (%d)" % [esperados, golpes])
 	await preparar(["H.......h", "F.......f", "........."])
-	mapa.crear_unidad("tanque", "rojo", Vector2i(8, 0))
-	var g2 := mapa.crear_unidad("tanque", "azul", Vector2i(7, 0))
+	mapa.crear_unidad("caballeria", "rojo", Vector2i(8, 0))
+	var g2 := mapa.crear_unidad("caballeria", "azul", Vector2i(7, 0))
 	revisar(not reglas.puede_atacar_centro_desde(g2, g2.celda), "con una unidad encima no se le puede pegar al edificio")
 
 	print("Base temporal")
@@ -153,7 +153,7 @@ func _initialize() -> void:
 	mapa.cambiar_dueno(Vector2i(3, 0), "azul")
 	mapa.cambiar_dueno(Vector2i(3, 1), "azul")
 	mapa.crear_unidad("infanteria", "rojo", Vector2i(0, 1))  # el rojo está capturando mi base
-	mapa.crear_unidad("tanque", "azul", Vector2i(5, 2))
+	mapa.crear_unidad("caballeria", "azul", Vector2i(5, 2))
 	reglas.creditos["azul"] = 5000
 	var temporal := reglas.celda_compra("azul")
 	revisar(temporal in [Vector2i(3, 0), Vector2i(3, 1)], "con la base ocupada por el enemigo, se compra en una ciudad propia")
@@ -162,7 +162,7 @@ func _initialize() -> void:
 
 	print("Truco del dinero")
 	await preparar(["H.......h", "F.......f"])
-	mapa.crear_unidad("tanque", "rojo", Vector2i(6, 1))
+	mapa.crear_unidad("caballeria", "rojo", Vector2i(6, 1))
 	reglas.creditos["azul"] = 3500
 	main._alternar_dinero_infinito()
 	revisar(reglas.creditos["azul"] == Reglas.DINERO_TRUCO, "activado: dinero infinito")

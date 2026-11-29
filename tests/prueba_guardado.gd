@@ -41,6 +41,10 @@ func _initialize() -> void:
 	Reglas.edad_inicial = 3
 	Guardado.borrar()
 
+	print("Partidas guardadas con los nombres viejos")
+	revisar(Guardado.nombre_actual("tanque") == "caballeria" and Guardado.nombre_actual("nuclear") == "cataclismo"
+		and Guardado.nombre_actual("infanteria") == "infanteria", "tanque → caballeria, nuclear → cataclismo")
+
 	print("Empezar una partida la guarda")
 	var m: Node = await nueva_partida()
 	revisar(Guardado.existe(), "al generar el mapa ya hay partida guardada")
@@ -55,7 +59,7 @@ func _initialize() -> void:
 	r.vida_centro["rojo"] = 18
 	r.edad["azul"] = 2
 	r.edad["rojo"] = 3
-	r.usos_habilidad["azul"]["bombardeo"] = 2
+	r.usos_habilidad["azul"]["meteoros"] = 2
 	r.estadisticas["azul"]["destruidas"] = 3
 	m.numero_turno = 7
 	var ciudad := Vector2i(-1, -1)

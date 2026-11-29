@@ -23,7 +23,7 @@ const POS_ENEMIGO := Vector2i(6, 3)
 
 var main: Node
 var paso := 0
-var _tanque: Unidad
+var _caballeria: Unidad
 var _infanteria: Unidad
 var _panel: PanelContainer
 var _texto: Label
@@ -33,11 +33,11 @@ var _flecha: Label
 var _flecha_en_mapa := Vector2i(-1, -1)
 var _flecha_en_boton := ""
 
-## Cada paso: [texto, a dónde apunta la flecha ("unidad:tanque", "celda", "boton:Nombre" o "")]
+## Cada paso: [texto, a dónde apunta la flecha ("unidad:caballería", "celda", "boton:Nombre" o "")]
 var PASOS := [
-	["¡Bienvenido! Tú eres el reino AZUL. Lo que brilla es lo que todavía puedes usar. Toca tu JINETE (el de caballo).", "tanque"],
+	["¡Bienvenido! Tú eres el reino AZUL. Lo que brilla es lo que todavía puedes usar. Toca tu JINETE (el de caballo).", "caballeria"],
 	["Lo azul es a dónde se puede mover. El enemigo con borde rojo se puede atacar, y el número es el daño que le harás. ¡Tócalo!", "enemigo"],
-	["¡Buen golpe! Ahora toca tu VIKINGO y llévalo a la aldea gris (la de la flecha).", "ciudad"],
+	["¡Buen golpe! Ahora toca tu VIKINGO y llévalo a la aldea gris (la de la flecha).", "aldea"],
 	["Solo los soldados de a pie (vikingos y caballeros) capturan edificios. Toca «Capturar» en el menú.", ""],
 	["Capturar una aldea tarda 2 turnos. Las aldeas dan oro, curan y protegen a quien esté adentro. Ahora abre la TIENDA.", "boton:BotonTienda"],
 	["Toca una unidad para ver su ficha (contra quién es fuerte y cuánto daño hace) y luego «Comprar».", ""],
@@ -53,12 +53,12 @@ func preparar(main_ref: Node) -> void:
 	layer = 6
 	var mapa: GameMap = main.mapa
 	mapa.cargar_desde_texto(MAPA)
-	_tanque = mapa.crear_unidad("tanque", "azul", POS_TANQUE)
+	_caballeria = mapa.crear_unidad("caballeria", "azul", POS_TANQUE)
 	_infanteria = mapa.crear_unidad("infanteria", "azul", POS_INFANTERIA)
-	mapa.crear_unidad("artilleria", "azul", Vector2i(0, 5))
+	mapa.crear_unidad("catapulta", "azul", Vector2i(0, 5))
 	mapa.crear_unidad("infanteria", "rojo", POS_ENEMIGO)
-	mapa.crear_unidad("tanque", "rojo", Vector2i(10, 3))
-	mapa.crear_unidad("artilleria", "rojo", Vector2i(11, 5))
+	mapa.crear_unidad("caballeria", "rojo", Vector2i(10, 3))
+	mapa.crear_unidad("catapulta", "rojo", Vector2i(11, 5))
 	_construir()
 
 	main.evento.connect(_on_evento)
@@ -159,17 +159,17 @@ func _apuntar_flecha(destino: String) -> void:
 	_flecha_en_boton = ""
 	var mapa: GameMap = main.mapa
 	match destino:
-		"tanque":
-			_flecha_en_mapa = _tanque.celda if is_instance_valid(_tanque) else Vector2i(-1, -1)
+		"caballeria":
+			_flecha_en_mapa = _caballeria.celda if is_instance_valid(_caballeria) else Vector2i(-1, -1)
 		"infanteria":
 			_flecha_en_mapa = _infanteria.celda if is_instance_valid(_infanteria) else Vector2i(-1, -1)
 		"enemigo":
 			var e := mapa.unidad_en(POS_ENEMIGO)
 			_flecha_en_mapa = POS_ENEMIGO if e != null else Vector2i(-1, -1)
-		"ciudad":
+		"aldea":
 			_flecha_en_mapa = CIUDAD
 		"centro":
-			_flecha_en_mapa = mapa.buscar_edificio("cuartel", "rojo")
+			_flecha_en_mapa = mapa.buscar_edificio("centro", "rojo")
 		_:
 			if destino.begins_with("boton:"):
 				_flecha_en_boton = destino.substr(6)
@@ -199,9 +199,9 @@ func _on_evento(nombre: String, dato) -> void:
 	var siguiente := false
 	match paso:
 		0:
-			siguiente = nombre == "seleccion" and dato == _tanque
+			siguiente = nombre == "seleccion" and dato == _caballeria
 		1:
-			siguiente = (nombre == "ataque" and dato == _tanque) or (nombre == "usada" and dato == _tanque)
+			siguiente = (nombre == "ataque" and dato == _caballeria) or (nombre == "usada" and dato == _caballeria)
 		2:
 			siguiente = nombre == "movida" and dato == _infanteria and _infanteria.celda == CIUDAD
 		3:

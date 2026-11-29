@@ -13,11 +13,11 @@ const ANIMACIONES := {
 ## Qué modelo dibuja cada unidad según su edad (si falta el dibujo de una edad se usa la anterior).
 const PERSONAJE_EDAD := {
 	"infanteria": ["vikingo", "caballero", "dorado"],
-	"tanque": ["jinete", "jinete2", "jinete3"],
-	"artilleria": ["catapulta", "catapulta", "catapulta2"],
-	"antiaerea": ["arquero", "ballestero", "mago"],
-	"helicoptero": ["dragon", "grifo", "dragon2"],
-	"torreta": ["torre", "torre", "torre3"],
+	"caballeria": ["jinete", "jinete2", "jinete3"],
+	"catapulta": ["catapulta", "catapulta", "catapulta2"],
+	"arquero": ["arquero", "ballestero", "mago"],
+	"dragon": ["dragon", "grifo", "dragon2"],
+	"torre": ["torre", "torre", "torre3"],
 	"muro": ["muro", "muro2", "muro3"],
 	"maravilla": ["maravilla", "maravilla", "maravilla"],
 }
@@ -52,16 +52,16 @@ static func deco_de(terreno: String, celda: Vector2i, dueno: String, edad := 1) 
 	match terreno:
 		"bosque": return tile("bosque_a" if variante == 0 else "bosque_b")
 		"montana": return tile("montana" if variante == 0 else "montana_b")
-		"cuartel":
+		"centro":
 			var color: String = COLOR_EDIFICIO.get(dueno, "yellow")
 			var nombre := "edif_castle%s_%s" % ["" if edad <= 1 else str(edad), color]
 			if edad > 1 and not ResourceLoader.exists("res://arte/tiles/%s.png" % nombre):
 				nombre = "edif_castle_" + color
 			return tile(nombre)
-		"base":
+		"cuartel":
 			var cb: String = COLOR_EDIFICIO.get(dueno, "yellow")
 			return tile(_con_edad("edif_barracks%s_" % ("" if edad <= 1 else str(edad)), "edif_barracks_", cb))
-		"ciudad":
+		"aldea":
 			var cc: String = COLOR_EDIFICIO.get(dueno, "yellow")
 			if edad > 1:
 				return tile(_con_edad("edif_home%d_" % edad, "edif_home_A_" if variante == 0 else "edif_home_B_", cc))

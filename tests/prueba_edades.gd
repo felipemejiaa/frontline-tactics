@@ -40,17 +40,17 @@ func _initialize() -> void:
 			elif not h.get("solo_niebla", false):
 				propias += 1
 		revisar(propias == 2 and comunes == 2, "edad %d: %d propias y %d comunes" % [e, propias, comunes])
-	revisar(not ("bombardeo" in Datos.habilidades_de_edad(1)) and not ("nuclear" in Datos.habilidades_de_edad(2)), "meteoros y cataclismo no están antes de la Edad III")
-	revisar("bombardeo" in Datos.habilidades_de_edad(3) and "nuclear" in Datos.habilidades_de_edad(3), "meteoros y cataclismo sí en la Edad III")
+	revisar(not ("meteoros" in Datos.habilidades_de_edad(1)) and not ("cataclismo" in Datos.habilidades_de_edad(2)), "meteoros y cataclismo no están antes de la Edad III")
+	revisar("meteoros" in Datos.habilidades_de_edad(3) and "cataclismo" in Datos.habilidades_de_edad(3), "meteoros y cataclismo sí en la Edad III")
 
 	print("Unidades por edad")
 	await preparar(["H.......h", "F.......f", "........."])
 	reglas.creditos["azul"] = 30000
 	revisar(reglas.edad["azul"] == 1, "se empieza en la Edad I")
-	revisar(reglas.motivo_no_compra("artilleria", "azul") != "" and reglas.motivo_no_compra("helicoptero", "azul") != "", "catapulta y grifo bloqueados en la Edad I")
+	revisar(reglas.motivo_no_compra("catapulta", "azul") != "" and reglas.motivo_no_compra("dragon", "azul") != "", "catapulta y grifo bloqueados en la Edad I")
 	revisar(reglas.motivo_no_compra("infanteria", "azul") == "", "el caballero se puede comprar")
-	revisar(not reglas.puede_pagar_habilidad("bombardeo", "azul") and not reglas.puede_pagar_habilidad("nuclear", "azul"), "sin bombardeo ni bomba en la Edad I")
-	revisar(not reglas.usar_bombardeo("azul", Vector2i(5, 1)), "usar bombardeo en la Edad I falla")
+	revisar(not reglas.puede_pagar_habilidad("meteoros", "azul") and not reglas.puede_pagar_habilidad("cataclismo", "azul"), "sin lluvia de meteoros ni bomba en la Edad I")
+	revisar(not reglas.usar_meteoros("azul", Vector2i(5, 1)), "usar lluvia de meteoros en la Edad I falla")
 
 	print("Subir de edad")
 	reglas.creditos["azul"] = 1000
@@ -58,14 +58,14 @@ func _initialize() -> void:
 	reglas.creditos["azul"] = 20000
 	revisar(reglas.mejorar_centro("azul") and reglas.edad["azul"] == 2, "sube a la Edad II")
 	revisar(reglas.creditos["azul"] == 20000 - Datos.COSTO_EDAD[2], "cuesta $%d" % Datos.COSTO_EDAD[2])
-	revisar(reglas.motivo_no_compra("artilleria", "azul") == "", "la catapulta se desbloquea en la Edad II")
-	revisar(reglas.motivo_no_compra("helicoptero", "azul") == "", "el grifo se desbloquea en la Edad II")
+	revisar(reglas.motivo_no_compra("catapulta", "azul") == "", "la catapulta se desbloquea en la Edad II")
+	revisar(reglas.motivo_no_compra("dragon", "azul") == "", "el grifo se desbloquea en la Edad II")
 	revisar(reglas.edad["rojo"] == 1, "el otro equipo no cambia")
 
 	print("Edad II: Fuego de asedio, Bendición")
 	var mia := mapa.crear_unidad("infanteria", "azul", Vector2i(2, 2))
-	var mia2 := mapa.crear_unidad("tanque", "azul", Vector2i(3, 2))
-	var enemigo := mapa.crear_unidad("tanque", "rojo", Vector2i(6, 2))
+	var mia2 := mapa.crear_unidad("caballeria", "azul", Vector2i(3, 2))
+	var enemigo := mapa.crear_unidad("caballeria", "rojo", Vector2i(6, 2))
 	reglas.creditos["azul"] = 30000
 	revisar(not reglas.puede_pagar_habilidad("flechas", "azul"), "las flechas (Edad I) no se pueden en la Edad II")
 	revisar(reglas.usar_asedio("azul", enemigo) and enemigo.vida == 5, "asedio: 5 de daño")
@@ -86,7 +86,7 @@ func _initialize() -> void:
 	var e1 := mapa.crear_unidad("infanteria", "rojo", Vector2i(5, 1))
 	e1.vida = 2
 	var e2 := mapa.crear_unidad("infanteria", "rojo", Vector2i(6, 2))
-	revisar(reglas.usar_bombardeo("azul", Vector2i(5, 2), "flechas"), "lluvia de flechas")
+	revisar(reglas.usar_meteoros("azul", Vector2i(5, 2), "flechas"), "lluvia de flechas")
 	revisar(e1.vida == 1 and e2.vida == 8, "flechas: 2 de daño, no destruye")
 	mia.rango = 0
 	e2.vida = 10
@@ -99,9 +99,9 @@ func _initialize() -> void:
 	print("Edad III: Lluvia de meteoros, Cataclismo")
 	reglas.edad["azul"] = 3
 	reglas.creditos["azul"] = 40000
-	revisar(reglas.usar_bombardeo("azul", Vector2i(5, 2)), "meteoros disponibles")
-	revisar(reglas.usar_nuclear("azul", Vector2i(7, 0)), "cataclismo disponible")
-	revisar(reglas.motivo_no_compra("helicoptero", "azul") == "", "dragón desbloqueado")
+	revisar(reglas.usar_meteoros("azul", Vector2i(5, 2)), "meteoros disponibles")
+	revisar(reglas.usar_cataclismo("azul", Vector2i(7, 0)), "cataclismo disponible")
+	revisar(reglas.motivo_no_compra("dragon", "azul") == "", "dragón desbloqueado")
 
 	print("Economía y niveles de unidad")
 	revisar(Reglas.CREDITOS_INICIALES == 1000 and Datos.INGRESO_POR_EDIFICIO == 200, "menos dinero inicial e ingreso por edificio")
@@ -111,7 +111,7 @@ func _initialize() -> void:
 	var p1 := reglas.precio_de("infanteria", "azul")
 	reglas.edad["azul"] = 3
 	revisar(reglas.precio_de("infanteria", "azul") > p1 * 2 - 100, "una unidad de la Edad III cuesta el doble")
-	revisar(Datos.nombre_unidad("helicoptero", 2) == "Grifo" and Datos.nombre_unidad("helicoptero", 3) == "Dragón ancestral", "la unidad voladora es Grifo y luego Dragón ancestral")
+	revisar(Datos.nombre_unidad("dragon", 2) == "Grifo" and Datos.nombre_unidad("dragon", 3) == "Dragón ancestral", "la unidad voladora es Grifo y luego Dragón ancestral")
 	reglas.edad["azul"] = 1
 	var viejo := mapa.crear_unidad("infanteria", "azul", Vector2i(2, 1))
 	var medio := mapa.crear_unidad("infanteria", "azul", Vector2i(3, 1))
@@ -137,12 +137,12 @@ func _initialize() -> void:
 	revisar(d_nv >= 3 * r_n, "un caballero dorado vence con mucha ventaja a un vikingo")
 
 	print("Aspecto por edad")
-	var tex1: Texture2D = Arte.deco_de("cuartel", Vector2i(0, 0), "azul", 1)
-	var tex2: Texture2D = Arte.deco_de("cuartel", Vector2i(0, 0), "azul", 2)
-	var tex3: Texture2D = Arte.deco_de("cuartel", Vector2i(0, 0), "rojo", 3)
+	var tex1: Texture2D = Arte.deco_de("centro", Vector2i(0, 0), "azul", 1)
+	var tex2: Texture2D = Arte.deco_de("centro", Vector2i(0, 0), "azul", 2)
+	var tex3: Texture2D = Arte.deco_de("centro", Vector2i(0, 0), "rojo", 3)
 	revisar(tex1 != tex2 and tex2 != tex3 and tex3 != null, "el Centro Urbano cambia de dibujo en cada edad")
-	revisar(Arte.cuadros("tanque", "azul", "idle", false, 3)[0] != Arte.cuadros("tanque", "azul", "idle", false, 1)[0], "la caballería real no se ve como el jinete")
-	revisar(Arte.cuadros("helicoptero", "rojo", "walk", true, 3).size() == 6, "el dragón tiene animación de caminar de espaldas")
+	revisar(Arte.cuadros("caballeria", "azul", "idle", false, 3)[0] != Arte.cuadros("caballeria", "azul", "idle", false, 1)[0], "la caballería real no se ve como el jinete")
+	revisar(Arte.cuadros("dragon", "rojo", "walk", true, 3).size() == 6, "el dragón tiene animación de caminar de espaldas")
 	for tipo in Datos.UNIDADES:
 		for e in [1, 2, 3]:
 			for a in Arte.ANIMACIONES:
@@ -163,7 +163,7 @@ func _initialize() -> void:
 	revisar(reglas.limite_poblacion("azul") <= Datos.TOPE_POBLACION[0], "Edad I: tope de población %d" % Datos.TOPE_POBLACION[0])
 	reglas.edad["azul"] = 3
 	reglas.creditos["azul"] = 30000
-	revisar(Datos.edad_de_unidad("artilleria") == 2 and not Datos.EDAD_MAX_UNIDAD.has("artilleria"), "la catapulta sigue disponible en la Edad III")
+	revisar(Datos.edad_de_unidad("catapulta") == 2 and not Datos.EDAD_MAX_UNIDAD.has("catapulta"), "la catapulta sigue disponible en la Edad III")
 	reglas.edad["azul"] = 1
 	reglas.edad["rojo"] = 2
 	var c_normal: int = Datos.COSTO_EDAD[2]

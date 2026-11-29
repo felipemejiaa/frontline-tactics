@@ -9,9 +9,9 @@ const TERRENOS := {
 	"bosque": {"nombre": "Bosque", "defensa": 2},
 	"montana": {"nombre": "Montaña", "defensa": 3},
 	"agua": {"nombre": "Agua", "defensa": 0},
-	"cuartel": {"nombre": "Centro Urbano", "defensa": 3},
-	"base": {"nombre": "Cuartel", "defensa": 2},
-	"ciudad": {"nombre": "Aldea", "defensa": 2},
+	"centro": {"nombre": "Centro Urbano", "defensa": 3},
+	"cuartel": {"nombre": "Cuartel", "defensa": 2},
+	"aldea": {"nombre": "Aldea", "defensa": 2},
 }
 
 ## Créditos que da cada edificio propio (cuartel, base o ciudad) al empezar el turno.
@@ -31,12 +31,12 @@ const CURACION := 2
 
 ## Defensa extra (niveles, cada uno quita 10 % de daño) de una unidad dentro de un edificio PROPIO.
 ## Se suma a la defensa normal del terreno. La infantería es la que mejor se atrinchera.
-const BONO_DEFENSA_PROPIO := {"infanteria": 2, "tanque": 1, "artilleria": 1, "antiaerea": 1,
-	"helicoptero": 0, "torreta": 0, "muro": 0, "maravilla": 0}
+const BONO_DEFENSA_PROPIO := {"infanteria": 2, "caballeria": 1, "catapulta": 1, "arquero": 1,
+	"dragon": 0, "torre": 0, "muro": 0, "maravilla": 0}
 
 ## Puntos para capturar cada edificio (la infantería suma su vida por turno: 10 con vida completa).
 ## Aldea y cuartel: 2 turnos. Centro Urbano: 5 turnos.
-const PUNTOS_CAPTURA := {"ciudad": 20, "base": 20, "cuartel": 50}
+const PUNTOS_CAPTURA := {"aldea": 20, "cuartel": 20, "centro": 50}
 
 ## Tregua: en los primeros turnos nadie puede atacar ni capturar un Centro Urbano
 ## (sí se puede pelear entre unidades), para que dé tiempo de comprar y subir de edad.
@@ -60,10 +60,10 @@ const DISTANCIA_DESCUBRIR_RELIQUIA := 2
 ## Ancho (en columnas, a cada lado de la línea del medio) de la franja donde se esconden.
 const FRANJA_RELIQUIAS := 4
 ## ...y cada unidad sana le quita esto por ataque (menos si está herida). Unos 6 ataques en total.
-const DANO_ESTRUCTURA := {"infanteria": 3, "tanque": 5, "artilleria": 6, "helicoptero": 5,
-	"antiaerea": 3, "torreta": 0, "muro": 0, "maravilla": 0}
+const DANO_ESTRUCTURA := {"infanteria": 3, "caballeria": 5, "catapulta": 6, "dragon": 5,
+	"arquero": 3, "torre": 0, "muro": 0, "maravilla": 0}
 
-const TERRESTRE := {"llanura": 1, "bosque": -1, "montana": -1, "agua": -1, "cuartel": 1, "base": 1, "ciudad": 1}
+const TERRESTRE := {"llanura": 1, "bosque": -1, "montana": -1, "agua": -1, "centro": 1, "cuartel": 1, "aldea": 1}
 
 ## Unidades.
 ## Movimiento basado en velocidades históricas de marcha: a pie unos 25-30 km por día,
@@ -76,29 +76,29 @@ const UNIDADES := {
 	"infanteria": {
 		"nombre": "Caballero", "precio": 1000, "vida_max": 10, "movimiento": 3,
 		"rango_min": 1, "rango_max": 1, "vision": 2,
-		"costo_terreno": {"llanura": 1, "bosque": 2, "montana": 2, "agua": -1, "cuartel": 1, "base": 1, "ciudad": 1},
+		"costo_terreno": {"llanura": 1, "bosque": 2, "montana": 2, "agua": -1, "centro": 1, "cuartel": 1, "aldea": 1},
 	},
-	"tanque": {
+	"caballeria": {
 		"nombre": "Caballería", "precio": 3000, "vida_max": 10, "movimiento": 6,
 		"rango_min": 1, "rango_max": 1, "vision": 2,
 		"costo_terreno": TERRESTRE,
 	},
-	"artilleria": {
+	"catapulta": {
 		"nombre": "Catapulta", "precio": 2500, "vida_max": 10, "movimiento": 2,
 		"rango_min": 2, "rango_max": 3, "vision": 2,
 		"costo_terreno": TERRESTRE,
 	},
-	"helicoptero": {
+	"dragon": {
 		"nombre": "Dragón", "precio": 3500, "vida_max": 10, "movimiento": 6,
 		"rango_min": 1, "rango_max": 1, "vision": 3, "aerea": true,
-		"costo_terreno": {"llanura": 1, "bosque": 1, "montana": 1, "agua": 1, "cuartel": 1, "base": 1, "ciudad": 1},
+		"costo_terreno": {"llanura": 1, "bosque": 1, "montana": 1, "agua": 1, "centro": 1, "cuartel": 1, "aldea": 1},
 	},
-	"antiaerea": {
+	"arquero": {
 		"nombre": "Arquero", "precio": 2000, "vida_max": 10, "movimiento": 3,
 		"rango_min": 1, "rango_max": 1, "vision": 2,
 		"costo_terreno": TERRESTRE,
 	},
-	"torreta": {
+	"torre": {
 		"nombre": "Torre", "precio": 2500, "vida_max": 10, "movimiento": 0,
 		"rango_min": 1, "rango_max": 2, "vision": 3, "construccion": true,
 		"costo_terreno": TERRESTRE,
@@ -122,20 +122,20 @@ const UNIDADES := {
 ## El muro se puede construir hasta esta distancia del Centro Urbano.
 const DISTANCIA_MURO := 4
 
-## La torreta solo se puede construir a esta distancia (o menos) de tu cuartel general.
+## La torre solo se puede construir a esta distancia (o menos) de tu cuartel general.
 const DISTANCIA_TORRETA := 2
 
 ## Daño base, tomado de la tabla de Advanced Wars (DS): DANO_BASE[atacante][objetivo] = % de la vida
 ## que le quita una unidad sana a otra en llanura. 0 = no lo puede atacar.
-## Ej.: un tanque le quita 75 % a una infantería; la artillería no le puede disparar a un helicóptero.
-## La torreta no existe en Advanced Wars: sus valores son nuestros.
+## Ej.: un caballería le quita 75 % a una infantería; la asedio no le puede disparar a un dragón.
+## La torre no existe en Advanced Wars: sus valores son nuestros.
 const DANO_BASE := {
-	"infanteria":  {"infanteria": 55, "tanque": 5,  "artilleria": 15, "helicoptero": 7,   "antiaerea": 5,  "torreta": 10, "muro": 15, "maravilla": 12},
-	"tanque":      {"infanteria": 75, "tanque": 55, "artilleria": 70, "helicoptero": 10,  "antiaerea": 65, "torreta": 45, "muro": 12, "maravilla": 12},
-	"artilleria":  {"infanteria": 90, "tanque": 70, "artilleria": 75, "helicoptero": 0,   "antiaerea": 75, "torreta": 70, "muro": 45, "maravilla": 30},
-	"helicoptero": {"infanteria": 75, "tanque": 55, "artilleria": 65, "helicoptero": 65,  "antiaerea": 25, "torreta": 40, "muro": 25, "maravilla": 18},
-	"antiaerea":   {"infanteria": 105, "tanque": 25, "artilleria": 50, "helicoptero": 120, "antiaerea": 45, "torreta": 20, "muro": 6, "maravilla": 8},
-	"torreta":     {"infanteria": 80, "tanque": 60, "artilleria": 60, "helicoptero": 60,  "antiaerea": 60, "torreta": 0,  "muro": 0, "maravilla": 15},
+	"infanteria":  {"infanteria": 55, "caballeria": 5,  "catapulta": 15, "dragon": 7,   "arquero": 5,  "torre": 10, "muro": 15, "maravilla": 12},
+	"caballeria":      {"infanteria": 75, "caballeria": 55, "catapulta": 70, "dragon": 10,  "arquero": 65, "torre": 45, "muro": 12, "maravilla": 12},
+	"catapulta":  {"infanteria": 90, "caballeria": 70, "catapulta": 75, "dragon": 0,   "arquero": 75, "torre": 70, "muro": 45, "maravilla": 30},
+	"dragon": {"infanteria": 75, "caballeria": 55, "catapulta": 65, "dragon": 65,  "arquero": 25, "torre": 40, "muro": 25, "maravilla": 18},
+	"arquero":   {"infanteria": 105, "caballeria": 25, "catapulta": 50, "dragon": 120, "arquero": 45, "torre": 20, "muro": 6, "maravilla": 8},
+	"torre":     {"infanteria": 80, "caballeria": 60, "catapulta": 60, "dragon": 60,  "arquero": 60, "torre": 0,  "muro": 0, "maravilla": 15},
 	# El muro y la Maravilla no atacan.
 	"muro":        {},
 	"maravilla":   {},
@@ -180,9 +180,9 @@ static func pierde_contra(tipo: String) -> Array:
 ## Edades del Centro Urbano. Cada edad tiene sus propias unidades y habilidades.
 ## Las habilidades con "edad": 0 son comunes y se pueden comprar en todas las edades.
 const EDADES := [
-	{"nombre": "Edad Medieval", "romano": "I", "unidades": ["infanteria", "antiaerea", "tanque", "muro"]},
-	{"nombre": "Edad Imperial", "romano": "II", "unidades": ["infanteria", "antiaerea", "tanque", "artilleria", "torreta", "helicoptero", "muro"]},
-	{"nombre": "Edad Arcana", "romano": "III", "unidades": ["infanteria", "antiaerea", "tanque", "artilleria", "torreta", "helicoptero", "muro", "maravilla"]},
+	{"nombre": "Edad Medieval", "romano": "I", "unidades": ["infanteria", "arquero", "caballeria", "muro"]},
+	{"nombre": "Edad Imperial", "romano": "II", "unidades": ["infanteria", "arquero", "caballeria", "catapulta", "torre", "dragon", "muro"]},
+	{"nombre": "Edad Arcana", "romano": "III", "unidades": ["infanteria", "arquero", "caballeria", "catapulta", "torre", "dragon", "muro", "maravilla"]},
 ]
 
 ## Cada unidad es de la edad en que se compró y no cambia después (lo viejo no se actualiza solo).
@@ -194,11 +194,11 @@ const TIER_PRECIO := [1.0, 1.5, 2.2]
 ## Cómo se llama cada unidad en cada edad (la misma ficha, otro aspecto).
 const NOMBRES_POR_EDAD := {
 	"infanteria": ["Vikingo", "Caballero", "Caballero dorado"],
-	"tanque": ["Jinete", "Caballería pesada", "Caballería real"],
-	"artilleria": ["Catapulta", "Catapulta", "Catapulta de fuego"],
-	"antiaerea": ["Arquero", "Ballestero", "Mago"],
-	"helicoptero": ["Dragón joven", "Grifo", "Dragón ancestral"],
-	"torreta": ["Torre", "Torre", "Torre arcana"],
+	"caballeria": ["Jinete", "Caballería pesada", "Caballería real"],
+	"catapulta": ["Catapulta", "Catapulta", "Catapulta de fuego"],
+	"arquero": ["Arquero", "Ballestero", "Mago"],
+	"dragon": ["Dragón joven", "Grifo", "Dragón ancestral"],
+	"torre": ["Torre", "Torre", "Torre arcana"],
 	"muro": ["Empalizada", "Muro de piedra", "Muralla arcana"],
 	"maravilla": ["Maravilla", "Maravilla", "Maravilla"],
 }
@@ -240,7 +240,7 @@ static func habilidades_de_edad(edad: int) -> Array:
 ## "objetivo": qué hay que tocar después de comprarla (""= se usa de una vez).
 const HABILIDADES := {
 	# ---- comunes ----
-	"reparacion": {"nombre": "Curación", "precio": 1500, "objetivo": "unidad_herida", "edad": 0,
+	"curacion": {"nombre": "Curación", "precio": 1500, "objetivo": "unidad_herida", "edad": 0,
 		"texto": "+5 de vida a una unidad tuya"},
 	"marcha": {"nombre": "Marcha forzada", "precio": 2000, "objetivo": "", "edad": 0,
 		"texto": "+2 de movimiento a todas tus unidades este turno"},
@@ -254,12 +254,12 @@ const HABILIDADES := {
 		"texto": "5 de daño a un enemigo que veas (no destruye)"},
 	"bendicion": {"nombre": "Bendición", "precio": 2000, "objetivo": "", "edad": 2,
 		"texto": "+2 de vida a todas tus unidades"},
-	"radar": {"nombre": "Ojo del halcón", "precio": 1000, "objetivo": "", "solo_niebla": true, "edad": 2,
+	"halcon": {"nombre": "Ojo del halcón", "precio": 1000, "objetivo": "", "solo_niebla": true, "edad": 2,
 		"texto": "Un halcón vigila: ves todo el mapa durante este turno"},
 	# ---- Edad Arcana ----
-	"bombardeo": {"nombre": "Lluvia de meteoros", "precio": 3500, "objetivo": "casilla", "edad": 3, "dano": 3,
+	"meteoros": {"nombre": "Lluvia de meteoros", "precio": 3500, "objetivo": "casilla", "edad": 3, "dano": 3,
 		"texto": "3 de daño en un área de 7 casillas (no destruye)"},
-	"nuclear": {"nombre": "Cataclismo", "precio": 15000, "objetivo": "casilla", "edad": 3,
+	"cataclismo": {"nombre": "Cataclismo", "precio": 15000, "objetivo": "casilla", "edad": 3,
 		"texto": "Destrucción total en un radio de 3 (¡también a lo tuyo!)"},
 }
 ## Bomba nuclear: daño según la distancia al centro (en casillas). Sí puede destruir.

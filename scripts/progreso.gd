@@ -19,7 +19,7 @@ const LOGROS := [
 	{"id": "urbanista", "nombre": "Señor feudal", "texto": "Captura 5 edificios en una sola partida."},
 	{"id": "veterano", "nombre": "Héroe del reino", "texto": "Sube una unidad a 3 estrellas."},
 	{"id": "golpe_critico", "nombre": "Golpe de suerte", "texto": "Logra un golpe crítico."},
-	{"id": "nuclear", "nombre": "El fin del mundo", "texto": "Lanza el Cataclismo."},
+	{"id": "cataclismo", "nombre": "El fin del mundo", "texto": "Lanza el Cataclismo."},
 	{"id": "curtido", "nombre": "Curtido", "texto": "Gana 10 partidas."},
 ]
 
@@ -54,8 +54,9 @@ static func cargar() -> void:
 		estadisticas[clave] = int(est.get(clave, 0))
 	logros.clear()
 	for id in datos.get("logros", {}):
-		if _existe(str(id)):
-			logros[str(id)] = true
+		var actual := Guardado.nombre_actual(str(id))
+		if _existe(actual):
+			logros[actual] = true
 
 
 static func guardar() -> void:

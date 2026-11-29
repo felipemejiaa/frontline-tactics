@@ -27,8 +27,8 @@ func _initialize() -> void:
 		mapa.cargar_desde_texto(lineas)
 		revisar(mapa.ancho == GeneradorMapa.ANCHO, "semilla %d: ancho" % semilla)
 		for equipo in ["azul", "rojo"]:
-			revisar(mapa.buscar_edificio("cuartel", equipo).x >= 0, "semilla %d: cuartel %s" % [semilla, equipo])
-			revisar(mapa.buscar_edificio("base", equipo).x >= 0, "semilla %d: base %s" % [semilla, equipo])
+			revisar(mapa.buscar_edificio("centro", equipo).x >= 0, "semilla %d: cuartel %s" % [semilla, equipo])
+			revisar(mapa.buscar_edificio("cuartel", equipo).x >= 0, "semilla %d: base %s" % [semilla, equipo])
 		var ciudades := mapa.edificios_de("neutral").size()
 		total_ciudades += ciudades
 		revisar(ciudades >= 6, "semilla %d: al menos 6 ciudades (hay %d)" % [semilla, ciudades])
@@ -52,8 +52,8 @@ func _initialize() -> void:
 			revisar(mapa.dueno_en(u["celda"]) == "", "semilla %d: unidad encima de un edificio" % semilla)
 			usadas[u["celda"]] = true
 
-		# Un tanque puede llegar desde la base azul hasta el cuartel rojo
-		revisar(_tanque_llega(mapa, mapa.buscar_edificio("base", "azul"), mapa.buscar_edificio("cuartel", "rojo")),
+		# Un caballería puede llegar desde la base azul hasta el cuartel rojo
+		revisar(_caballeria_llega(mapa, mapa.buscar_edificio("cuartel", "azul"), mapa.buscar_edificio("centro", "rojo")),
 			"semilla %d: hay camino al cuartel rojo" % semilla)
 		mapa.free()
 
@@ -67,8 +67,8 @@ func _initialize() -> void:
 	quit(fallos)
 
 
-func _tanque_llega(mapa: GameMap, desde: Vector2i, hasta: Vector2i) -> bool:
-	var costos: Dictionary = Datos.UNIDADES["tanque"]["costo_terreno"]
+func _caballeria_llega(mapa: GameMap, desde: Vector2i, hasta: Vector2i) -> bool:
+	var costos: Dictionary = Datos.UNIDADES["caballeria"]["costo_terreno"]
 	var vistas := {desde: true}
 	var cola: Array[Vector2i] = [desde]
 	while not cola.is_empty():

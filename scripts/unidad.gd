@@ -137,10 +137,10 @@ func nombre_con_rango() -> String:
 
 
 ## Segundos que tarda cada tipo en cruzar una casilla (a pie más lento, a caballo más rápido).
-const SEGUNDOS_POR_CASILLA := {"infanteria": 0.42, "antiaerea": 0.4, "tanque": 0.3, "artilleria": 0.46,
-	"helicoptero": 0.34}
+const SEGUNDOS_POR_CASILLA := {"infanteria": 0.42, "arquero": 0.4, "caballeria": 0.3, "catapulta": 0.46,
+	"dragon": 0.34}
 ## Cuánto rebota al dar cada paso (en píxeles): los que vuelan planean sin rebotar.
-const REBOTE := {"infanteria": 2.5, "antiaerea": 2.5, "tanque": 3.5, "artilleria": 1.5, "helicoptero": 0.0}
+const REBOTE := {"infanteria": 2.5, "arquero": 2.5, "caballeria": 3.5, "catapulta": 1.5, "dragon": 0.0}
 ## La prueba automática pone esto en false para no esperar.
 static var animar_pasos := true
 

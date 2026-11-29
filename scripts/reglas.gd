@@ -27,7 +27,7 @@ const SUERTE := 1               # el daño real varía entre -1 y +1 del estimad
 const PROB_CRITICO := 0.10      # 10 % de probabilidad de golpe crítico...
 const CRITICO_POR_RANGO := 0.05 # ...+5 % por cada estrella de veteranía
 const MULT_CRITICO := 1.5       # un crítico hace 50 % más de daño
-const TIPOS_EDIFICIO := ["cuartel", "base", "ciudad"]
+const TIPOS_EDIFICIO := ["centro", "cuartel", "aldea"]
 
 var mapa: GameMap
 var creditos := {}
@@ -39,7 +39,7 @@ var estadisticas := {}
 ## Veces que cada equipo usó cada habilidad (el precio sube).
 var usos_habilidad := {}
 ## Equipos con el radar activo este turno.
-var radar_activo := {}
+var halcon_activo := {}
 ## Truco de la expo: el jugador (azul) tiene dinero y población sin límite.
 ## Es "static" para que siga activo aunque se empiece otra partida.
 static var dinero_infinito := false
@@ -57,7 +57,7 @@ var bono_dano := {"azul": 0.0, "rojo": 0.0}
 ## Si la base se pierde o el enemigo la está capturando, se compra en un edificio elegido al azar.
 var _base_temporal := {}
 var _captura := {}    # celda -> puntos acumulados
-var _cuarteles := {}  # equipo -> celda de su cuartel general
+var _centros_urbanos := {}  # equipo -> celda de su cuartel general
 
 
 func iniciar(mapa_ref: GameMap) -> void:
@@ -65,8 +65,8 @@ func iniciar(mapa_ref: GameMap) -> void:
 	terminada = false
 	_captura.clear()
 	mapa.progreso_captura.clear()
-	_cuarteles.clear()
-	radar_activo.clear()
+	_centros_urbanos.clear()
+	halcon_activo.clear()
 	_base_temporal.clear()
 	reliquias.clear()
 	mapa.reliquias = reliquias
@@ -82,13 +82,13 @@ func iniciar(mapa_ref: GameMap) -> void:
 	_creditos_antes_del_truco = -1
 	for e in EQUIPOS:
 		creditos[e] = CREDITOS_INICIALES
-		_cuarteles[e] = mapa.buscar_edificio("cuartel", e)
+		_centros_urbanos[e] = mapa.buscar_edificio("centro", e)
 		estadisticas[e] = {"destruidas": 0, "perdidas": 0, "capturadas": 0, "compradas": 0,
 			"gastado": 0, "habilidades": 0}
 		usos_habilidad[e] = {}
 		vida_centro[e] = vida_centro_max(e)
-		if mapa.en_mapa(_cuarteles[e]):
-			mapa.mostrar_vida_centro(_cuarteles[e], 1.0)
+		if mapa.en_mapa(_centros_urbanos[e]):
+			mapa.mostrar_vida_centro(_centros_urbanos[e], 1.0)
 		creditos_cambiados.emit(e, creditos[e])
 	aplicar_dinero_infinito()
 
@@ -115,7 +115,7 @@ func otro_equipo(equipo: String) -> String:
 # ---------------- TURNOS Y CRÉDITOS ----------------
 ## main.gd lo llama cuando empieza el turno de un equipo: cobra y cura.
 func al_empezar_turno(equipo: String) -> void:
-	radar_activo.erase(equipo)
+	halcon_activo.erase(equipo)
 	bono_dano[equipo] = 0.0
 	_sumar_creditos(equipo, ingreso_de(equipo))
 	for u in mapa.unidades_de(equipo):
@@ -139,7 +139,7 @@ func ingreso_de(equipo: String) -> int:
 
 
 func celda_base(equipo: String) -> Vector2i:
-	return mapa.buscar_edificio("base", equipo)
+	return mapa.buscar_edificio("cuartel", equipo)
 
 
 ## Dónde aparecen las unidades compradas. Normalmente en la base; pero si la base se perdió
@@ -157,12 +157,12 @@ func celda_compra(equipo: String) -> Vector2i:
 		return actual
 	var opciones: Array[Vector2i] = []
 	for c in mapa.edificios_de(equipo):
-		if mapa.terreno_en(c) != "cuartel" and mapa.unidad_en(c) == null:
+		if mapa.terreno_en(c) != "centro" and mapa.unidad_en(c) == null:
 			opciones.append(c)
 	if opciones.is_empty():  # sin ciudades libres: el propio Centro Urbano
-		var cuartel := mapa.buscar_edificio("cuartel", equipo)
-		if mapa.en_mapa(cuartel) and mapa.unidad_en(cuartel) == null:
-			opciones.append(cuartel)
+		var centro_urbano := mapa.buscar_edificio("centro", equipo)
+		if mapa.en_mapa(centro_urbano) and mapa.unidad_en(centro_urbano) == null:
+			opciones.append(centro_urbano)
 	if opciones.is_empty():
 		_base_temporal.erase(equipo)
 		return Vector2i(-1, -1)
@@ -232,22 +232,22 @@ func motivo_no_compra(tipo: String, equipo: String) -> String:
 	return ""
 
 
-## Casillas libres cerca del cuartel general donde se puede construir una torreta.
-func celdas_torreta(equipo: String) -> Array[Vector2i]:
-	return celdas_construccion(equipo, "torreta")
+## Casillas libres cerca del cuartel general donde se puede construir una torre.
+func celdas_torre(equipo: String) -> Array[Vector2i]:
+	return celdas_construccion(equipo, "torre")
 
 
 ## Casillas libres cerca del Centro Urbano donde se puede construir (torre: 2 casillas; muro: 3).
 func celdas_construccion(equipo: String, tipo: String) -> Array[Vector2i]:
 	var lista: Array[Vector2i] = []
-	var cuartel := mapa.buscar_edificio("cuartel", equipo)
-	if not mapa.en_mapa(cuartel):
+	var centro_urbano := mapa.buscar_edificio("centro", equipo)
+	if not mapa.en_mapa(centro_urbano):
 		return lista
 	if tipo == "maravilla":
 		return celdas_maravilla(equipo)
 	var r := Datos.DISTANCIA_MURO if tipo == "muro" else Datos.DISTANCIA_TORRETA
-	for c in Hex.en_radio(cuartel, r):
-		if c == cuartel or not mapa.en_mapa(c):
+	for c in Hex.en_radio(centro_urbano, r):
+		if c == centro_urbano or not mapa.en_mapa(c):
 			continue
 		if mapa.unidad_en(c) == null and mapa.dueno_en(c) == "" and mapa.terreno_en(c) in ["llanura", "bosque"]:
 			lista.append(c)
@@ -257,11 +257,11 @@ func celdas_construccion(equipo: String, tipo: String) -> Array[Vector2i]:
 ## Casillas para la Maravilla: en tu mitad del mapa, en las columnas más cercanas al medio.
 func celdas_maravilla(equipo: String) -> Array[Vector2i]:
 	var lista: Array[Vector2i] = []
-	var cuartel := mapa.buscar_edificio("cuartel", equipo)
-	if not mapa.en_mapa(cuartel):
+	var centro_urbano := mapa.buscar_edificio("centro", equipo)
+	if not mapa.en_mapa(centro_urbano):
 		return lista
 	var mitad := mapa.ancho / 2
-	var desde := mitad - Datos.COLUMNAS_MARAVILLA if cuartel.x < mitad else mitad
+	var desde := mitad - Datos.COLUMNAS_MARAVILLA if centro_urbano.x < mitad else mitad
 	for x in range(desde, desde + Datos.COLUMNAS_MARAVILLA):
 		for y in mapa.alto:
 			var c := Vector2i(x, y)
@@ -272,7 +272,7 @@ func celdas_maravilla(equipo: String) -> Array[Vector2i]:
 	return lista
 
 
-## Compra una unidad. Normalmente aparece en la base; la torreta, en la casilla indicada.
+## Compra una unidad. Normalmente aparece en la base; la torre, en la casilla indicada.
 func comprar(tipo: String, equipo: String, celda := Vector2i(-1, -1)) -> bool:
 	if motivo_no_compra(tipo, equipo) != "":
 		return false
@@ -302,7 +302,7 @@ func puede_atacar_desde(atacante: Unidad, desde: Vector2i, objetivo: Unidad) -> 
 		return false
 	var datos := atacante.datos()
 	if Datos.dano_base(atacante.tipo, objetivo.tipo) <= 0:
-		return false  # según la tabla de daño, no lo puede atacar (ej. artillería contra helicóptero)
+		return false  # según la tabla de daño, no lo puede atacar (ej. asedio contra dragón)
 	var d: int = mapa.distancia(desde, objetivo.celda)
 	return d >= datos["rango_min"] and d <= datos["rango_max"]
 
@@ -440,7 +440,7 @@ func _quitar(u: Unidad) -> void:
 func puede_capturar(u: Unidad) -> bool:
 	if u.tipo != "infanteria" or u.ya_ataco:
 		return false
-	if en_tregua() and _terreno_en(u.celda) == "cuartel":
+	if en_tregua() and _terreno_en(u.celda) == "centro":
 		return false  # durante la tregua no se capturan Centros Urbanos
 	return _terreno_en(u.celda) in TIPOS_EDIFICIO and _dueno_en(u.celda) != u.equipo
 
@@ -496,13 +496,13 @@ func _pagar_habilidad(nombre: String, equipo: String) -> void:
 	habilidad_usada.emit(nombre, equipo)
 
 
-func usar_reparacion(equipo: String, u: Unidad) -> bool:
-	if not puede_pagar_habilidad("reparacion", equipo) or u.equipo != equipo:
+func usar_curacion(equipo: String, u: Unidad) -> bool:
+	if not puede_pagar_habilidad("curacion", equipo) or u.equipo != equipo:
 		return false
 	var max_vida: int = u.datos()["vida_max"]
 	if u.vida >= max_vida:
 		return false
-	_pagar_habilidad("reparacion", equipo)
+	_pagar_habilidad("curacion", equipo)
 	var cura := mini(Datos.VIDA_REPARACION, max_vida - u.vida)
 	u.vida += cura
 	unidad_curada.emit(u, cura)
@@ -511,7 +511,7 @@ func usar_reparacion(equipo: String, u: Unidad) -> bool:
 
 ## Bombardeo (o Lluvia de flechas) en un área de 7 casillas alrededor de "centro".
 ## No destruye: deja mínimo 1 de vida.
-func usar_bombardeo(equipo: String, centro: Vector2i, nombre := "bombardeo") -> bool:
+func usar_meteoros(equipo: String, centro: Vector2i, nombre := "meteoros") -> bool:
 	if not puede_pagar_habilidad(nombre, equipo) or not mapa.en_mapa(centro):
 		return false
 	_pagar_habilidad(nombre, equipo)
@@ -527,7 +527,7 @@ func usar_bombardeo(equipo: String, centro: Vector2i, nombre := "bombardeo") -> 
 
 
 ## Casillas afectadas por una bomba nuclear: celda -> daño.
-func area_nuclear(centro: Vector2i) -> Dictionary:
+func area_cataclismo(centro: Vector2i) -> Dictionary:
 	var area := {}
 	var r := int(ceil(Datos.RADIO_NUCLEAR))
 	for c in Hex.en_radio(centro, r):
@@ -542,11 +542,11 @@ func area_nuclear(centro: Vector2i) -> Dictionary:
 
 
 ## Bomba nuclear: le pega a TODAS las unidades del área, también a las propias. Sí destruye.
-func usar_nuclear(equipo: String, centro: Vector2i) -> bool:
-	if not puede_pagar_habilidad("nuclear", equipo) or not mapa.en_mapa(centro):
+func usar_cataclismo(equipo: String, centro: Vector2i) -> bool:
+	if not puede_pagar_habilidad("cataclismo", equipo) or not mapa.en_mapa(centro):
 		return false
-	_pagar_habilidad("nuclear", equipo)
-	var area := area_nuclear(centro)
+	_pagar_habilidad("cataclismo", equipo)
+	var area := area_cataclismo(centro)
 	for c in area:
 		var u := mapa.unidad_en(c)
 		if u == null:
@@ -573,11 +573,11 @@ func usar_marcha(equipo: String) -> bool:
 	return true
 
 
-func usar_radar(equipo: String) -> bool:
-	if not puede_pagar_habilidad("radar", equipo):
+func usar_halcon(equipo: String) -> bool:
+	if not puede_pagar_habilidad("halcon", equipo):
 		return false
-	_pagar_habilidad("radar", equipo)
-	radar_activo[equipo] = true
+	_pagar_habilidad("halcon", equipo)
+	halcon_activo[equipo] = true
 	return true
 
 
@@ -630,7 +630,7 @@ func motivo_no_mejora(equipo: String) -> String:
 		return "La partida terminó"
 	if edad[equipo] >= Datos.EDAD_MAX:
 		return "Ya está en la última edad"
-	if _dueno_en(_cuarteles[equipo]) != equipo:
+	if _dueno_en(_centros_urbanos[equipo]) != equipo:
 		return "Perdiste el Centro Urbano"
 	if creditos[equipo] < costo_mejora(equipo):
 		return "Sin oro"
@@ -647,8 +647,8 @@ func mejorar_centro(equipo: String) -> bool:
 	mapa.poner_edad(equipo, edad[equipo])
 	# el Centro Urbano se refuerza con la nueva edad
 	vida_centro[equipo] = mini(vida_centro.get(equipo, 0) + Datos.VIDA_CENTRO_POR_EDAD, vida_centro_max(equipo))
-	if mapa.en_mapa(_cuarteles.get(equipo, Vector2i(-1, -1))):
-		mapa.mostrar_vida_centro(_cuarteles[equipo], float(vida_centro[equipo]) / vida_centro_max(equipo))
+	if mapa.en_mapa(_centros_urbanos.get(equipo, Vector2i(-1, -1))):
+		mapa.mostrar_vida_centro(_centros_urbanos[equipo], float(vida_centro[equipo]) / vida_centro_max(equipo))
 	edad_subida.emit(equipo, edad[equipo])
 	return true
 
@@ -657,7 +657,7 @@ func mejorar_centro(equipo: String) -> bool:
 ## Además de capturarlo, el Centro Urbano enemigo se puede destruir a golpes (tarda más).
 ## Solo se le puede pegar si no hay ninguna unidad encima (si la hay, hay que atacar a la unidad).
 func centro_rival(equipo: String) -> Vector2i:
-	var c: Vector2i = _cuarteles.get(otro_equipo(equipo), Vector2i(-1, -1))
+	var c: Vector2i = _centros_urbanos.get(otro_equipo(equipo), Vector2i(-1, -1))
 	return c if mapa.en_mapa(c) and _dueno_en(c) == otro_equipo(equipo) else Vector2i(-1, -1)
 
 
@@ -684,7 +684,7 @@ func atacar_centro(u: Unidad) -> void:
 	var rival := otro_equipo(u.equipo)
 	var dano := dano_estructura(u)
 	vida_centro[rival] = maxi(0, vida_centro[rival] - dano)
-	mapa.mostrar_vida_centro(_cuarteles[rival], float(vida_centro[rival]) / vida_centro_max(rival))
+	mapa.mostrar_vida_centro(_centros_urbanos[rival], float(vida_centro[rival]) / vida_centro_max(rival))
 	centro_danado.emit(rival, dano, vida_centro[rival])
 	marcar_lista(u)
 	revisar_victoria()
@@ -741,8 +741,8 @@ func reliquias_de(equipo: String) -> int:
 func colocar_reliquias() -> void:
 	reliquias.clear()
 	reliquias_vistas = {"azul": {}, "rojo": {}}
-	var azul: Vector2i = _cuarteles.get("azul", Vector2i(-1, -1))
-	var rojo: Vector2i = _cuarteles.get("rojo", Vector2i(-1, -1))
+	var azul: Vector2i = _centros_urbanos.get("azul", Vector2i(-1, -1))
+	var rojo: Vector2i = _centros_urbanos.get("rojo", Vector2i(-1, -1))
 	if not mapa.en_mapa(azul) or not mapa.en_mapa(rojo):
 		return
 	var rng := RandomNumberGenerator.new()
@@ -862,8 +862,8 @@ func revisar_victoria() -> void:
 
 
 func esta_derrotado(equipo: String) -> bool:
-	var cuartel: Vector2i = _cuarteles.get(equipo, Vector2i(-1, -1))
-	if mapa.en_mapa(cuartel) and _dueno_en(cuartel) != equipo:
+	var centro_urbano: Vector2i = _centros_urbanos.get(equipo, Vector2i(-1, -1))
+	if mapa.en_mapa(centro_urbano) and _dueno_en(centro_urbano) != equipo:
 		return true  # le capturaron el Centro Urbano
 	if vida_centro.get(equipo, 1) <= 0:
 		return true  # le destruyeron el Centro Urbano

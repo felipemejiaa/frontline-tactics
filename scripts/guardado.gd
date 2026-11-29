@@ -103,6 +103,17 @@ static func leer() -> Dictionary:
 	return datos
 
 
+## Nombres internos viejos (de cuando el juego era de guerra moderna) → nombres actuales,
+## para poder seguir partidas guardadas antes del cambio.
+const NOMBRES_VIEJOS := {"tanque": "caballeria", "helicoptero": "dragon", "artilleria": "catapulta",
+	"antiaerea": "arquero", "torreta": "torre", "bombardeo": "meteoros", "nuclear": "cataclismo",
+	"reparacion": "curacion", "radar": "halcon"}
+
+
+static func nombre_actual(nombre: String) -> String:
+	return NOMBRES_VIEJOS.get(nombre, nombre)
+
+
 ## Texto corto para el botón "Continuar".
 static func resumen() -> String:
 	var d := leer()
@@ -143,19 +154,19 @@ static func aplicar(main: Node, datos: Dictionary) -> void:
 		var usos: Dictionary = datos.get("usos_habilidad", {}).get(e, {})
 		reglas.usos_habilidad[e] = {}
 		for nombre in usos:
-			reglas.usos_habilidad[e][nombre] = int(usos[nombre])
+			reglas.usos_habilidad[e][nombre_actual(str(nombre))] = int(usos[nombre])
 		var est: Dictionary = datos.get("estadisticas", {}).get(e, {})
 		for clave in est:
 			reglas.estadisticas[e][clave] = int(est[clave])
-		if mapa.en_mapa(reglas._cuarteles[e]):
-			mapa.mostrar_vida_centro(reglas._cuarteles[e], float(reglas.vida_centro[e]) / reglas.vida_centro_max(e))
+		if mapa.en_mapa(reglas._centros_urbanos[e]):
+			mapa.mostrar_vida_centro(reglas._centros_urbanos[e], float(reglas.vida_centro[e]) / reglas.vida_centro_max(e))
 		reglas.creditos_cambiados.emit(e, reglas.creditos[e])
 	for d in datos["duenos"]:
 		mapa.cambiar_dueno(Vector2i(int(d[0]), int(d[1])), str(d[2]))
 	for u in mapa.unidades.values().duplicate():
 		mapa.eliminar_unidad(u)
 	for d in datos["unidades"]:
-		var u := mapa.crear_unidad(str(d["tipo"]), str(d["equipo"]), Vector2i(int(d["x"]), int(d["y"])))
+		var u := mapa.crear_unidad(nombre_actual(str(d["tipo"])), str(d["equipo"]), Vector2i(int(d["x"]), int(d["y"])))
 		u.vida = int(d["vida"])
 		u.rango = int(d.get("rango", 0))
 		u.edad = int(d.get("edad", 1))

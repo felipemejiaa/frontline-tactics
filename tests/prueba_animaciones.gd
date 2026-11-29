@@ -28,7 +28,7 @@ func preparar_duelo(main: Node) -> Array:
 	for u in mapa.unidades.values():
 		mapa.eliminar_unidad(u)
 	await process_frame
-	var a := mapa.crear_unidad("tanque", "azul", Vector2i(5, 5))
+	var a := mapa.crear_unidad("caballeria", "azul", Vector2i(5, 5))
 	var b := mapa.crear_unidad("infanteria", "rojo", Vector2i(6, 5))
 	mapa.crear_unidad("infanteria", "rojo", Vector2i(20, 12))  # para que no se acabe la partida
 	return [a, b]
@@ -102,7 +102,7 @@ func _initialize() -> void:
 	var rojo: Unidad = mapa.unidades_de("rojo")[0]
 	var libre := Vector2i(-1, -1)
 	for c in Hex.vecinos(rojo.celda):
-		if mapa.en_mapa(c) and mapa.unidad_en(c) == null and mapa.terreno_en(c) in ["llanura", "ciudad"]:
+		if mapa.en_mapa(c) and mapa.unidad_en(c) == null and mapa.terreno_en(c) in ["llanura", "aldea"]:
 			libre = c
 	mapa.mover_registro(azul, libre)
 	azul.position = mapa.celda_a_pos(libre)

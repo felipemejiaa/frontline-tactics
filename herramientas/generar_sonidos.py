@@ -197,7 +197,7 @@ def norm(x, pico=0.9):
 
 # Estos ya no se sintetizan: son grabaciones CC0 (ver preparar_sonidos.py).
 GRABADOS = {"clic", "seleccion", "compra", "paso", "espada", "golpe", "critico", "destruccion",
-            "canon", "explosion", "fuego", "meteoro", "trueno", "curacion", "nuclear"}
+            "canon", "explosion", "fuego", "meteoro", "trueno", "curacion", "cataclismo"}
 
 
 def guardar(nombre, x, pico=0.9, bordes=True, comp=0.0):
@@ -288,7 +288,7 @@ def efectos():
     # Cataclismo: impacto enorme
     cat = mezclar((retumbo(3.0, 1.5, 80) * np.exp(-t(3.0) / 1.0), 0), (fuego(2.0) * np.exp(-t(2.0) / 0.6), 0),
                   (tambor(1.2, 80, 30, 2.0), 0), (metal(150, 2.0, 0.4, 0.8), 0.05))
-    guardar("nuclear", reverb(cat, 0.4, 1.5), 0.98, comp=4.0)
+    guardar("cataclismo", reverb(cat, 0.4, 1.5), 0.98, comp=4.0)
     # Victoria: fanfarria de cuernos y tambor
     v = mezclar((cuerno(midi(62), 0.25), 0), (cuerno(midi(62), 0.12), 0.25), (cuerno(midi(66), 0.12), 0.37),
                 (cuerno(midi(69), 0.5), 0.5), (cuerno(midi(66), 0.25), 1.0), (cuerno(midi(69), 0.25), 1.25),

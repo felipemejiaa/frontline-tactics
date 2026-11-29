@@ -19,7 +19,7 @@ const ZONAS_Y := 6
 const X_ZONAS := 3
 
 ## Unidades con las que arranca cada bando (se ubican cerca de su base).
-const EJERCITO_INICIAL := ["infanteria", "tanque", "artilleria"]
+const EJERCITO_INICIAL := ["infanteria", "caballeria", "catapulta"]
 
 var rng := RandomNumberGenerator.new()
 var g: Array = []  # g[y][x] = letra (ver leyenda en game_map.gd)
@@ -204,10 +204,10 @@ func _casillas_libres_cerca(origen: Vector2i, cuantas: int) -> Array[Vector2i]:
 
 # ---------------------------------------------------------------- validación
 
-## Revisa que un tanque (la unidad más limitada) pueda llegar desde la base azul
+## Revisa que un caballería (la unidad más limitada) pueda llegar desde la base azul
 ## a todos los edificios y a todas las casillas de arranque.
 func _todo_conectado(base_azul: Vector2i, arranque: Array[Vector2i]) -> bool:
-	var costos: Dictionary = Datos.UNIDADES["tanque"]["costo_terreno"]
+	var costos: Dictionary = Datos.UNIDADES["caballeria"]["costo_terreno"]
 	var visitadas := {base_azul: true}
 	var cola: Array[Vector2i] = [base_azul]
 	while not cola.is_empty():

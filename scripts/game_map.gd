@@ -22,7 +22,7 @@ const MAPA_PRUEBA := [
 	"..m....~~....b..",
 ]
 
-const EDIFICIOS := ["cuartel", "base", "ciudad"]
+const EDIFICIOS := ["centro", "cuartel", "aldea"]
 
 var ancho: int = 0
 var alto: int = 0
@@ -89,9 +89,9 @@ static func letra_a_terreno(letra: String) -> String:
 		"b": return "bosque"
 		"m": return "montana"
 		"~": return "agua"
-		"H", "h": return "cuartel"
-		"F", "f": return "base"
-		"c": return "ciudad"
+		"H", "h": return "centro"
+		"F", "f": return "cuartel"
+		"c": return "aldea"
 		_: return "llanura"
 
 
@@ -264,7 +264,7 @@ func actualizar_muros(celda: Vector2i) -> void:
 			if otro != null and otro.tipo == "muro" and otro.equipo == u.equipo:
 				con.append(direccion_hex(c, v))
 		if con.is_empty():
-			var centro := buscar_edificio("cuartel", u.equipo)
+			var centro := buscar_edificio("centro", u.equipo)
 			var k := 0
 			if en_mapa(centro) and centro != c:
 				var d := celda_a_pos(c) - celda_a_pos(centro)
@@ -445,7 +445,7 @@ class Marcas extends Node2D:
 			draw_rect(Rect2(base + Vector2(1, 1), Vector2(26 * fraccion, 2)), color)
 		# Vida del Centro Urbano si lo han golpeado.
 		for c in mapa.duenos:
-			if mapa.terreno_en(c) != "cuartel":
+			if mapa.terreno_en(c) != "centro":
 				continue
 			var vida: float = mapa.vida_centros.get(c, 1.0)
 			if vida < 1.0:
@@ -484,7 +484,7 @@ func actualizar_vision(equipo: String, revelar_todo := false) -> bool:
 		for u in unidades_de(equipo):
 			_marcar_radio(nuevo, u.celda, u.datos()["vision"])
 		for c in edificios_de(equipo):
-			_marcar_radio(nuevo, c, 2 if terreno_en(c) == "cuartel" else 1)
+			_marcar_radio(nuevo, c, 2 if terreno_en(c) == "centro" else 1)
 	for c in nuevo:
 		explorado[c] = true
 	var cambio := nuevo.size() != visible_ahora.size() or nuevo.keys() != visible_ahora.keys()

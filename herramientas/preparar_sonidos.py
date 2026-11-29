@@ -117,7 +117,7 @@ def main():
     mezcla = np.zeros(max(len(c) for c in capas))
     for c in capas:
         mezcla[:len(c)] += c
-    guardar("nuclear", nivelar(mezcla, 0.17))
+    guardar("cataclismo", nivelar(mezcla, 0.17))
     print("listo")
 
 
