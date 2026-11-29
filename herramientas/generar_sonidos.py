@@ -268,6 +268,10 @@ def efectos():
     guardar("lluvia_flechas", mezclar((laud(midi(40), 0.5, 0.1) * 2, 0), (lluvia, 0.05), (golpes, 0)), 0.9)
     # Coro celestial (bendición)
     guardar("coro", reverb(coro([62, 66, 69, 74], 2.4) + 0.3 * metal(1760, 2.4, 0.3, 0.8), 0.4, 1.5), 0.85)
+    # Curación: arpa que sube, coro suave y campanitas
+    arpa = mezclar(*[(laud(midi(n), 1.2, 0.6, 0.8), i * 0.07) for i, n in enumerate([62, 66, 69, 74, 78, 81, 86])])
+    campanas = mezclar(*[(metal(midi(n) , 1.0, 0.25, 0.4), 0.55 + i * 0.12) for i, n in enumerate([86, 90, 93])])
+    guardar("curacion", reverb(mezclar((arpa, 0), (coro([62, 69, 74, 78], 2.0, 0.5), 0.3), (campanas, 0)), 0.4, 1.2), 0.85)
     # Meteoro cayendo: silbido grave que baja + retumbo
     met = mezclar((silbido(1.1, 1800, 300, 0.4), 0), (fuego(1.1) * np.linspace(0.2, 1, int(SR * 1.1)) * 0.5, 0))
     guardar("meteoro", met, 0.85, comp=4.0)

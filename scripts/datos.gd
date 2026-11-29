@@ -196,7 +196,7 @@ static func habilidades_de_edad(edad: int) -> Array:
 ## "objetivo": qué hay que tocar después de comprarla (""= se usa de una vez).
 const HABILIDADES := {
 	# ---- comunes ----
-	"reparacion": {"nombre": "Reparación", "precio": 1500, "objetivo": "unidad_herida", "edad": 0,
+	"reparacion": {"nombre": "Curación", "precio": 1500, "objetivo": "unidad_herida", "edad": 0,
 		"texto": "+5 de vida a una unidad tuya"},
 	"marcha": {"nombre": "Marcha forzada", "precio": 2000, "objetivo": "", "edad": 0,
 		"texto": "+2 de movimiento a todas tus unidades este turno"},

@@ -874,12 +874,32 @@ func _vista_mundo() -> Rect2:
 	return Rect2(centro - vista / 2.0 - Vector2(200, 200), vista + Vector2(400, 400))
 
 
+## Muestra el cartel grande de la habilidad y espera a que se vaya, para que después se vea la acción.
+func _anunciar(texto: String, color: Color, subtitulo := "", equipo := "") -> void:
+	if modo_prueba:
+		return
+	if equipo != "" and equipo != "azul":
+		subtitulo = "¡Cuidado! Lo lanza el enemigo"
+	Espectaculo.cartel(self, texto, color, subtitulo)
+	await get_tree().create_timer(1.3).timeout
+
+
+## Lleva la cámara hasta un punto del mapa.
+func _mover_camara(pos: Vector2, duracion := 0.45) -> void:
+	if modo_prueba:
+		return
+	var tw := create_tween()
+	tw.tween_property(camara, "position", _limitar_camara(pos), duracion).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	await tw.finished
+
+
 ## Oscurece el mapa (las unidades y el suelo); los efectos se dibujan encima.
 func _oscurecer(alfa: float, duracion: float, color := Color(0.03, 0.0, 0.08)) -> ColorRect:
 	var r := ColorRect.new()
-	var vista := _vista_mundo()
-	r.position = mapa.to_local(vista.position)
-	r.size = vista.size / mapa.global_scale
+	# cubre todo el mapa con margen (la cámara se puede mover durante la habilidad)
+	var esquina := mapa.celda_a_pos(Vector2i(mapa.ancho, mapa.alto))
+	r.position = Vector2(-1500, -1500)
+	r.size = esquina + Vector2(3000, 3000)
 	r.color = Color(color, 0.0)
 	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	r.z_index = 18
@@ -931,13 +951,12 @@ func _marcar_area(celdas: Array, color: Color) -> Node2D:
 
 
 ## Lluvia de meteoros: el cielo se oscurece, tiembla la tierra y caen meteoros de fuego sobre el área.
-func animar_bombardeo(centro: Vector2i, _equipo := "azul") -> void:
+func animar_bombardeo(centro: Vector2i, equipo := "azul") -> void:
 	await enfocar_celda(centro)
+	await _anunciar("¡LLUVIA DE METEOROS!", Color(1, 0.55, 0.15), "El cielo arde sobre tus enemigos", equipo)
 	Sonido.reproducir("trueno")
 	var sombra := _oscurecer(0.7, 0.8, Color(0.1, 0.0, 0.02))
 	_temblor(2.5, 2.8)
-	if not modo_prueba:
-		Espectaculo.cartel(self, "¡LLUVIA DE METEOROS!", Color(1, 0.55, 0.15), "El cielo arde sobre tus enemigos")
 	var area: Array[Vector2i] = []
 	for c in Hex.en_radio(centro, 1):
 		if mapa.en_mapa(c):
@@ -985,13 +1004,12 @@ func _caer_meteoro(destino: Vector2, radio: float) -> void:
 func animar_nuclear(centro: Vector2i) -> void:
 	await enfocar_celda(centro)
 	var pos := mapa.celda_a_pos(centro)
+	await _anunciar("¡CATACLISMO!", Color(1, 0.2, 0.15), "Nada sobrevive al fin del mundo", equipo_actual)
 	# 1. Oscuridad, trueno y cuerno de guerra; la zona afectada parpadea en rojo.
 	Sonido.reproducir("trueno")
 	Sonido.reproducir("sirena", -2.0)
 	var sombra := _oscurecer(0.78, 1.0, Color(0.06, 0.0, 0.03))
 	_temblor(3.5, 2.6)
-	if not modo_prueba:
-		Espectaculo.cartel(self, "¡CATACLISMO!", Color(1, 0.2, 0.15), "Nada sobrevive al fin del mundo")
 	var zona := _marcar_area(reglas.area_nuclear(centro).keys(), Color(1, 0.0, 0.0, 0.5))
 	await _esperar(2.0)
 	zona.queue_free()
@@ -1030,31 +1048,92 @@ func animar_nuclear(centro: Vector2i) -> void:
 	await get_tree().create_timer(1.3).timeout
 
 
-## Reparación: un corazón sube desde la unidad entre brillitos verdes.
-func animar_reparacion(u: Unidad) -> void:
+## Curación: cartel, todo se oscurece menos la unidad, aparece un círculo mágico que gira,
+## sube una columna de luz verde con chispas en espiral y la unidad se cura con un destello.
+## "aplicar" se llama en el momento del destello (ahí aparece el +5).
+func animar_reparacion(u: Unidad, aplicar := Callable()) -> void:
 	await enfocar(u)
-	Sonido.reproducir("captura")
-	var corazon := Polygon2D.new()
-	var pts := PackedVector2Array()
-	for k in 24:
-		var a := TAU * k / 24.0
-		# curva clásica del corazón, escalada a unos 20 px
-		pts.append(Vector2(16.0 * pow(sin(a), 3), -(13.0 * cos(a) - 5.0 * cos(2 * a) - 2.0 * cos(3 * a) - cos(4 * a))) * 0.55)
-	corazon.polygon = pts
-	corazon.color = Color(0.95, 0.25, 0.3)
-	corazon.position = u.position + Vector2(0, -30)
-	corazon.z_index = 22
-	mapa.add_child(corazon)
-	Efectos.chispas(mapa, u.position + Vector2(0, 4), 18, 3.0, Color(0.4, 1, 0.5), true)
-	var tw := corazon.create_tween()
-	tw.tween_property(corazon, "position:y", corazon.position.y - 30, 0.7)
-	tw.parallel().tween_property(corazon, "modulate:a", 0.0, 0.7).set_delay(0.3)
-	tw.tween_callback(corazon.queue_free)
-	await get_tree().create_timer(0.5).timeout
+	await _anunciar("CURACIÓN", Color(0.5, 1, 0.6), "+%d de vida a una unidad" % Datos.VIDA_REPARACION, u.equipo)
+	Sonido.reproducir("curacion")
+	var sombra := _oscurecer(0.5, 0.4, Color(0.0, 0.05, 0.04))
+	u.z_index = 20
+	var base := u.position + Vector2(0, 4)
+	var circulo := Espectaculo.circulo_magico(Color(0.45, 1, 0.55))
+	circulo.position = base
+	circulo.z_index = 19
+	circulo.scale = Vector2.ZERO
+	mapa.add_child(circulo)
+	var tw := circulo.create_tween()
+	tw.tween_property(circulo, "scale", Vector2.ONE, 0.0 if modo_prueba else 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var columna := Espectaculo.haz(36.0, Color(0.5, 1, 0.6))
+	columna.position = base
+	columna.z_index = 21
+	mapa.add_child(columna)
+	columna.create_tween().tween_property(columna, "abierto", 1.0, 0.0 if modo_prueba else 0.5).set_delay(0.0 if modo_prueba else 0.3)
+	# chispas que suben girando alrededor de la unidad
+	var espiral := CPUParticles2D.new()
+	espiral.position = base
+	espiral.z_index = 22
+	espiral.amount = 60
+	espiral.lifetime = 1.2
+	espiral.emission_shape = CPUParticles2D.EMISSION_SHAPE_SPHERE_SURFACE
+	espiral.emission_sphere_radius = 22.0
+	espiral.gravity = Vector2(0, -70)
+	espiral.orbit_velocity_min = 0.5
+	espiral.orbit_velocity_max = 0.8
+	espiral.initial_velocity_min = 0.0
+	espiral.initial_velocity_max = 5.0
+	espiral.scale_amount_min = 2.0
+	espiral.scale_amount_max = 3.5
+	var rampa := Gradient.new()
+	rampa.set_color(0, Color(0.6, 1, 0.6))
+	rampa.add_point(0.6, Color(1, 0.95, 0.5))
+	rampa.set_color(1, Color(1, 1, 0.8, 0.0))
+	espiral.color_ramp = rampa
+	mapa.add_child(espiral)
+	await _esperar(1.0)
+	# ¡destello! la unidad se cura
+	Efectos.onda(mapa, base, 60.0, Color(0.5, 1, 0.6), 0.6)
+	Efectos.onda(mapa, base, 36.0, Color(1, 1, 0.7), 0.4)
+	Efectos.chispas(mapa, u.position + Vector2(0, -12), 26, 2.6, Color(0.6, 1, 0.6), true)
+	if not modo_prueba:
+		Espectaculo.destello(self, Color(0.6, 1, 0.7, 0.25), 0.5)
+		var corazon := Polygon2D.new()
+		var pts := PackedVector2Array()
+		for k in 24:
+			var a := TAU * k / 24.0
+			pts.append(Vector2(16.0 * pow(sin(a), 3), -(13.0 * cos(a) - 5.0 * cos(2 * a) - 2.0 * cos(3 * a) - cos(4 * a))) * 0.8)
+		corazon.polygon = pts
+		corazon.color = Color(0.95, 0.25, 0.35)
+		corazon.position = u.position + Vector2(0, -40)
+		corazon.z_index = 23
+		mapa.add_child(corazon)
+		var tc := corazon.create_tween()
+		tc.tween_property(corazon, "scale", Vector2(1.4, 1.4), 0.15)
+		tc.tween_property(corazon, "scale", Vector2.ONE, 0.15)
+		tc.tween_property(corazon, "position:y", corazon.position.y - 30, 0.7)
+		tc.parallel().tween_property(corazon, "modulate:a", 0.0, 0.7).set_delay(0.3)
+		tc.tween_callback(corazon.queue_free)
+	if aplicar.is_valid():
+		aplicar.call()
+	await _esperar(1.0)
+	espiral.emitting = false
+	var tf := circulo.create_tween()
+	tf.tween_property(circulo, "modulate:a", 0.0, 0.0 if modo_prueba else 0.4)
+	tf.parallel().tween_property(columna, "abierto", 0.0, 0.0 if modo_prueba else 0.4)
+	tf.tween_callback(func():
+		circulo.queue_free()
+		columna.queue_free()
+		espiral.queue_free())
+	_aclarar(sombra, 0.5)
+	if is_instance_valid(u):
+		u.z_index = 0
+	await _esperar(0.4)
 
 
 ## Marcha forzada: entra el general gritando "¡Muévanse!" y todas tus unidades salen disparadas.
 func animar_marcha(equipo: String) -> void:
+	await _anunciar("¡MARCHA FORZADA!", Color(1, 0.85, 0.35), "+2 de movimiento a todas tus unidades", equipo)
 	Sonido.reproducir("tambores")
 	var capa: CanvasLayer = null
 	if not modo_prueba:
@@ -1596,7 +1675,7 @@ func _usar_habilidad(nombre: String) -> void:
 			for u in mapa.unidades_de(equipo_actual):
 				if u.vida < u.datos()["vida_max"]:
 					heridas.append(u.celda)
-			_apuntar(heridas, "Toca la unidad a reparar", _reparar)
+			_apuntar(heridas, "Toca la unidad a curar", _reparar)
 		"bombardeo":
 			_apuntar(_celdas_visibles(), "Lluvia de meteoros: toca dónde caerán (7 casillas)", _bombardear.bind("bombardeo"), true, _area_bombardeo.bind("bombardeo"))
 		"marcha":
@@ -1686,7 +1765,6 @@ func _efecto_en_unidad(celda: Vector2i, nombre: String) -> void:
 	if u == null or not reglas.puede_pagar_habilidad(nombre, equipo_actual):
 		return
 	estado = Estado.MOVIENDO
-	await enfocar(u)
 	var color := Color(0.5, 0.8, 1.0)
 	var texto := ""
 	var ok := false
@@ -1718,10 +1796,10 @@ func _efecto_global(nombre: String, equipo: String) -> void:
 
 ## Grito de guerra: tambores, la pantalla se tiñe de rojo y cada unidad lanza una onda de furia.
 func animar_grito(equipo: String) -> void:
+	await _anunciar("¡GRITO DE GUERRA!", Color(1, 0.35, 0.2), "Tus unidades pegan 25 % más este turno", equipo)
 	Sonido.reproducir("tambores")
 	Sonido.reproducir("sirena", -6.0)
 	if not modo_prueba:
-		Espectaculo.cartel(self, "¡GRITO DE GUERRA!", Color(1, 0.35, 0.2), "Tus unidades pegan 25 % más este turno")
 		Espectaculo.destello(self, Color(0.8, 0.05, 0.0, 0.35), 0.9)
 	_temblor(2.0, 0.8)
 	var i := 0
@@ -1752,10 +1830,11 @@ func animar_bendicion(equipo: String, aplicar := Callable()) -> void:
 			mias.append(u)
 	if not mias.is_empty() and equipo == equipo_actual:
 		await enfocar(mias[0])
+	await _anunciar("BENDICIÓN", Color(1, 0.9, 0.5), "La luz cura a todas tus unidades", equipo)
 	Sonido.reproducir("coro")
 	var sombra := _oscurecer(0.5, 0.6, Color(0.02, 0.03, 0.12))
-	if not modo_prueba:
-		Espectaculo.cartel(self, "BENDICIÓN", Color(1, 0.9, 0.5), "La luz cura a todas tus unidades")
+	for u in mias:
+		u.z_index = 20   # tus unidades quedan iluminadas sobre la oscuridad
 	await _esperar(0.5)
 	var haces: Array = []
 	var k := 0
@@ -1797,71 +1876,100 @@ func animar_bendicion(equipo: String, aplicar := Callable()) -> void:
 		tw.tween_property(h, "abierto", 0.0, 0.0 if modo_prueba else 0.4)
 		tw.tween_callback(h.queue_free)
 	_aclarar(sombra, 0.6)
+	for u in mias:
+		if is_instance_valid(u):
+			u.z_index = 0
 	await _esperar(0.4)
 
 
-## Fuego de asedio: una bola de fuego gigante cruza el cielo desde tu lado y revienta en el enemigo.
+## Fuego de asedio: cartel, la cámara va al Centro Urbano, de ahí sale una bola de fuego gigante,
+## la cámara la sigue por el cielo y revienta sobre el enemigo.
 func _animar_asedio(objetivo: Unidad) -> void:
-	if not modo_prueba:
-		Espectaculo.cartel(self, "¡FUEGO DE ASEDIO!", Color(1, 0.6, 0.2))
-	Sonido.reproducir("canon")
+	await _anunciar("¡FUEGO DE ASEDIO!", Color(1, 0.6, 0.2), "Las catapultas del castillo apuntan al enemigo", equipo_actual)
 	var hasta := objetivo.position + Vector2(0, -12)
-	var lado := -1.0 if equipo_actual == "azul" else 1.0
-	var desde := hasta + Vector2(lado * 420, -120)
+	var cuartel := mapa.buscar_edificio("cuartel", equipo_actual)
+	var desde_castillo := mapa.en_mapa(cuartel) and mapa.se_ve(cuartel)
+	var desde: Vector2
+	if desde_castillo:
+		desde = mapa.celda_a_pos(cuartel) + Vector2(0, -40)
+		await _mover_camara(desde, 0.5)
+	else:
+		var lado := -1.0 if equipo_actual == "azul" else 1.0
+		desde = hasta + Vector2(lado * 420, -120)
+		await enfocar(objetivo)
 	var bola := Node2D.new()
 	bola.z_index = 24
 	bola.add_child(Espectaculo.orbe(Color(1, 0.45, 0.08), 13.0, Color(1, 0.85, 0.4)))
 	bola.add_child(Espectaculo.roca(9.0, Color(0.35, 0.22, 0.15)))
-	var e := Espectaculo.estela(Color(1, 0.4, 0.05), 2.0, 70, 0.6)
+	var e := Espectaculo.estela(Color(1, 0.4, 0.05), 2.0, 80, 0.7)
 	bola.add_child(e)
 	if not modo_prueba:
+		Sonido.reproducir("canon")
+		if desde_castillo:
+			Efectos.explosion(mapa, desde + Vector2(0, 20), 1.2)
+			sacudir_camara(3.0, 5)
+		await _esperar(0.15)
 		Sonido.reproducir("fuego")
-		await _volar(bola, desde, hasta, 0.75, 160.0, false)
+		var distancia := desde.distance_to(hasta)
+		var duracion := clampf(distancia / 420.0, 0.8, 1.7)
+		# la cámara acompaña a la bola en su vuelo
+		var tw_c := create_tween()
+		tw_c.tween_method(func(k: float): camara.position = _limitar_camara(desde.lerp(hasta, k)), 0.0, 1.0, duracion).set_trans(Tween.TRANS_SINE)
+		await _volar(bola, desde, hasta, duracion, 120.0 + distancia * 0.2, false)
 		e.emitting = false
 		e.reparent(mapa)
-		get_tree().create_timer(0.8).timeout.connect(e.queue_free)
+		get_tree().create_timer(0.9).timeout.connect(e.queue_free)
 	bola.queue_free()
-	Efectos.explosion(mapa, hasta, 2.6)
-	Efectos.onda(mapa, hasta, 70.0, Color(1, 0.55, 0.2), 0.6)
-	Espectaculo.crater(mapa, objetivo.position + Vector2(0, 4), 22.0, 2.5)
+	Efectos.explosion(mapa, hasta, 2.8)
+	Efectos.onda(mapa, hasta, 80.0, Color(1, 0.55, 0.2), 0.6)
+	Espectaculo.crater(mapa, objetivo.position + Vector2(0, 4), 24.0, 2.5)
 	Sonido.reproducir("explosion")
-	sacudir_camara(5.0, 8)
+	sacudir_camara(6.0, 10)
+	await _esperar(0.3)
 
 
-## Lluvia de flechas: los arqueros disparan al cielo y una nube de flechas cae sobre el área
-## (se quedan clavadas un momento en el suelo).
+## Lluvia de flechas: cartel, la cámara va al Centro Urbano y de ahí sale la andanada hacia el cielo;
+## después la cámara va al objetivo y las flechas caen en tres oleadas y se quedan clavadas.
 func animar_flechas(centro: Vector2i, equipo := "") -> void:
-	await enfocar_celda(centro)
 	if equipo == "":
 		equipo = equipo_actual
-	Sonido.reproducir("lluvia_flechas")
-	if not modo_prueba:
-		Espectaculo.cartel(self, "¡LLUVIA DE FLECHAS!", Color(1, 0.85, 0.4), "¡Arqueros, disparen!")
+	await _anunciar("¡LLUVIA DE FLECHAS!", Color(1, 0.85, 0.4), "¡Arqueros, disparen!", equipo)
+	var destino_pos := mapa.celda_a_pos(centro)
+	var cuartel := mapa.buscar_edificio("cuartel", equipo)
+	var desde_castillo := mapa.en_mapa(cuartel) and mapa.se_ve(cuartel)
 	var sombra := _oscurecer(0.3, 0.4)
+	var lado := -1.0 if equipo == "azul" else 1.0
+	if desde_castillo:
+		var origen := mapa.celda_a_pos(cuartel) + Vector2(0, -34)
+		lado = -1.0 if destino_pos.x >= origen.x else 1.0
+		await _mover_camara(origen, 0.5)
+		Sonido.reproducir("lluvia_flechas")
+		# 1. La andanada sale del castillo hacia el cielo.
+		if not modo_prueba:
+			for i in 34:
+				var f := Espectaculo.flecha(16.0)
+				f.z_index = 25
+				var ini := origen + Vector2(randf_range(-26, 26), randf_range(-10, 12))
+				var fin := ini + Vector2(-lado * randf_range(90, 200), -480)
+				get_tree().create_timer(i * 0.018).timeout.connect(func():
+					_volar(f, ini, fin, 0.55, 0.0)
+					get_tree().create_timer(0.56).timeout.connect(f.queue_free))
+		await _esperar(0.9)
+		await _mover_camara(destino_pos, 0.55)
+	else:
+		await enfocar_celda(centro)
+		Sonido.reproducir("lluvia_flechas")
+		await _esperar(0.4)
 	var area: Array[Vector2i] = []
 	for c in Hex.en_radio(centro, 1):
 		if mapa.en_mapa(c):
 			area.append(c)
 	var zona := _marcar_area(area, Color(1, 0.2, 0.1, 0.35))
-	var vista := _vista_mundo()
-	var lado := -1.0 if equipo == "azul" else 1.0
-	# 1. La andanada sube desde tu lado de la pantalla.
-	if not modo_prueba:
-		for i in 26:
-			var f := Espectaculo.flecha(16.0)
-			f.z_index = 25
-			var ini := mapa.to_local(Vector2(camara.get_screen_center_position().x + lado * (vista.size.x / 2 - 260) + randf_range(-80, 80),
-				vista.end.y - 220 + randf_range(-40, 40)))
-			var fin := ini + Vector2(-lado * randf_range(60, 140), -700)
-			get_tree().create_timer(i * 0.02).timeout.connect(func():
-				_volar(f, ini, fin, 0.45, 0.0)
-				get_tree().create_timer(0.46).timeout.connect(f.queue_free))
-	await _esperar(0.75)
 	# 2. Caen en tres oleadas sobre las 7 casillas.
 	var direccion := Vector2(-lado * 0.35, 1.0).normalized()
 	for ola in 3:
 		if not modo_prueba:
-			for i in 34:
+			for i in 36:
 				var c: Vector2i = area[randi() % area.size()]
 				var destino := mapa.celda_a_pos(c) + Vector2(randf_range(-20, 20), randf_range(-11, 11))
 				var f := Espectaculo.flecha(17.0)
@@ -1904,8 +2012,7 @@ func _reparar(celda: Vector2i) -> void:
 	if u == null or not reglas.puede_pagar_habilidad("reparacion", equipo_actual):
 		return
 	estado = Estado.MOVIENDO
-	await animar_reparacion(u)
-	reglas.usar_reparacion(equipo_actual, u)
+	await animar_reparacion(u, reglas.usar_reparacion.bind(equipo_actual, u))
 	estado = Estado.LIBRE
 
 

@@ -8,7 +8,7 @@ extends Node
 const CARPETA := "res://assets/sonidos/"
 const EFECTOS := ["clic", "disparo", "canon", "explosion", "golpe", "paso", "seleccion",
 	"compra", "captura", "turno", "victoria", "derrota", "critico", "destruccion", "sirena", "nuclear",
-	"espada", "flecha", "fuego", "lluvia_flechas", "coro", "tambores", "meteoro", "trueno"]
+	"espada", "flecha", "fuego", "lluvia_flechas", "coro", "tambores", "meteoro", "trueno", "curacion"]
 ## Volumen de la música respecto a los efectos.
 const VOLUMEN_MUSICA := -11.0
 const CANALES := 8  # cuántos sonidos pueden sonar a la vez

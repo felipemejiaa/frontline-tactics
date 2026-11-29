@@ -333,12 +333,13 @@ func _usar_habilidades() -> void:
 			if main.has_method("animar_nuclear"):
 				await main.animar_nuclear(mejor_nuke)
 			reglas.usar_nuclear(equipo, mejor_nuke)
-	# Reparación a su unidad más valiosa si está muy herida.
+	# Curación a su unidad más valiosa si está muy herida.
 	for u in mapa.unidades_de(equipo):
 		if u.vida <= 4 and u.datos()["precio"] >= 2500 and reglas.creditos[equipo] >= reglas.precio_habilidad("reparacion", equipo) + 1000:
 			if main.has_method("animar_reparacion") and mapa.se_ve(u.celda):
-				await main.animar_reparacion(u)
-			reglas.usar_reparacion(equipo, u)
+				await main.animar_reparacion(u, reglas.usar_reparacion.bind(equipo, u))
+			else:
+				reglas.usar_reparacion(equipo, u)
 			break
 
 

@@ -143,6 +143,48 @@ static func haz(ancho := 46.0, color := Color(1, 0.92, 0.55)) -> Haz:
 	return h
 
 
+## Círculo mágico que gira en el suelo (Curación): dos anillos, una estrella y runas.
+class Circulo extends Node2D:
+	var color := Color(0.45, 1, 0.55)
+	var giro := 0.0
+
+	func _process(delta: float) -> void:
+		giro += delta * 1.4
+		queue_redraw()
+
+	func _draw() -> void:
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
+		var r := 34.0
+		var brillo := 0.8 + 0.2 * sin(giro * 4.0)
+		draw_circle(Vector2.ZERO, r, Color(color, 0.18 * brillo))
+		draw_arc(Vector2.ZERO, r, 0, TAU, 48, Color(color, 0.95 * brillo), 2.5)
+		draw_arc(Vector2.ZERO, r * 0.78, 0, TAU, 48, Color(color, 0.8 * brillo), 1.5)
+		draw_arc(Vector2.ZERO, r * 1.12, 0, TAU, 48, Color(color, 0.35 * brillo), 1.0)
+		# estrella de seis puntas (dos triángulos) que gira
+		for t in 2:
+			var pts := PackedVector2Array()
+			for k in 4:
+				pts.append(Vector2.from_angle(giro + t * PI / 3.0 + k * TAU / 3.0) * r * 0.76)
+			draw_polyline(pts, Color(1, 1, 0.8, 0.9 * brillo), 1.5)
+		# runas entre los anillos, girando al revés
+		for k in 12:
+			var a := -giro * 0.7 + k * TAU / 12.0
+			var p := Vector2.from_angle(a) * r * 0.89
+			var t2 := Vector2.from_angle(a + PI / 2.0) * 3.0
+			draw_line(p - t2, p + t2, Color(1, 1, 0.85, 0.9), 1.5)
+			draw_circle(p + Vector2.from_angle(a) * 2.0, 1.0, Color(1, 1, 0.85, 0.9))
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
+static func circulo_magico(color := Color(0.45, 1, 0.55)) -> Circulo:
+	var c := Circulo.new()
+	c.color = color
+	var m := CanvasItemMaterial.new()
+	m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	c.material = m
+	return c
+
+
 ## Corte de espada: media luna blanca que se dibuja y se desvanece.
 class Corte extends Node2D:
 	var avance := 0.0:
@@ -238,8 +280,8 @@ static func cartel(padre: Node, texto: String, color: Color, subtitulo := "") ->
 	var tw := banda.create_tween()
 	tw.tween_property(banda, "position:x", 0.0, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(etiqueta, "scale", Vector2.ONE, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.tween_interval(1.0)
-	tw.tween_property(banda, "modulate:a", 0.0, 0.35)
+	tw.tween_interval(0.85)
+	tw.tween_property(banda, "modulate:a", 0.0, 0.3)
 	tw.tween_callback(capa.queue_free)
 
 

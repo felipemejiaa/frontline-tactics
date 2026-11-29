@@ -249,7 +249,7 @@ func _initialize() -> void:
 	await main._reparar(propia.celda)
 	revisar(propia.vida == 9, "reparar con animación da +5")
 	main._usar_habilidad("marcha")
-	await create_timer(2.5).timeout
+	await create_timer(4.0).timeout
 	revisar(propia.bono_mov == 2 and main.estado == main.Estado.LIBRE, "marcha forzada con animación")
 
 	print("Quién le gana a quién (Advanced Wars)")

@@ -14,7 +14,7 @@ const ANIMACIONES := {
 const PERSONAJE_EDAD := {
 	"infanteria": ["vikingo", "caballero", "dorado"],
 	"tanque": ["jinete", "jinete2", "jinete3"],
-	"artilleria": ["catapulta", "catapulta", "catapulta"],
+	"artilleria": ["catapulta", "catapulta", "catapulta2"],
 	"antiaerea": ["arquero", "ballestero", "mago"],
 	"helicoptero": ["dragon", "dragon", "dragon2"],
 	"torreta": ["torre", "torre", "torre3"],
