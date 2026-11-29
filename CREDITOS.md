@@ -9,6 +9,8 @@ Las imágenes de la carpeta `arte/` son renders (hechos con Godot) de modelos 3D
 | Animaciones de los personajes (Character Animations) | KayKit | CC0 |
 | Dragón y caballo (Animated Monster Pack, Farm Animals) | [Quaternius](https://quaternius.com) | CC0 |
 | Catapulta (Castle Kit) | [Kenney](https://kenney.nl) | CC0 |
+| Helicóptero y torreta del búnker (Low Poly Battle Pack) | [Lightning Poly](https://lightning-poly.itch.io/low-poly-battle-pack) | CC0 |
+| Tanque (Free stylized tank) | [Victor Meunier / mreliptik](https://mreliptik.itch.io/free-lowpoly-tank-3d-model) | Uso libre, pide crédito |
 
 CC0 no exige dar crédito, pero se agradece igual.
 
