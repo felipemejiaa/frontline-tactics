@@ -39,6 +39,7 @@ var halo := false:
 
 var _esc := Arte.ESC
 var _destellando := false
+var _furia_dibujada := false
 ## Variante de dibujo (por si alguna unidad tiene dibujos alternativos).
 var variante := ""
 ## Muro: direcciones (0 a 5, de a 60 grados) hacia donde sale un tramo de muro.
@@ -187,6 +188,10 @@ func _process(delta: float) -> void:
 				reproducir("idle")
 	if tipo == "muro" and anim in ["hit", "death"]:
 		queue_redraw()
+	var con_furia := _con_furia()
+	if con_furia or _furia_dibujada:
+		_furia_dibujada = con_furia
+		queue_redraw()
 	if halo and not _destellando:
 		queue_redraw()
 		# la unidad misma brilla un poco (late con el halo)
@@ -219,10 +224,35 @@ func _dibujar_muro() -> void:
 			draw_texture(Arte.pieza_muro("seg%d_%d" % [e, k]), -Arte.ANCLA_UNIDAD)
 
 
+## ¿Su reino usó el Grito de guerra este turno?
+func _con_furia() -> bool:
+	var m := get_parent() as GameMap
+	return m != null and m.furia.get(equipo, false) and vida > 0 and tipo not in ["muro", "maravilla", "torre"]
+
+
+## Aura roja del Grito de guerra: un resplandor que late en los pies y llamitas que suben.
+func _dibujar_furia() -> void:
+	var t := Time.get_ticks_msec() / 1000.0
+	var latido := 0.5 + 0.5 * sin(t * 6.0)
+	draw_set_transform(Vector2(0, 2) / _esc, 0.0, Vector2(1.0, 0.45) / _esc)
+	for k in 4:
+		draw_circle(Vector2.ZERO, 20.0 - k * 4.0 + latido * 2.0, Color(1, 0.12, 0.05, 0.08 + 0.05 * k))
+	draw_arc(Vector2.ZERO, 17.0 + latido * 2.0, 0, TAU, 32, Color(1, 0.3, 0.15, 0.55 + 0.35 * latido), 2.0)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE / _esc)
+	for k in 7:
+		var fase := fmod(t * 0.9 + k * 0.143, 1.0)
+		var ang := k * TAU / 7.0 + t * 0.8
+		var pos := Vector2(cos(ang) * 13.0, sin(ang) * 5.0 + 2.0 - fase * 30.0)
+		draw_circle(pos, 2.2 * (1.0 - fase) + 0.6, Color(1, 0.35 + 0.4 * (1.0 - fase), 0.1, (1.0 - fase) * 0.85))
+
+
 func _draw() -> void:
 	if tipo == "muro":
 		_dibujar_muro()
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE / _esc)   # dibujar en píxeles del mapa
+	if _con_furia():
+		_dibujar_furia()
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE / _esc)
 	if halo:
 		var latido := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 220.0)
 		var p := Hex.poligono(Vector2i.ZERO, 0.8 + 0.1 * latido)

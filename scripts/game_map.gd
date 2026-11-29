@@ -64,6 +64,8 @@ var _capa_niebla := CapaNiebla.new()
 ## Decoraciones ordenadas por altura (celda -> Sprite2D).
 var _decos := {}
 var _nubes: Ambiente.Nubes = null
+## Reinos con el Grito de guerra activo (sus unidades llevan un aura roja).
+var furia := {}
 ## Suelo continuo y vegetación (el mapa "limpio", sin cuadrícula).
 var paisaje := Paisaje.new()
 

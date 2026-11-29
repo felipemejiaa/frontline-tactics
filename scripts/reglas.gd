@@ -79,6 +79,7 @@ func iniciar(mapa_ref: GameMap) -> void:
 	edad = {"azul": edad_inicial, "rojo": edad_inicial}
 	mapa.edades = edad.duplicate()
 	bono_dano = {"azul": 0.0, "rojo": 0.0}
+	mapa.furia = {}
 	_creditos_antes_del_truco = -1
 	for e in EQUIPOS:
 		creditos[e] = CREDITOS_INICIALES
@@ -117,6 +118,7 @@ func otro_equipo(equipo: String) -> String:
 func al_empezar_turno(equipo: String) -> void:
 	halcon_activo.erase(equipo)
 	bono_dano[equipo] = 0.0
+	mapa.furia[equipo] = false
 	_sumar_creditos(equipo, ingreso_de(equipo))
 	for u in mapa.unidades_de(equipo):
 		u.bono_def = 0   # Muralla y Blindaje duran hasta el próximo turno de su dueño
@@ -587,6 +589,7 @@ func usar_grito(equipo: String) -> bool:
 		return false
 	_pagar_habilidad("grito", equipo)
 	bono_dano[equipo] = Datos.BONO_GRITO
+	mapa.furia[equipo] = true
 	return true
 
 

@@ -196,7 +196,7 @@ def norm(x, pico=0.9):
 
 
 # Estos ya no se sintetizan: son grabaciones CC0 (ver preparar_sonidos.py).
-GRABADOS = {"clic", "seleccion", "compra", "paso", "espada", "golpe", "critico", "destruccion",
+GRABADOS = {"turno", "captura", "victoria", "derrota", "sirena", "coro", "disparo", "flecha", "lluvia_flechas", "coro", "tambores", "clic", "seleccion", "compra", "paso", "espada", "golpe", "critico", "destruccion",
             "canon", "explosion", "fuego", "meteoro", "trueno", "curacion", "cataclismo"}
 
 

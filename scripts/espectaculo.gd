@@ -242,25 +242,27 @@ static func corte(color := Color(1, 1, 1)) -> Corte:
 
 
 ## Cráter oscuro que queda unos segundos en el suelo.
-class Crater extends Node2D:
-	var radio := 16.0
-
-	func _draw() -> void:
-		draw_set_transform(Vector2.ZERO, 0.0, Vector2(1.0, 0.5))
-		draw_circle(Vector2.ZERO, radio, Color(0.08, 0.05, 0.03, 0.55))
-		draw_circle(Vector2.ZERO, radio * 0.6, Color(0.25, 0.1, 0.02, 0.6))
-		draw_circle(Vector2.ZERO, radio * 0.3, Color(1, 0.45, 0.1, 0.55))
+## Cráter de verdad: hueco quemado con tierra levantada alrededor (imagen hecha con
+## herramientas, en arte/naturaleza/crater*.png). Queda en el suelo, debajo de las unidades,
+## brilla como brasa al principio y se va borrando despacio.
+const _CRATERES := ["res://arte/naturaleza/crater1.png", "res://arte/naturaleza/crater2.png", "res://arte/naturaleza/crater3.png"]
 
 
 static func crater(padre: Node, pos: Vector2, radio := 16.0, dura := 2.5) -> void:
-	var c := Crater.new()
-	c.radio = radio
+	var c := Sprite2D.new()
+	c.texture = load(_CRATERES[randi() % _CRATERES.size()])
+	var esc := radio * 2.6 / c.texture.get_width()
+	c.scale = Vector2(esc, esc * Hex.ESC_Y)
+	c.rotation = 0.0
+	c.flip_h = randf() < 0.5
 	c.position = pos
-	c.z_index = 3
+	c.z_index = -18   # en el suelo: encima del pasto, debajo de unidades y árboles
+	c.modulate = Color(1.9, 1.15, 0.6)   # brasa
 	padre.add_child(c)
 	var tw := c.create_tween()
-	tw.tween_interval(dura)
-	tw.tween_property(c, "modulate:a", 0.0, 0.8)
+	tw.tween_property(c, "modulate", Color.WHITE, 1.2)
+	tw.tween_interval(dura * 3.0)
+	tw.tween_property(c, "modulate:a", 0.0, 2.5)
 	tw.tween_callback(c.queue_free)
 
 

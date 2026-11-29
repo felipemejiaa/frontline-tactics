@@ -7,8 +7,8 @@ extends Node
 
 const CARPETA := "res://assets/sonidos/"
 const EFECTOS := ["clic", "disparo", "canon", "explosion", "golpe", "paso", "seleccion",
-	"compra", "captura", "turno", "victoria", "derrota", "critico", "destruccion", "sirena", "cataclismo",
-	"espada", "flecha", "fuego", "lluvia_flechas", "coro", "tambores", "meteoro", "trueno", "curacion"]
+	"compra", "captura", "turno", "victoria", "derrota", "critico", "destruccion", "cuerno", "cataclismo",
+	"espada", "flecha", "fuego", "lluvia_flechas", "coro", "tambores", "grito", "meteoro", "trueno", "curacion"]
 ## Volumen de la música respecto a los efectos.
 const VOLUMEN_MUSICA := -11.0
 const CANALES := 12  # cuántos sonidos pueden sonar a la vez
@@ -21,7 +21,7 @@ const ESPERA_REPETIR := 60
 static var activado := true
 
 ## Cuántos milisegundos vibra el celular con cada sonido fuerte (si la vibración está activada).
-const VIBRACION := {"golpe": 35, "critico": 90, "explosion": 80, "destruccion": 120, "cataclismo": 450, "trueno": 250}
+const VIBRACION := {"golpe": 35, "critico": 90, "explosion": 80, "destruccion": 120, "cataclismo": 900, "trueno": 250}
 
 static var _yo: Sonido
 

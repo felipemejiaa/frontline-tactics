@@ -30,7 +30,11 @@ Las licencias de las fuentes están en `ui/fuentes/`.
 Todos bajo [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/); el crédito no es obligatorio.
 Recortados, nivelados y pasados a OGG con `herramientas/preparar_sonidos.py`.
 
-- **Kenney** — [Impact Sounds](https://kenney.nl/assets/impact-sounds) (pasos, golpes, críticos, botones) y [RPG Audio](https://kenney.nl/assets/rpg-audio) (espadas, monedas, selección).
+- **Kenney** — [Impact Sounds](https://kenney.nl/assets/impact-sounds) (pasos, golpes, críticos, botones, flechas, tambores), [RPG Audio](https://kenney.nl/assets/rpg-audio) (espadas, monedas, selección, arco) y [Music Jingles](https://kenney.nl/assets/music-jingles) (turno, captura, victoria y derrota).
+- **John Carroll** — [Warrior Voice Pack](https://johncarroll.itch.io/warrior-voice-pack) (Grito de guerra).
+- **Eldritch Grim** — [War Horns](https://opengameart.org/content/war-horns) (cuerno de guerra).
 - **Combat Sound Effects Pack** — [OpenGameArt](https://opengameart.org/node/195932), compilación CC0 de:
   - Kenney — [Sci-fi Sounds](https://kenney.nl/assets/sci-fi-sounds) (explosiones, unidad destruida, Cataclismo).
-  - lentikula — [Basic Spell Impacts](https://lentikula.itch.io/freecc0-basic-spell-impacts-sfx) (fuego, meteoros, rayos), [Druid Spell Impacts](https://lentikula.itch.io/druid-spell-impacts) (catapulta, Cataclismo) y [Healing Spell Impacts](https://lentikula.itch.io/healing-spell-impacts) (Curación).
+  - lentikula — [Basic Spell Impacts](https://lentikula.itch.io/freecc0-basic-spell-impacts-sfx) (fuego, meteoros, rayos), [Druid Spell Impacts](https://lentikula.itch.io/druid-spell-impacts) (catapulta, Cataclismo) y [Healing Spell Impacts](https://lentikula.itch.io/healing-spell-impacts) (Curación y Bendición).
+
+Los cráteres (`arte/naturaleza/crater*.png`) se generaron con código para este juego.

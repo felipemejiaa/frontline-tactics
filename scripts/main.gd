@@ -1139,7 +1139,7 @@ func animar_cataclismo(centro: Vector2i) -> void:
 	await _anunciar("¡CATACLISMO!", Color(1, 0.2, 0.15), "Nada sobrevive al fin del mundo", equipo_actual)
 	# 1. Oscuridad, trueno y cuerno de guerra; la zona afectada parpadea en rojo.
 	Sonido.reproducir("trueno")
-	Sonido.reproducir("sirena", -2.0)
+	Sonido.reproducir("cuerno", -2.0)
 	var sombra := _oscurecer(0.78, 1.0, Color(0.06, 0.0, 0.03))
 	_temblor(3.5, 2.6)
 	var zona := _marcar_area(reglas.area_cataclismo(centro).keys(), Color(1, 0.0, 0.0, 0.5))
@@ -1154,7 +1154,7 @@ func animar_cataclismo(centro: Vector2i) -> void:
 	meteoro.queue_free()
 	_aclarar(sombra, 1.2)
 	# 3. ¡Boom! Destello blanco, temblor, ondas, explosiones y hongo de humo.
-	Sonido.reproducir("cataclismo")
+	Sonido.reproducir("cataclismo", 4.0)
 	var capa := CanvasLayer.new()
 	capa.layer = 9
 	var destello := ColorRect.new()
@@ -1177,6 +1177,12 @@ func animar_cataclismo(centro: Vector2i) -> void:
 	for i in mini(14, celdas.size()):
 		get_tree().create_timer(0.05 * i).timeout.connect(
 			Efectos.explosion.bind(mapa, mapa.celda_a_pos(celdas[i]), 3.0))
+		if i % 4 == 2:
+			# explosiones secundarias que se oyen por encima del estruendo
+			get_tree().create_timer(0.25 + 0.12 * i).timeout.connect(Sonido.reproducir.bind("explosion", -3.0))
+		if i < 6:
+			get_tree().create_timer(0.3 + 0.15 * i).timeout.connect(
+				Espectaculo.crater.bind(mapa, mapa.celda_a_pos(celdas[i]), randf_range(14.0, 22.0), 4.0))
 	await get_tree().create_timer(1.3).timeout
 
 
@@ -2028,8 +2034,8 @@ func _efecto_global(nombre: String, equipo: String) -> void:
 ## Grito de guerra: tambores, la pantalla se tiñe de rojo y cada unidad lanza una onda de furia.
 func animar_grito(equipo: String) -> void:
 	await _anunciar("¡GRITO DE GUERRA!", Color(1, 0.35, 0.2), "Tus unidades pegan 25 % más este turno", equipo)
-	Sonido.reproducir("tambores")
-	Sonido.reproducir("sirena", -6.0)
+	Sonido.reproducir("grito", 3.0)
+	Sonido.reproducir("tambores", -2.0)
 	if not modo_prueba:
 		Espectaculo.destello(self, Color(0.8, 0.05, 0.0, 0.35), 0.9)
 	_temblor(2.0, 0.8)
