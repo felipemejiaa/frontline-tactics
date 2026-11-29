@@ -35,15 +35,15 @@ var _flecha_en_boton := ""
 
 ## Cada paso: [texto, a dónde apunta la flecha ("unidad:tanque", "celda", "boton:Nombre" o "")]
 var PASOS := [
-	["¡Bienvenido! Tú eres el ejército AZUL. Lo que brilla es lo que todavía puedes usar. Toca tu TANQUE.", "tanque"],
+	["¡Bienvenido! Tú eres el reino AZUL. Lo que brilla es lo que todavía puedes usar. Toca tu JINETE (el de caballo).", "tanque"],
 	["Lo azul es a dónde se puede mover. El enemigo con borde rojo se puede atacar, y el número es el daño que le harás. ¡Tócalo!", "enemigo"],
-	["¡Buen golpe! Ahora toca tu INFANTERÍA y llévala a la ciudad gris (la de la flecha).", "ciudad"],
-	["Solo la infantería captura edificios. Toca «Capturar» en el menú.", ""],
-	["Capturar una ciudad tarda 2 turnos. Las ciudades dan dinero, curan y protegen a quien esté adentro. Ahora abre la TIENDA.", "boton:BotonTienda"],
+	["¡Buen golpe! Ahora toca tu VIKINGO y llévalo a la aldea gris (la de la flecha).", "ciudad"],
+	["Solo los soldados de a pie (vikingos y caballeros) capturan edificios. Toca «Capturar» en el menú.", ""],
+	["Capturar una aldea tarda 2 turnos. Las aldeas dan oro, curan y protegen a quien esté adentro. Ahora abre la TIENDA.", "boton:BotonTienda"],
 	["Toca una unidad para ver su ficha (contra quién es fuerte y cuánto daño hace) y luego «Comprar».", ""],
-	["La unidad nueva aparece en tu base y actúa en el próximo turno. Toca TERMINAR TURNO.", "boton:BotonTerminar"],
-	["En el tutorial el rojo se queda quieto. Termina la captura: toca tu infantería, tócala otra vez y elige «Capturar».", "infanteria"],
-	["¡Ciudad tuya! Para GANAR: captura (3 turnos) o destruye (unos 6 golpes) el CENTRO URBANO enemigo, el de la estrella dorada, o acaba con su ejército. Mantén presionada una unidad para ver su ficha completa.", "centro"],
+	["La unidad nueva aparece en tu cuartel y actúa en el próximo turno. Toca TERMINAR TURNO.", "boton:BotonTerminar"],
+	["En el tutorial el rojo se queda quieto. Termina la captura: toca tu vikingo, tócalo otra vez y elige «Capturar».", "infanteria"],
+	["¡Aldea tuya! Para GANAR: captura (3 turnos) o destruye (unos 6 golpes) el CENTRO URBANO enemigo, el de la estrella dorada, o acaba con su ejército. Los MUROS frenan al enemigo y las TORRES lo atacan desde atrás. Mantén presionada una unidad para ver su ficha completa.", "centro"],
 ]
 
 
@@ -215,7 +215,7 @@ func _on_evento(nombre: String, dato) -> void:
 		7:
 			siguiente = nombre == "capturada" and dato == "azul"
 	if nombre == "movida" and paso == 2 and dato == _infanteria and _infanteria.celda != CIUDAD:
-		_texto.text = "Casi: tiene que quedar justo encima de la ciudad gris. Puedes intentarlo en el próximo turno."
+		_texto.text = "Casi: tiene que quedar justo encima de la aldea gris. Puedes intentarlo en el próximo turno."
 	if siguiente:
 		paso += 1
 		_mostrar_paso()

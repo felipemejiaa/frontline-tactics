@@ -54,7 +54,7 @@ func _initialize() -> void:
 
 	print("Subir de edad")
 	reglas.creditos["azul"] = 1000
-	revisar(reglas.motivo_no_mejora("azul") == "Sin créditos" and not reglas.mejorar_centro("azul"), "sin dinero no se sube")
+	revisar(reglas.motivo_no_mejora("azul") == "Sin oro" and not reglas.mejorar_centro("azul"), "sin dinero no se sube")
 	reglas.creditos["azul"] = 20000
 	revisar(reglas.mejorar_centro("azul") and reglas.edad["azul"] == 2, "sube a la Edad II")
 	revisar(reglas.creditos["azul"] == 20000 - Datos.COSTO_EDAD[2], "cuesta $%d" % Datos.COSTO_EDAD[2])

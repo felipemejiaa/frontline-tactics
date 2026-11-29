@@ -82,7 +82,7 @@ func _initialize() -> void:
 	revisar(Progreso.tiene("nuclear"), "la bomba nuclear da 'El botón rojo'")
 	u1.rango = 3
 	m._revisar_veteranos()
-	revisar(Progreso.tiene("veterano"), "3 estrellas dan 'Veterano de guerra'")
+	revisar(Progreso.tiene("veterano"), "3 estrellas dan 'Héroe del reino'")
 
 	print("Motivo de la victoria")
 	revisar(m._motivo_victoria("azul") == "aniquilacion", "sin Centro caído: aniquilación")

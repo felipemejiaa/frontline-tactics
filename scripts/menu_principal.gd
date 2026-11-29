@@ -9,6 +9,7 @@ var _logros: PanelLogros
 
 
 func _ready() -> void:
+	_adornar_titulo()
 	Config.cargar()  # lee los ajustes guardados (volumen, dificultad, etc.)
 	# Conectar cada botón con la función que debe ejecutar al presionarlo.
 	%BotonJugar.pressed.connect(_on_jugar)
@@ -169,9 +170,9 @@ func _boton(padre: Control, texto: String, accion: Callable) -> Button:
 
 const ORDEN_DIFICULTAD := ["facil", "normal", "dificil"]
 const EXPLICACION := {
-	"facil": "La máquina gana menos dinero y a veces se equivoca.",
+	"facil": "El rival gana menos oro y a veces se equivoca.",
 	"normal": "Un rival equilibrado.",
-	"dificil": "Concentra el fuego, retira a sus heridos, usa habilidades y construye torretas.",
+	"dificil": "Concentra sus ataques, retira a sus heridos, usa habilidades y levanta muros y torres.",
 }
 
 
@@ -215,3 +216,28 @@ func _notification(what: int) -> void:
 			_panel_partida.hide()
 		else:
 			_on_salir()
+
+
+## Título con los estandartes de los dos reinos y un lema debajo.
+func _adornar_titulo() -> void:
+	var titulo: Label = $Centro/Lista/Titulo
+	var lista := titulo.get_parent()
+	var fila := HBoxContainer.new()
+	fila.alignment = BoxContainer.ALIGNMENT_CENTER
+	fila.add_theme_constant_override("separation", 10)
+	lista.add_child(fila)
+	lista.move_child(fila, titulo.get_index())
+	titulo.reparent(fila)
+	fila.add_child(Heraldica.Estandarte.new(Color(0.18, 0.36, 0.85)))
+	fila.move_child(fila.get_child(fila.get_child_count() - 1), 0)
+	fila.add_child(Heraldica.Estandarte.new(Color(0.82, 0.18, 0.15)))
+	titulo.add_theme_color_override("font_color", Color(1, 0.88, 0.55))
+	var lema := Label.new()
+	lema.text = "Acero, magia y estrategia por turnos"
+	lema.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lema.add_theme_font_size_override("font_size", 11)
+	lema.add_theme_color_override("font_color", Color(0.98, 0.94, 0.82))
+	lema.add_theme_color_override("font_outline_color", Color(0.05, 0.06, 0.1))
+	lema.add_theme_constant_override("outline_size", 4)
+	lista.add_child(lema)
+	lista.move_child(lema, fila.get_index() + 1)

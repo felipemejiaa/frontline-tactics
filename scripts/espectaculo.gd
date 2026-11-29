@@ -185,6 +185,36 @@ static func circulo_magico(color := Color(0.45, 1, 0.55)) -> Circulo:
 	return c
 
 
+## Halcón que aletea (Ojo del halcón). Mira hacia la derecha.
+class Halcon extends Node2D:
+	var color := Color(0.45, 0.3, 0.18)
+
+	func _process(_delta: float) -> void:
+		queue_redraw()
+
+	func _draw() -> void:
+		var aleteo := sin(Time.get_ticks_msec() / 70.0)
+		var oscuro := color.darkened(0.3)
+		# alas (suben y bajan)
+		for lado in [-1.0, 1.0]:
+			var largo := 24.0 + 9.0 * aleteo
+			var ala := PackedVector2Array([Vector2(8, 0), Vector2(0, lado * largo * 0.7), Vector2(-6, lado * largo),
+				Vector2(-12, lado * largo * 0.85), Vector2(-10, 0)])
+			if lado < 0:
+				ala.reverse()
+			draw_colored_polygon(ala, oscuro if lado > 0 else color)
+		# cuerpo, cola y cabeza con pico
+		draw_colored_polygon(PackedVector2Array([Vector2(16, -2), Vector2(-14, -4), Vector2(-24, -8), Vector2(-24, 8), Vector2(-14, 4), Vector2(16, 3)]), color)
+		draw_circle(Vector2(17, 0), 5.0, color.lightened(0.35))
+		draw_colored_polygon(PackedVector2Array([Vector2(21, -2), Vector2(27, 1), Vector2(21, 2)]), Color(0.95, 0.75, 0.2) if color.a > 0.5 else color)
+
+
+static func halcon(color := Color(0.45, 0.3, 0.18)) -> Halcon:
+	var h := Halcon.new()
+	h.color = color
+	return h
+
+
 ## Corte de espada: media luna blanca que se dibuja y se desvanece.
 class Corte extends Node2D:
 	var avance := 0.0:

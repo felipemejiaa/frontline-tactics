@@ -112,6 +112,31 @@ func _initialize() -> void:
 	var intruso := mapa.crear_unidad("infanteria", "rojo", Vector2i(6, 2))
 	revisar(reglas.puede_atacar(torreta, intruso), "la torreta ataca a 2 casillas")
 
+	print("Muro")
+	await preparar(["....H....h", "F........f", ".........."])
+	reglas.edad["azul"] = 1
+	reglas.creditos["azul"] = 9000
+	revisar(reglas.motivo_no_compra("muro", "azul") == "", "el muro se puede construir desde la Edad Medieval")
+	var celdas_m := reglas.celdas_construccion("azul", "muro")
+	var lejos_m := true
+	for c in celdas_m:
+		if mapa.distancia(c, Vector2i(4, 0)) > Datos.DISTANCIA_MURO:
+			lejos_m = false
+	revisar(celdas_m.size() > celdas.size() and lejos_m, "el muro llega hasta %d casillas del Centro Urbano" % Datos.DISTANCIA_MURO)
+	var antes_pob := reglas.poblacion("azul")
+	revisar(reglas.comprar("muro", "azul", Vector2i(5, 2)), "se construye un muro")
+	var muro := mapa.unidad_en(Vector2i(5, 2))
+	revisar(muro.vida == 20 and reglas.poblacion("azul") == antes_pob, "el muro tiene 20 de vida y no cuenta para la población")
+	var vikingo := mapa.crear_unidad("infanteria", "rojo", Vector2i(6, 2))
+	var catapulta := mapa.crear_unidad("artilleria", "rojo", Vector2i(7, 2))
+	revisar(not reglas.puede_atacar(muro, vikingo), "el muro no ataca")
+	var d_vik: int = reglas.estimar(vikingo, muro, vikingo.celda)["dano"]
+	var d_cat: int = reglas.estimar(catapulta, muro, catapulta.celda)["dano"]
+	revisar(d_vik >= 1 and d_vik <= 4 and d_cat >= d_vik * 2, "al muro le cuesta caer: vikingo %d, catapulta %d" % [d_vik, d_cat])
+	revisar(reglas.estimar(vikingo, muro, vikingo.celda)["contra"] == 0, "el muro no contraataca")
+	vikingo.reiniciar_turno()
+	revisar(not Vector2i(5, 2) in mapa.calcular_alcance(vikingo)["destinos"], "nadie puede pararse donde está el muro")
+
 	print("Habilidades")
 	await preparar(["H.......h", "F.......f", "........."])
 	reglas.creditos["azul"] = 20000

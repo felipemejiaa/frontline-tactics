@@ -18,6 +18,7 @@ const PERSONAJE_EDAD := {
 	"antiaerea": ["arquero", "ballestero", "mago"],
 	"helicoptero": ["dragon", "dragon", "dragon2"],
 	"torreta": ["torre", "torre", "torre3"],
+	"muro": ["muro", "muro2", "muro3"],
 }
 ## Ajuste de tamaño de algunos modelos (el caballero se veía grande).
 const AJUSTE_TAMANO := {}

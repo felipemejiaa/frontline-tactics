@@ -9,7 +9,7 @@ Las imágenes de la carpeta `arte/` son renders (hechos con Godot) de modelos 3D
 | Animaciones de los personajes (Character Animations) | KayKit | CC0 |
 | Vikingo, caballero, caballero dorado, arquero (elfo), ballestero y mago (Modular/Characters pack), dragón y caballo (Animated Monster Pack, Farm Animals) | [Quaternius](https://quaternius.com) | CC0 |
 | Catapulta (Castle Kit) | [Kenney](https://kenney.nl) | CC0 |
-| Edificios de las edades II y III (Ultimate Fantasy RTS) | [Quaternius](https://quaternius.com) | CC0 |
+| Centro Urbano en 3 fases, muros y edificios de las edades II y III (Ultimate Fantasy RTS) | [Quaternius](https://quaternius.com) | CC0 |
 
 CC0 no exige dar crédito, pero se agradece igual.
 

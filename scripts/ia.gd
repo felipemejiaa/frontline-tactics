@@ -231,6 +231,15 @@ func _comprar_unidades() -> void:
 		var celdas := reglas.celdas_torreta(equipo)
 		if not celdas.is_empty() and reglas.comprar("torreta", equipo, _celda_hacia_amenaza(celdas)):
 			return
+	# Normal y difícil levantan hasta 2 muros hacia el enemigo cuando su Centro Urbano está en peligro.
+	if dificultad != "facil" and _cuartel_amenazado():
+		var muros := 0
+		for u in mapa.unidades_de(equipo):
+			if u.tipo == "muro":
+				muros += 1
+		var celdas_m := reglas.celdas_construccion(equipo, "muro")
+		if muros < 2 and not celdas_m.is_empty():
+			reglas.comprar("muro", equipo, _celda_hacia_amenaza(celdas_m))
 
 	var conteo := {}
 	for r in mapa.unidades_de(_equipo_rival()):

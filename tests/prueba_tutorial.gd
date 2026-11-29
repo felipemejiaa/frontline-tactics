@@ -27,7 +27,7 @@ func _initialize() -> void:
 	await create_timer(1.3).timeout
 	var t: Tutorial = main.tutorial
 	revisar(t != null and t.paso == 0, "Cómo jugar abre el tutorial en el paso 1")
-	revisar("TANQUE" in t._texto.text and t._flecha.get_parent() != null, "dice qué tocar y una flecha lo señala")
+	revisar("JINETE" in t._texto.text and t._flecha.get_parent() != null, "dice qué tocar y una flecha lo señala")
 	revisar(main.mapa.ancho == 12, "usa su propio mapa pequeño")
 
 	main.tocar_celda(t._tanque.celda)

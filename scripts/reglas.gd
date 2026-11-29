@@ -139,7 +139,7 @@ func celda_compra(equipo: String) -> Vector2i:
 		var ocupante := mapa.unidad_en(base)
 		if ocupante == null or ocupante.equipo == equipo:
 			_base_temporal.erase(equipo)
-			return base  # (si la ocupa una unidad propia, motivo_no_compra dice "Base ocupada")
+			return base  # (si la ocupa una unidad propia, motivo_no_compra dice "Cuartel ocupado")
 	var actual: Vector2i = _base_temporal.get(equipo, Vector2i(-1, -1))
 	if mapa.en_mapa(actual) and mapa.dueno_en(actual) == equipo and mapa.unidad_en(actual) == null:
 		return actual
@@ -178,8 +178,13 @@ func limite_poblacion(equipo: String) -> int:
 	return mini(Datos.POBLACION_BASE + mapa.edificios_de(equipo).size(), Datos.TOPE_POBLACION[edad[equipo] - 1])
 
 
+## Unidades que cuentan para la población (los muros no cuentan).
 func poblacion(equipo: String) -> int:
-	return mapa.unidades_de(equipo).size()
+	var n := 0
+	for u in mapa.unidades_de(equipo):
+		if not u.datos().get("sin_poblacion", false):
+			n += 1
+	return n
 
 
 ## Lo que cuesta una unidad hoy: sube con la edad del Centro Urbano.
@@ -197,26 +202,31 @@ func motivo_no_compra(tipo: String, equipo: String) -> String:
 	if Datos.EDAD_MAX_UNIDAD.has(tipo) and edad[equipo] > Datos.EDAD_MAX_UNIDAD[tipo]:
 		return "Obsoleta"
 	if creditos[equipo] < precio_de(tipo, equipo):
-		return "Sin créditos"
-	if poblacion(equipo) >= limite_poblacion(equipo):
+		return "Sin oro"
+	if poblacion(equipo) >= limite_poblacion(equipo) and not Datos.UNIDADES[tipo].get("sin_poblacion", false):
 		return "Población llena"
 	if Datos.UNIDADES[tipo].get("construccion", false):
-		return "" if not celdas_torreta(equipo).is_empty() else "Sin espacio junto al Centro Urbano"
+		return "" if not celdas_construccion(equipo, tipo).is_empty() else "Sin espacio junto al Centro Urbano"
 	var base := celda_compra(equipo)
 	if not mapa.en_mapa(base):
 		return "Sin edificios libres"
 	if mapa.unidad_en(base) != null:
-		return "Base ocupada"
+		return "Cuartel ocupado"
 	return ""
 
 
 ## Casillas libres cerca del cuartel general donde se puede construir una torreta.
 func celdas_torreta(equipo: String) -> Array[Vector2i]:
+	return celdas_construccion(equipo, "torreta")
+
+
+## Casillas libres cerca del Centro Urbano donde se puede construir (torre: 2 casillas; muro: 3).
+func celdas_construccion(equipo: String, tipo: String) -> Array[Vector2i]:
 	var lista: Array[Vector2i] = []
 	var cuartel := mapa.buscar_edificio("cuartel", equipo)
 	if not mapa.en_mapa(cuartel):
 		return lista
-	var r := Datos.DISTANCIA_TORRETA
+	var r := Datos.DISTANCIA_MURO if tipo == "muro" else Datos.DISTANCIA_TORRETA
 	for c in Hex.en_radio(cuartel, r):
 		if c == cuartel or not mapa.en_mapa(c):
 			continue
@@ -231,7 +241,7 @@ func comprar(tipo: String, equipo: String, celda := Vector2i(-1, -1)) -> bool:
 		return false
 	var destino := celda_compra(equipo)
 	if Datos.UNIDADES[tipo].get("construccion", false):
-		if not celda in celdas_torreta(equipo):
+		if not celda in celdas_construccion(equipo, tipo):
 			return false
 		destino = celda
 	var precio := precio_de(tipo, equipo)
@@ -584,7 +594,7 @@ func motivo_no_mejora(equipo: String) -> String:
 	if _dueno_en(_cuarteles[equipo]) != equipo:
 		return "Perdiste el Centro Urbano"
 	if creditos[equipo] < costo_mejora(equipo):
-		return "Sin créditos"
+		return "Sin oro"
 	return ""
 
 

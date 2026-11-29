@@ -10,8 +10,8 @@ const TERRENOS := {
 	"montana": {"nombre": "Montaña", "defensa": 3},
 	"agua": {"nombre": "Agua", "defensa": 0},
 	"cuartel": {"nombre": "Centro Urbano", "defensa": 3},
-	"base": {"nombre": "Base", "defensa": 2},
-	"ciudad": {"nombre": "Ciudad", "defensa": 2},
+	"base": {"nombre": "Cuartel", "defensa": 2},
+	"ciudad": {"nombre": "Aldea", "defensa": 2},
 }
 
 ## Créditos que da cada edificio propio (cuartel, base o ciudad) al empezar el turno.
@@ -32,7 +32,7 @@ const CURACION := 2
 ## Defensa extra (niveles, cada uno quita 10 % de daño) de una unidad dentro de un edificio PROPIO.
 ## Se suma a la defensa normal del terreno. La infantería es la que mejor se atrinchera.
 const BONO_DEFENSA_PROPIO := {"infanteria": 2, "tanque": 1, "artilleria": 1, "antiaerea": 1,
-	"helicoptero": 0, "torreta": 0}
+	"helicoptero": 0, "torreta": 0, "muro": 0}
 
 ## Puntos para capturar cada edificio (la infantería suma su vida por turno: 10 con vida completa).
 ## Ciudad y base: 2 turnos. Centro Urbano: 3 turnos.
@@ -42,7 +42,7 @@ const PUNTOS_CAPTURA := {"ciudad": 20, "base": 20, "cuartel": 30}
 const VIDA_CENTRO := 30
 ## ...y cada unidad sana le quita esto por ataque (menos si está herida). Unos 6 ataques en total.
 const DANO_ESTRUCTURA := {"infanteria": 3, "tanque": 5, "artilleria": 6, "helicoptero": 5,
-	"antiaerea": 3, "torreta": 0}
+	"antiaerea": 3, "torreta": 0, "muro": 0}
 
 const TERRESTRE := {"llanura": 1, "bosque": -1, "montana": -1, "agua": -1, "cuartel": 1, "base": 1, "ciudad": 1}
 
@@ -81,7 +81,17 @@ const UNIDADES := {
 		"rango_min": 1, "rango_max": 2, "vision": 3, "construccion": true,
 		"costo_terreno": TERRESTRE,
 	},
+	# El muro no se mueve ni ataca: bloquea el paso y aguanta mucho (vida 20).
+	# No cuenta para la población. Las catapultas son las que mejor lo rompen.
+	"muro": {
+		"nombre": "Muro", "precio": 600, "vida_max": 20, "movimiento": 0,
+		"rango_min": 1, "rango_max": 0, "vision": 1, "construccion": true, "sin_poblacion": true,
+		"costo_terreno": TERRESTRE,
+	},
 }
+
+## El muro se puede construir hasta esta distancia del Centro Urbano.
+const DISTANCIA_MURO := 3
 
 ## La torreta solo se puede construir a esta distancia (o menos) de tu cuartel general.
 const DISTANCIA_TORRETA := 2
@@ -91,12 +101,14 @@ const DISTANCIA_TORRETA := 2
 ## Ej.: un tanque le quita 75 % a una infantería; la artillería no le puede disparar a un helicóptero.
 ## La torreta no existe en Advanced Wars: sus valores son nuestros.
 const DANO_BASE := {
-	"infanteria":  {"infanteria": 55, "tanque": 5,  "artilleria": 15, "helicoptero": 7,   "antiaerea": 5,  "torreta": 10},
-	"tanque":      {"infanteria": 75, "tanque": 55, "artilleria": 70, "helicoptero": 10,  "antiaerea": 65, "torreta": 45},
-	"artilleria":  {"infanteria": 90, "tanque": 70, "artilleria": 75, "helicoptero": 0,   "antiaerea": 75, "torreta": 70},
-	"helicoptero": {"infanteria": 75, "tanque": 55, "artilleria": 65, "helicoptero": 65,  "antiaerea": 25, "torreta": 40},
-	"antiaerea":   {"infanteria": 105, "tanque": 25, "artilleria": 50, "helicoptero": 120, "antiaerea": 45, "torreta": 20},
-	"torreta":     {"infanteria": 80, "tanque": 60, "artilleria": 60, "helicoptero": 60,  "antiaerea": 60, "torreta": 0},
+	"infanteria":  {"infanteria": 55, "tanque": 5,  "artilleria": 15, "helicoptero": 7,   "antiaerea": 5,  "torreta": 10, "muro": 15},
+	"tanque":      {"infanteria": 75, "tanque": 55, "artilleria": 70, "helicoptero": 10,  "antiaerea": 65, "torreta": 45, "muro": 12},
+	"artilleria":  {"infanteria": 90, "tanque": 70, "artilleria": 75, "helicoptero": 0,   "antiaerea": 75, "torreta": 70, "muro": 45},
+	"helicoptero": {"infanteria": 75, "tanque": 55, "artilleria": 65, "helicoptero": 65,  "antiaerea": 25, "torreta": 40, "muro": 25},
+	"antiaerea":   {"infanteria": 105, "tanque": 25, "artilleria": 50, "helicoptero": 120, "antiaerea": 45, "torreta": 20, "muro": 6},
+	"torreta":     {"infanteria": 80, "tanque": 60, "artilleria": 60, "helicoptero": 60,  "antiaerea": 60, "torreta": 0,  "muro": 0},
+	# El muro no ataca.
+	"muro":        {},
 }
 ## Desde este daño base se considera que una unidad "le gana" a otra.
 const UMBRAL_VENTAJA := 65
@@ -138,9 +150,9 @@ static func pierde_contra(tipo: String) -> Array:
 ## Edades del Centro Urbano. Cada edad tiene sus propias unidades y habilidades.
 ## Las habilidades con "edad": 0 son comunes y se pueden comprar en todas las edades.
 const EDADES := [
-	{"nombre": "Edad Medieval", "romano": "I", "unidades": ["infanteria", "antiaerea", "tanque"]},
-	{"nombre": "Edad Imperial", "romano": "II", "unidades": ["infanteria", "antiaerea", "tanque", "artilleria", "torreta", "helicoptero"]},
-	{"nombre": "Edad Arcana", "romano": "III", "unidades": ["infanteria", "antiaerea", "tanque", "artilleria", "torreta", "helicoptero"]},
+	{"nombre": "Edad Medieval", "romano": "I", "unidades": ["infanteria", "antiaerea", "tanque", "muro"]},
+	{"nombre": "Edad Imperial", "romano": "II", "unidades": ["infanteria", "antiaerea", "tanque", "artilleria", "torreta", "helicoptero", "muro"]},
+	{"nombre": "Edad Arcana", "romano": "III", "unidades": ["infanteria", "antiaerea", "tanque", "artilleria", "torreta", "helicoptero", "muro"]},
 ]
 
 ## Cada unidad es de la edad en que se compró y no cambia después (lo viejo no se actualiza solo).
@@ -157,6 +169,7 @@ const NOMBRES_POR_EDAD := {
 	"antiaerea": ["Arquero", "Ballestero", "Mago"],
 	"helicoptero": ["Dragón joven", "Dragón joven", "Dragón ancestral"],
 	"torreta": ["Torre", "Torre", "Torre arcana"],
+	"muro": ["Empalizada", "Muro de piedra", "Muralla arcana"],
 }
 
 
@@ -210,8 +223,8 @@ const HABILIDADES := {
 		"texto": "5 de daño a un enemigo que veas (no destruye)"},
 	"bendicion": {"nombre": "Bendición", "precio": 2000, "objetivo": "", "edad": 2,
 		"texto": "+2 de vida a todas tus unidades"},
-	"radar": {"nombre": "Radar", "precio": 1000, "objetivo": "", "solo_niebla": true, "edad": 2,
-		"texto": "Ves todo el mapa durante este turno"},
+	"radar": {"nombre": "Ojo del halcón", "precio": 1000, "objetivo": "", "solo_niebla": true, "edad": 2,
+		"texto": "Un halcón vigila: ves todo el mapa durante este turno"},
 	# ---- Edad Arcana ----
 	"bombardeo": {"nombre": "Lluvia de meteoros", "precio": 3500, "objetivo": "casilla", "edad": 3, "dano": 3,
 		"texto": "3 de daño en un área de 7 casillas (no destruye)"},

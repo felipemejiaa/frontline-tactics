@@ -78,7 +78,7 @@ func _initialize() -> void:
 	revisar(mapa.unidades_de("azul").size() == 2, "ver la ficha no compra nada")
 	main._detalle_habilidad("nuclear")
 	t = " ".join(textos_menu())
-	revisar("Centro: 10" in t and "Usar $15000" in t, "las habilidades también tienen ficha")
+	revisar("Centro: 10" in t and "Usar · 15000 oro" in t, "las habilidades también tienen ficha")
 	main._cerrar_menu()
 
 	print("Habilidades de área: ver el área y confirmar")

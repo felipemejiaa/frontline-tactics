@@ -225,7 +225,8 @@ func destello(color := Color(1, 0.3, 0.3)) -> void:
 
 ## Gris = ya actuó este turno.
 func marcar_usada(usada: bool) -> void:
-	modulate = Color(0.5, 0.5, 0.5) if usada else Color.WHITE
+	# el muro nunca hace nada: no se oscurece para que no parezca "gastado"
+	modulate = Color(0.5, 0.5, 0.5) if usada and tipo != "muro" else Color.WHITE
 
 
 func reiniciar_turno() -> void:

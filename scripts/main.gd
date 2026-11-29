@@ -782,7 +782,7 @@ func _pedir_terminar_turno() -> void:
 	if not pendientes.is_empty():
 		cosas.append("%d unidad%s sin usar" % [pendientes.size(), "es" if pendientes.size() > 1 else ""])
 	if puede_comprar_algo():
-		cosas.append("dinero para comprar ($%d)" % reglas.creditos["azul"])
+		cosas.append("oro para comprar (%d)" % reglas.creditos["azul"])
 	if cosas.is_empty() or modo_prueba or tutorial != null:
 		terminar_turno()
 		return
@@ -802,7 +802,7 @@ func _alternar_dinero_infinito() -> void:
 	Sonido.reproducir("compra" if Reglas.dinero_infinito else "clic")
 	if Reglas.dinero_infinito:
 		uso_truco = true
-	hud.mostrar_aviso("Modo prueba: dinero infinito " + ("ACTIVADO (esta partida no da logros)" if Reglas.dinero_infinito else "desactivado (esta partida ya no da logros)" if uso_truco else "desactivado"), 2.5)
+	hud.mostrar_aviso("Modo prueba: oro infinito " + ("ACTIVADO (esta partida no da logros)" if Reglas.dinero_infinito else "desactivado (esta partida ya no da logros)" if uso_truco else "desactivado"), 2.5)
 
 
 # ---------------------------------------------------------------- efectos en el mapa
@@ -852,7 +852,7 @@ func _mostrar_dano_centro(equipo: String, dano: int, vida: int) -> void:
 func _avisar_base_temporal(equipo: String, celda: Vector2i) -> void:
 	if equipo != "azul":
 		return
-	hud.mostrar_aviso("Tu base no está disponible: ahora compras en este edificio (base temporal)", 3.0)
+	hud.mostrar_aviso("Tu cuartel no está disponible: ahora reclutas en este edificio", 3.0)
 	Efectos.chispas(mapa, mapa.celda_a_pos(celda), 16, 1.2, Color(1, 0.9, 0.35))
 
 
@@ -1161,15 +1161,41 @@ func animar_marcha(equipo: String) -> void:
 	await _esperar(0.3)
 
 
-## Radar: ondas verdes que salen del cuartel general.
+## Ojo del halcón: cartel, un halcón cruza el cielo desde tu Centro Urbano y, a su paso,
+## se despeja la niebla (ves todo el mapa este turno).
 func animar_radar(equipo: String) -> void:
-	var cuartel := mapa.buscar_edificio("cuartel", equipo)
-	var origen := mapa.celda_a_pos(cuartel) if mapa.en_mapa(cuartel) else camara.position
-	for k in 3:
-		Sonido.reproducir("seleccion", -2.0)
-		Efectos.onda(mapa, origen, 520.0, Color(0.4, 1, 0.6), 1.2)
-		await get_tree().create_timer(0.25).timeout
-	await get_tree().create_timer(0.4).timeout
+	await _anunciar("OJO DEL HALCÓN", Color(0.95, 0.85, 0.55), "Un halcón vigila todo el mapa este turno", equipo)
+	Sonido.reproducir("flecha", -2.0)
+	var vista := _vista_mundo()
+	var centro := camara.get_screen_center_position()
+	var y0 := centro.y + 10.0
+	var desde := Vector2(vista.position.x + 150, y0 + 40)
+	var hasta := Vector2(vista.end.x - 150, y0 - 60)
+	if equipo != "azul":
+		var tmp := desde
+		desde = hasta
+		hasta = tmp
+	var halcon := Espectaculo.halcon()
+	halcon.z_index = 26
+	halcon.scale = (Vector2(-1, 1) if hasta.x < desde.x else Vector2.ONE) * 1.8
+	if not modo_prueba:
+		# su sombra en el suelo
+		var sombra := Espectaculo.halcon(Color(0, 0, 0, 0.25))
+		sombra.z_index = 4
+		sombra.scale = halcon.scale * Vector2(1, 0.5) * 0.8
+		mapa.add_child(sombra)
+		var tw_s := sombra.create_tween()
+		tw_s.tween_method(func(k: float): sombra.position = desde.lerp(hasta, k) + Vector2(20, 70), 0.0, 1.0, 1.6)
+		tw_s.tween_callback(sombra.queue_free)
+		# las plumas que va dejando
+		var plumas := Espectaculo.estela(Color(0.85, 0.75, 0.55), 0.8, 20, 0.8)
+		plumas.gravity = Vector2(0, 40)
+		halcon.add_child(plumas)
+		await _volar(halcon, desde, hasta, 1.6, 50.0, false)
+		Sonido.reproducir("seleccion", -4.0)
+		Efectos.onda(mapa, hasta, 200.0, Color(1, 0.95, 0.7), 0.8)
+	halcon.queue_free()
+	await _esperar(0.2)
 
 
 # ---------------------------------------------------------------- combate
@@ -1540,7 +1566,7 @@ func _abrir_compra() -> void:
 	evento.emit("tienda", null)
 	estado = Estado.MENU
 	_mostrar_menu([
-		["$%d   Población %d/%d" % [reglas.creditos[equipo_actual], reglas.poblacion(equipo_actual), reglas.limite_poblacion(equipo_actual)], null],
+		["%d oro   Población %d/%d" % [reglas.creditos[equipo_actual], reglas.poblacion(equipo_actual), reglas.limite_poblacion(equipo_actual)], null],
 		[_texto_edad(), null],
 		["Unidades", _menu_unidades],
 		["Habilidades", _menu_habilidades],
@@ -1558,7 +1584,7 @@ func _texto_mejora() -> String:
 		return "Centro Urbano al máximo"
 	var sig: Dictionary = Datos.EDADES[reglas.edad[equipo_actual]]
 	var motivo := reglas.motivo_no_mejora(equipo_actual)
-	return "Subir a %s  $%d" % [sig["nombre"], reglas.costo_mejora(equipo_actual)] + ("  (%s)" % motivo if motivo != "" else "")
+	return "Subir a %s  · %d oro" % [sig["nombre"], reglas.costo_mejora(equipo_actual)] + ("  (%s)" % motivo if motivo != "" else "")
 
 
 ## Sube el Centro Urbano a la siguiente edad: desbloquea unidades y cambia las habilidades.
@@ -1580,26 +1606,26 @@ func _nombre_tienda(tipo: String) -> String:
 
 
 func _menu_unidades() -> void:
-	var opciones: Array = [["Unidades  ($%d)" % reglas.creditos[equipo_actual], null]]
+	var opciones: Array = [["Unidades  (%d oro)" % reglas.creditos[equipo_actual], null]]
 	for tipo in Datos.UNIDADES:
 		var d: Dictionary = Datos.UNIDADES[tipo]
 		var motivo := reglas.motivo_no_compra(tipo, equipo_actual)
 		if motivo == "Obsoleta":
 			continue
-		var texto := "%s  $%d" % [_nombre_tienda(tipo), reglas.precio_de(tipo, equipo_actual)] + ("  (%s)" % motivo if motivo != "" else "")
+		var texto := "%s  · %d oro" % [_nombre_tienda(tipo), reglas.precio_de(tipo, equipo_actual)] + ("  (%s)" % motivo if motivo != "" else "")
 		opciones.append([texto, _detalle_unidad.bind(tipo)])
 	opciones.append(["Volver", _abrir_compra])
 	_mostrar_menu(opciones)
 
 
 func _menu_habilidades() -> void:
-	var opciones: Array = [["Habilidades  ($%d) · %s" % [reglas.creditos[equipo_actual], Datos.EDADES[reglas.edad[equipo_actual] - 1]["nombre"]], null]]
+	var opciones: Array = [["Habilidades  (%d oro) · %s" % [reglas.creditos[equipo_actual], Datos.EDADES[reglas.edad[equipo_actual] - 1]["nombre"]], null]]
 	for nombre in Datos.habilidades_de_edad(reglas.edad[equipo_actual]):
 		var h: Dictionary = Datos.HABILIDADES[nombre]
 		if h.get("solo_niebla", false) and not mapa.niebla_activa:
 			continue
 		var precio := reglas.precio_habilidad(nombre, equipo_actual)
-		var texto := "%s  $%d" % [h["nombre"], precio]
+		var texto := "%s  · %d oro" % [h["nombre"], precio]
 		opciones.append([texto, _detalle_habilidad.bind(nombre)])
 	opciones.append(["Volver", _abrir_compra])
 	_mostrar_menu(opciones)
@@ -1610,7 +1636,7 @@ func _detalle_unidad(tipo: String) -> void:
 	var d: Dictionary = Datos.UNIDADES[tipo]
 	var rango := str(d["rango_min"]) if d["rango_min"] == d["rango_max"] else "%d-%d" % [d["rango_min"], d["rango_max"]]
 	var opciones: Array = [
-		["%s  ·  $%d" % [_nombre_tienda(tipo), reglas.precio_de(tipo, equipo_actual)], null],
+		["%s  ·  %d oro" % [_nombre_tienda(tipo), reglas.precio_de(tipo, equipo_actual)], null],
 		["De la %s: pega x%.1f y recibe x%.2f" % [Datos.EDADES[reglas.edad[equipo_actual] - 1]["nombre"], Datos.TIER_DANO[reglas.edad[equipo_actual] - 1], Datos.TIER_RECIBIDO[reglas.edad[equipo_actual] - 1]], null],
 		["♥%d · Mov %d · Alcance %s%s" % [d["vida_max"], d["movimiento"], rango, " · Vuela" if d.get("aerea", false) else ""], null],
 		["Fuerte contra: " + Datos.nombres(Datos.gana_a(tipo)), null],
@@ -1626,10 +1652,13 @@ func _detalle_unidad(tipo: String) -> void:
 		if linea.size() == 2:
 			opciones.append(["   " + "  ·  ".join(linea), null])
 			linea = []
-	if d.get("construccion", false):
+	if tipo == "muro":
+		opciones.append(["No ataca: bloquea el paso y aguanta mucho. Las catapultas lo rompen rápido.", null])
+		opciones.append(["Hasta %d casillas de tu Centro Urbano. No cuenta para la población." % Datos.DISTANCIA_MURO, null])
+	elif d.get("construccion", false):
 		opciones.append(["Solo junto a tu Centro Urbano. No se mueve.", null])
 	var motivo := reglas.motivo_no_compra(tipo, equipo_actual)
-	opciones.append(["Comprar $%d" % reglas.precio_de(tipo, equipo_actual) + ("  (%s)" % motivo if motivo != "" else ""), _comprar.bind(tipo), motivo != ""])
+	opciones.append(["Comprar · %d oro" % reglas.precio_de(tipo, equipo_actual) + ("  (%s)" % motivo if motivo != "" else ""), _comprar.bind(tipo), motivo != ""])
 	opciones.append(["Volver", _menu_unidades])
 	_mostrar_menu(opciones)
 
@@ -1638,7 +1667,7 @@ func _detalle_unidad(tipo: String) -> void:
 func _detalle_habilidad(nombre: String) -> void:
 	var h: Dictionary = Datos.HABILIDADES[nombre]
 	var precio := reglas.precio_habilidad(nombre, equipo_actual)
-	var opciones: Array = [["%s  ·  $%d" % [h["nombre"], precio], null], [h["texto"], null]]
+	var opciones: Array = [["%s  ·  %d oro" % [h["nombre"], precio], null], [h["texto"], null]]
 	match nombre:
 		"bombardeo", "flechas":
 			opciones.append(["%d de daño a cada enemigo del área. Deja mínimo 1 de vida." % h["dano"], null])
@@ -1647,14 +1676,15 @@ func _detalle_habilidad(nombre: String) -> void:
 		"reparacion":
 			opciones.append(["+%d de vida (sin pasar del máximo)" % Datos.VIDA_REPARACION, null])
 	opciones.append(["El precio sube 50%% con cada uso (usada %d veces)" % reglas.usos_habilidad[equipo_actual].get(nombre, 0), null])
-	opciones.append(["Usar $%d" % precio, _usar_habilidad.bind(nombre), not reglas.puede_pagar_habilidad(nombre, equipo_actual)])
+	opciones.append(["Usar · %d oro" % precio, _usar_habilidad.bind(nombre), not reglas.puede_pagar_habilidad(nombre, equipo_actual)])
 	opciones.append(["Volver", _menu_habilidades])
 	_mostrar_menu(opciones)
 
 
 func _comprar(tipo: String) -> void:
 	if Datos.UNIDADES[tipo].get("construccion", false):
-		_apuntar(reglas.celdas_torreta(equipo_actual), "Toca dónde construir la torreta", _construir_torreta)
+		var nombre := Datos.nombre_unidad(tipo, reglas.edad[equipo_actual]).to_lower()
+		_apuntar(reglas.celdas_construccion(equipo_actual, tipo), "Toca dónde construir: " + nombre, _construir.bind(tipo))
 		return
 	if reglas.comprar(tipo, equipo_actual):
 		Sonido.reproducir("compra")
@@ -1662,10 +1692,11 @@ func _comprar(tipo: String) -> void:
 	_cerrar_menu()
 
 
-func _construir_torreta(celda: Vector2i) -> void:
-	if reglas.comprar("torreta", equipo_actual, celda):
+func _construir(celda: Vector2i, tipo := "torreta") -> void:
+	if reglas.comprar(tipo, equipo_actual, celda):
 		Sonido.reproducir("compra")
-		evento.emit("compra", "torreta")
+		Efectos.chispas(mapa, mapa.celda_a_pos(celda), 14, 1.6, Color(0.78, 0.7, 0.55))
+		evento.emit("compra", tipo)
 
 
 func _usar_habilidad(nombre: String) -> void:
@@ -2145,12 +2176,12 @@ func _texto_estadisticas(sin_compradas := false, nota := "") -> String:
 		["", "Tú", "Rojo"],
 		["Unidades destruidas", a["destruidas"], r["destruidas"]],
 		["Unidades perdidas", a["perdidas"], r["perdidas"]],
-		["Ciudades capturadas", a["capturadas"], r["capturadas"]],
+		["Aldeas capturadas", a["capturadas"], r["capturadas"]],
 	]
 	if not sin_compradas:
 		filas.append(["Unidades compradas", a["compradas"], r["compradas"]])
 	filas.append(["Habilidades usadas", a["habilidades"], r["habilidades"]])
-	filas.append(["Dinero gastado", "$%d" % a["gastado"], "$%d" % r["gastado"]])
+	filas.append(["Oro gastado", "%d" % a["gastado"], "%d" % r["gastado"]])
 	var texto := "Turnos: %d · %s%s\n" % [numero_turno, Datos.DIFICULTADES[Config.dificultad]["nombre"],
 		" · sin logros (%s)" % nota if nota != "" else ""]
 	for f in filas:
@@ -2160,7 +2191,7 @@ func _texto_estadisticas(sin_compradas := false, nota := "") -> String:
 
 func _actualizar_hud() -> void:
 	var quien := "Tú" if equipo_actual == "azul" else "Rojo"
-	var texto := "Turno %d · %s\n$%d · Pob %d/%d   (Rojo $%d)" % [numero_turno, quien,
+	var texto := "Turno %d · %s\n%d oro · Pob %d/%d   (Rojo %d oro)" % [numero_turno, quien,
 		reglas.creditos.get("azul", 0), reglas.poblacion("azul") if reglas.mapa else 0,
 		reglas.limite_poblacion("azul") if reglas.mapa else 0, reglas.creditos.get("rojo", 0)]
 	hud.mostrar_estado(texto)
