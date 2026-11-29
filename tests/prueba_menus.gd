@@ -30,6 +30,7 @@ func centro_de(control: Control) -> Vector2:
 
 
 func _initialize() -> void:
+
 	print("Menú principal")
 	var menu: Control = load("res://scenes/menu_principal.tscn").instantiate()
 	root.add_child(menu)
@@ -59,6 +60,10 @@ func _initialize() -> void:
 	print("Partida")
 	var hud: HUD = main.hud
 	var unidad: Unidad = main.mapa.unidades_de("azul")[0]
+	main.camara.position = main.mapa.celda_a_pos(unidad.celda) + Vector2(0, -20)   # la unidad queda a la vista
+	main.camara.reset_smoothing()
+	await process_frame
+	await process_frame
 	var pos_unidad: Vector2 = main.get_canvas_transform() * main.mapa.celda_a_pos(unidad.celda)
 	await tocar(pos_unidad)
 	revisar(main.seleccionada == unidad, "tocar una unidad en la pantalla la selecciona")
@@ -66,6 +71,12 @@ func _initialize() -> void:
 
 	await tocar(centro_de(main.get_node("%BotonMenu")))
 	revisar(main.get_node("%MenuPausa").visible, "el botón Menú abre la pausa")
+	# Poner la unidad a la izquierda del panel de pausa para que el toque caiga sobre el mapa.
+	main.camara.position = main.mapa.celda_a_pos(unidad.celda) + Vector2(150, 0)
+	main.camara.reset_smoothing()
+	await process_frame
+	await process_frame
+	pos_unidad = main.get_canvas_transform() * main.mapa.celda_a_pos(unidad.celda)
 	await tocar(pos_unidad)
 	revisar(main.seleccionada == null, "con la pausa abierta no se puede tocar el mapa")
 	await tocar(centro_de(main.get_node("%BotonContinuar")))

@@ -45,9 +45,11 @@ static func deco_de(terreno: String, celda: Vector2i, dueno: String) -> Texture2
 
 
 ## Cuadros de una animación de una unidad: Array[Texture2D].
-static func cuadros(tipo: String, equipo: String, anim: String) -> Array:
+## Si "atras" es true se usa la vista de espaldas (solo existe para idle, walk y attack).
+static func cuadros(tipo: String, equipo: String, anim: String, atras := false) -> Array:
 	var personaje: String = PERSONAJE.get(tipo, "caballero")
-	var clave := "%s_%s_%s" % [personaje, equipo, anim]
+	var sufijo := "_b" if atras and anim in ["idle", "walk", "attack"] else ""
+	var clave := "%s_%s_%s%s" % [personaje, equipo, anim, sufijo]
 	if not _frames.has(clave):
 		var lista := []
 		for i in ANIMACIONES[anim][0]:

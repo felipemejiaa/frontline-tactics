@@ -84,7 +84,9 @@ scripts/main.gd         Toques en pantalla, selección y movimiento
 scripts/ia.gd           IA del enemigo (ataca, captura y compra)
 scripts/reglas.gd       Reglas: créditos, compra, combate, captura y victoria
 tests/                  Prueba automática del movimiento
-assets/kenney_tiny_battle/  Gráficos de Kenney.nl (licencia CC0)
+arte/                       Casillas, edificios y unidades prerrenderizados (ver CREDITOS.md)
+ui/                         Tema de madera y pergamino y tipografía (ver CREDITOS.md)
+assets/kenney_tiny_battle/  Efectos pixelart de Kenney.nl (licencia CC0)
 ```
 
 - **Cambiar el tamaño o la cantidad de ciudades, bosques, etc.:** editar `scripts/generador_mapa.gd`.
@@ -146,4 +148,4 @@ godot --headless --path . --script res://tests/simular_balance.gd -- 10 1
 
 ## Créditos
 
-Gráficos: [Tiny Battle](https://kenney.nl/assets/tiny-battle) de Kenney.nl (CC0).
+Gráficos y créditos completos: ver [CREDITOS.md](CREDITOS.md) (KayKit, Quaternius y Kenney, todo CC0; tipografías OFL).

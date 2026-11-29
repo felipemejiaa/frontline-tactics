@@ -48,6 +48,7 @@ var PASOS := [
 
 
 func preparar(main_ref: Node) -> void:
+	layer = 2
 	main = main_ref
 	layer = 6
 	var mapa: GameMap = main.mapa
@@ -69,11 +70,11 @@ func _construir() -> void:
 	# Letrero compacto, abajo: así no tapa los botones ni los menús.
 	_panel = PanelContainer.new()
 	_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var estilo: StyleBoxFlat = _panel.get_theme_stylebox("panel").duplicate()
-	estilo.content_margin_left = 6
-	estilo.content_margin_right = 6
-	estilo.content_margin_top = 3
-	estilo.content_margin_bottom = 3
+	var estilo: StyleBox = _panel.get_theme_stylebox("panel").duplicate()
+	estilo.content_margin_left = 9
+	estilo.content_margin_right = 9
+	estilo.content_margin_top = 5
+	estilo.content_margin_bottom = 5
 	_panel.add_theme_stylebox_override("panel", estilo)
 	var caja := VBoxContainer.new()
 	caja.add_theme_constant_override("separation", 0)

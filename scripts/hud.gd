@@ -35,6 +35,7 @@ var margen_inferior := 0.0
 
 
 func _ready() -> void:
+	layer = 2
 	# Truco secreto: 5 toques rápidos en el texto de arriba a la izquierda.
 	var etiqueta: Label = %EtiquetaTurno
 	etiqueta.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -88,15 +89,11 @@ func bloquear_botones(bloquear: bool) -> void:
 func mostrar_info(texto: String, a_la_derecha: bool) -> void:
 	var panel: PanelContainer = %PanelInfo
 	if not panel.has_theme_stylebox_override("panel"):
-		var estilo: StyleBoxFlat = panel.get_theme_stylebox("panel").duplicate()
-		estilo.content_margin_left = 5
-		estilo.content_margin_right = 5
-		estilo.content_margin_top = 3
-		estilo.content_margin_bottom = 3
-		estilo.border_width_left = 1
-		estilo.border_width_top = 1
-		estilo.border_width_right = 1
-		estilo.border_width_bottom = 1
+		var estilo: StyleBox = panel.get_theme_stylebox("panel").duplicate()
+		estilo.content_margin_left = 9
+		estilo.content_margin_right = 9
+		estilo.content_margin_top = 6
+		estilo.content_margin_bottom = 6
 		panel.add_theme_stylebox_override("panel", estilo)
 	%TextoInfo.text = texto
 	panel.size = Vector2.ZERO

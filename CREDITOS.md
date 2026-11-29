@@ -12,3 +12,13 @@ Las imágenes de la carpeta `arte/` son renders (hechos con Godot) de modelos 3D
 | Atlas pixelart antiguo (efectos, corazón, avión) | Kenney (Tiny Battle) | CC0 |
 
 CC0 no exige dar crédito, pero se agradece igual.
+
+## Interfaz
+
+| Qué | Autor | Licencia |
+|---|---|---|
+| Paneles y botones de madera y pergamino (UI Pack – Adventure) | [Kenney](https://kenney.nl) | CC0 |
+| Tipografía Almendra | Ana Sanfelippo (vía @fontsource) | SIL OFL 1.1 |
+| Tipografía Cinzel | Natanael Gama (vía @fontsource) | SIL OFL 1.1 |
+
+Las licencias de las fuentes están en `ui/fuentes/`.

@@ -79,6 +79,7 @@ func _ready() -> void:
 	Sonido.iniciar()
 	add_child(camara)
 	camara.make_current()
+	Ambiente.capa_de_color(self)
 	reglas = Reglas.new()
 	add_child(reglas)
 	reglas.partida_terminada.connect(_on_partida_terminada)
@@ -1099,6 +1100,9 @@ func _info_combate(u: Unidad) -> Dictionary:
 ## Animación en el mapa: el atacante hace su ataque; los arqueros y magos lanzan un proyectil.
 func _embestida(atacante: Unidad, objetivo: Unidad) -> void:
 	var espera := 0.0 if modo_prueba else 1.0
+	atacante.mirar_hacia(objetivo.position - atacante.position)
+	if is_instance_valid(objetivo):
+		objetivo.mirar_hacia(atacante.position - objetivo.position)
 	atacante.reproducir("attack")
 	await get_tree().create_timer(0.32 * espera).timeout
 	if not is_instance_valid(objetivo):

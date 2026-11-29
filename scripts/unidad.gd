@@ -34,11 +34,19 @@ func _ready() -> void:
 	centered = false
 	offset = -Arte.ANCLA_UNIDAD
 	scale = Vector2.ONE * Arte.ESC
+	var sombra := Ambiente.sombra_unidad(0.18 if es_aerea() else 0.38)
+	# la sombra va en el suelo (el sprite está escalado y desplazado: se corrige aquí)
+	sombra.scale = sombra.scale / Arte.ESC
+	sombra.position = Vector2.ZERO + Vector2(Arte.ANCLA_UNIDAD.x, Arte.ANCLA_UNIDAD.y + (14.0 if es_aerea() else 0.0))
+	add_child(sombra)
+	mirar_hacia(Vector2(1, 1) if equipo == "azul" else Vector2(-1, 1))
 	_poner_cuadro()
 
 
 ## Animación actual (idle, walk, attack, hit, death) y su avance.
 var anim := "idle"
+## Hacia dónde mira: de espaldas (hacia arriba en pantalla) o de frente, y si va a la derecha.
+var de_espaldas := false
 var _tiempo := 0.0
 var _terminada := false
 signal anim_terminada
@@ -47,13 +55,28 @@ const FPS := 11.0
 
 
 func _poner_cuadro() -> void:
-	var lista := Arte.cuadros(tipo, equipo, anim)
+	var lista := Arte.cuadros(tipo, equipo, anim, de_espaldas)
 	var i := int(_tiempo * FPS)
 	if Arte.ANIMACIONES[anim][1]:
 		i = i % lista.size()
 	else:
 		i = mini(i, lista.size() - 1)
 	texture = lista[i]
+
+
+## Gira la unidad hacia una dirección (en píxeles del mapa).
+## Los dibujos sin espejo miran a la izquierda (de frente) o a la derecha (de espaldas).
+func mirar_hacia(dir: Vector2) -> void:
+	if dir.length() < 1.0:
+		return
+	if dir.y < -5.0:
+		de_espaldas = true
+	elif dir.y > 5.0 or absf(dir.y) <= 5.0:
+		de_espaldas = false
+	if absf(dir.x) > 1.0:
+		flip_h = dir.x > 0.0 if not de_espaldas else dir.x < 0.0
+	if is_inside_tree():
+		_poner_cuadro()
 
 
 ## Cambia de animación. Las que no se repiten vuelven solas a "idle" (menos "death").
@@ -92,7 +115,10 @@ func recorrer(puntos: Array[Vector2]) -> void:
 		return
 	reproducir("walk")
 	var tween := create_tween()
+	var anterior := position
 	for p in puntos:
+		tween.tween_callback(mirar_hacia.bind(p - anterior))
+		anterior = p
 		tween.tween_callback(Sonido.reproducir.bind("paso", -6.0))
 		tween.tween_property(self, "position", p, 0.14)
 	await tween.finished
