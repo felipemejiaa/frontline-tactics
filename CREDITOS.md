@@ -38,3 +38,7 @@ Recortados, nivelados y pasados a OGG con `herramientas/preparar_sonidos.py`.
   - lentikula — [Basic Spell Impacts](https://lentikula.itch.io/freecc0-basic-spell-impacts-sfx) (fuego, meteoros, rayos), [Druid Spell Impacts](https://lentikula.itch.io/druid-spell-impacts) (catapulta, Cataclismo) y [Healing Spell Impacts](https://lentikula.itch.io/healing-spell-impacts) (Curación y Bendición).
 
 Los cráteres (`arte/naturaleza/crater*.png`) se generaron con código para este juego.
+
+## Música de fondo (no incluida en el repositorio)
+
+[Free Fantasy Medieval Ambient Music Pack](https://alkakrab.itch.io/free-fantasy-medieval-ambient-music-pack) de **alkakrab**: gratis para uso comercial, pero sin una licencia que permita subir los archivos a un repositorio público. Por eso `assets/musica/` está en `.gitignore`: cada quien la descarga, la pasa a OGG (mono, calidad 3, volumen nivelado) y la pone en esa carpeta. Si no está, el juego usa la música sintetizada.

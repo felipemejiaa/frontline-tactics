@@ -11,6 +11,8 @@ const EFECTOS := ["clic", "disparo", "canon", "explosion", "golpe", "paso", "sel
 	"espada", "flecha", "fuego", "lluvia_flechas", "coro", "tambores", "grito", "meteoro", "trueno", "curacion"]
 ## Volumen de la música respecto a los efectos.
 const VOLUMEN_MUSICA := -11.0
+## La música descargada (más suave y ambiental) suena un poco más fuerte.
+const VOLUMEN_MUSICA_DESCARGADA := -6.0
 const CANALES := 12  # cuántos sonidos pueden sonar a la vez
 ## Todos los efectos suenan un poco más bajo para que, al sumarse, no saturen.
 const VOLUMEN_EFECTOS := -3.0
@@ -91,14 +93,57 @@ func _init() -> void:
 		add_child(p)
 		_canales.append(p)
 	_musica = AudioStreamPlayer.new()
-	var pista: AudioStreamWAV = load(CARPETA + "musica.wav")
+	_pistas = _buscar_pistas()
+	if _pistas.is_empty():
+		# Sin la música descargada: la melodía sintetizada, en bucle.
+		var pista: AudioStreamWAV = load(CARPETA + "musica.wav")
+		if pista:
+			pista = pista.duplicate()
+			pista.loop_mode = AudioStreamWAV.LOOP_FORWARD
+			pista.loop_begin = 0
+			pista.loop_end = int(pista.get_length() * pista.mix_rate)
+			_musica.stream = pista
+	else:
+		_siguiente_pista()
+		_musica.finished.connect(_al_terminar_pista)
+	add_child(_musica)
+
+
+## Música de fondo descargada (carpeta assets/musica/, no se sube al repositorio porque
+## su licencia no lo permite claramente). Si está, suena una pista tras otra al azar.
+const CARPETA_MUSICA := "res://assets/musica/"
+var _pistas: Array[String] = []
+var _ultima := ""
+
+
+static func _buscar_pistas() -> Array[String]:
+	var lista: Array[String] = []
+	var dir := DirAccess.open(CARPETA_MUSICA)
+	if dir == null:
+		return lista
+	for archivo in dir.get_files():
+		# En el juego exportado los archivos aparecen como "x.ogg.import" o "x.ogg.remap".
+		var nombre := archivo.trim_suffix(".import").trim_suffix(".remap")
+		if nombre.ends_with(".ogg") and not lista.has(CARPETA_MUSICA + nombre):
+			lista.append(CARPETA_MUSICA + nombre)
+	return lista
+
+
+func _siguiente_pista() -> void:
+	var opciones := _pistas.filter(func(p): return p != _ultima)
+	if opciones.is_empty():
+		opciones = _pistas
+	_ultima = opciones.pick_random()
+	var pista: AudioStreamOggVorbis = load(_ultima)
 	if pista:
 		pista = pista.duplicate()
-		pista.loop_mode = AudioStreamWAV.LOOP_FORWARD
-		pista.loop_begin = 0
-		pista.loop_end = int(pista.get_length() * pista.mix_rate)
+		pista.loop = false
 		_musica.stream = pista
-	add_child(_musica)
+
+
+func _al_terminar_pista() -> void:
+	_siguiente_pista()
+	_actualizar_musica()
 
 
 func _ready() -> void:
@@ -114,7 +159,8 @@ func _actualizar_musica() -> void:
 	if _musica == null or not is_inside_tree():
 		return
 	var debe := _musica_pedida and activado and Config.musica and Config.volumen > 0.001
-	_musica.volume_db = VOLUMEN_MUSICA + linear_to_db(maxf(Config.volumen, 0.001))
+	var base := VOLUMEN_MUSICA if _pistas.is_empty() else VOLUMEN_MUSICA_DESCARGADA
+	_musica.volume_db = base + linear_to_db(maxf(Config.volumen, 0.001))
 	if debe and not _musica.playing:
 		_musica.play()
 	elif not debe and _musica.playing:
