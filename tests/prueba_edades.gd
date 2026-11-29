@@ -176,6 +176,17 @@ func _initialize() -> void:
 	revisar(int(leido["edad"]["azul"]) == 2, "la edad cabe en el archivo")
 	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://prueba_edad.json"))
 
+	print("Tope de población, artillería obsoleta y descuento")
+	reglas.edad["azul"] = 1
+	revisar(reglas.limite_poblacion("azul") <= Datos.TOPE_POBLACION[0], "Edad I: tope de población %d" % Datos.TOPE_POBLACION[0])
+	reglas.edad["azul"] = 3
+	revisar(reglas.motivo_no_compra("artilleria", "azul") == "Obsoleta", "la catapulta es obsoleta en la Edad III")
+	reglas.edad["azul"] = 1
+	reglas.edad["rojo"] = 2
+	var c_normal: int = Datos.COSTO_EDAD[2]
+	revisar(reglas.costo_mejora("azul") < c_normal, "si el rival va adelante la mejora sale más barata (%d < %d)" % [reglas.costo_mejora("azul"), c_normal])
+	reglas.edad["rojo"] = 1
+
 	print("Cámara")
 	main.nuevo_mapa(3)
 	await create_timer(0.5).timeout

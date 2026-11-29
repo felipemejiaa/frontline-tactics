@@ -1368,6 +1368,8 @@ func _menu_unidades() -> void:
 	for tipo in Datos.UNIDADES:
 		var d: Dictionary = Datos.UNIDADES[tipo]
 		var motivo := reglas.motivo_no_compra(tipo, equipo_actual)
+		if motivo == "Obsoleta":
+			continue
 		var texto := "%s  $%d" % [_nombre_tienda(tipo), reglas.precio_de(tipo, equipo_actual)] + ("  (%s)" % motivo if motivo != "" else "")
 		opciones.append([texto, _detalle_unidad.bind(tipo)])
 	opciones.append(["Volver", _abrir_compra])

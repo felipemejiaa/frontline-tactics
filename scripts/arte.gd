@@ -14,13 +14,13 @@ const ANIMACIONES := {
 const PERSONAJE_EDAD := {
 	"infanteria": ["caballero", "caballero2", "soldado"],
 	"tanque": ["caballeria", "caballeria2", "tanque"],
-	"artilleria": ["catapulta", "catapulta", "canon"],
+	"artilleria": ["catapulta", "catapulta", "catapulta"],
 	"antiaerea": ["arquero", "arquero2", "fusilero"],
 	"helicoptero": ["dragon", "dragon", "helicoptero"],
 	"torreta": ["torre", "torre", "bunker"],
 }
 ## Ajuste de tamaño de algunos modelos (el caballero se veía grande).
-const AJUSTE_TAMANO := {"infanteria": 0.78}
+const AJUSTE_TAMANO := {}
 const COLOR_EDIFICIO := {"azul": "blue", "rojo": "red", "neutral": "yellow", "verde": "green"}
 
 static var _tiles := {}
@@ -39,6 +39,12 @@ static func base_de(terreno: String) -> Texture2D:
 
 
 ## Decoración que va encima (árboles, montañas, edificios) o null.
+static func _con_edad(prefijo: String, respaldo: String, color: String) -> String:
+	if ResourceLoader.exists("res://arte/tiles/%s%s.png" % [prefijo, color]):
+		return prefijo + color
+	return respaldo + color
+
+
 static func deco_de(terreno: String, celda: Vector2i, dueno: String, edad := 1) -> Texture2D:
 	var variante := (celda.x * 7 + celda.y * 13) % 2
 	match terreno:
@@ -50,8 +56,14 @@ static func deco_de(terreno: String, celda: Vector2i, dueno: String, edad := 1) 
 			if edad > 1 and not ResourceLoader.exists("res://arte/tiles/%s.png" % nombre):
 				nombre = "edif_castle_" + color
 			return tile(nombre)
-		"base": return tile("edif_barracks_" + COLOR_EDIFICIO.get(dueno, "yellow"))
-		"ciudad": return tile("edif_%s_%s" % ["home_A" if variante == 0 else "home_B", COLOR_EDIFICIO.get(dueno, "yellow")])
+		"base":
+			var cb: String = COLOR_EDIFICIO.get(dueno, "yellow")
+			return tile(_con_edad("edif_barracks%s_" % ("" if edad <= 1 else str(edad)), "edif_barracks_", cb))
+		"ciudad":
+			var cc: String = COLOR_EDIFICIO.get(dueno, "yellow")
+			if edad > 1:
+				return tile(_con_edad("edif_home%d_" % edad, "edif_home_A_" if variante == 0 else "edif_home_B_", cc))
+			return tile("edif_%s_%s" % ["home_A" if variante == 0 else "home_B", cc])
 	return null
 
 

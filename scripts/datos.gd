@@ -18,6 +18,14 @@ const TERRENOS := {
 const INGRESO_POR_EDIFICIO := 200
 ## Población: máximo de unidades = BASE + 1 por cada edificio propio.
 const POBLACION_BASE := 3
+## Tope de población según la edad del Centro Urbano: con la Edad I no se puede pasar de 5 unidades,
+## así que para tener un ejército grande hay que subir de edad.
+const TOPE_POBLACION := [5, 8, 12]
+## Descuento al subir de edad si el rival ya va más adelante (para poder alcanzarlo).
+const DESCUENTO_ALCANCE := 0.35
+## Última edad en la que se puede comprar una unidad (la catapulta queda obsoleta en la Industrial).
+const EDAD_MAX_UNIDAD := {"artilleria": 2}
+
 ## Vida que recupera una unidad que empieza el turno en un edificio propio.
 const CURACION := 2
 
@@ -132,7 +140,7 @@ static func pierde_contra(tipo: String) -> Array:
 const EDADES := [
 	{"nombre": "Edad Medieval", "romano": "I", "unidades": ["infanteria", "antiaerea", "tanque"]},
 	{"nombre": "Edad Imperial", "romano": "II", "unidades": ["infanteria", "antiaerea", "tanque", "artilleria", "torreta", "helicoptero"]},
-	{"nombre": "Edad Industrial", "romano": "III", "unidades": ["infanteria", "antiaerea", "tanque", "artilleria", "torreta", "helicoptero"]},
+	{"nombre": "Edad Industrial", "romano": "III", "unidades": ["infanteria", "antiaerea", "tanque", "torreta", "helicoptero"]},
 ]
 
 ## Cada unidad es de la edad en que se compró y no cambia después (lo viejo no se actualiza solo).
@@ -145,7 +153,7 @@ const TIER_PRECIO := [1.0, 1.5, 2.2]
 const NOMBRES_POR_EDAD := {
 	"infanteria": ["Caballero", "Caballero de élite", "Soldado"],
 	"tanque": ["Caballería", "Caballería pesada", "Tanque"],
-	"artilleria": ["Catapulta", "Catapulta", "Cañón"],
+	"artilleria": ["Catapulta", "Catapulta", "Catapulta"],
 	"antiaerea": ["Arquero", "Ballestero", "Fusilero"],
 	"helicoptero": ["Dragón", "Dragón", "Helicóptero"],
 	"torreta": ["Torre", "Torre", "Búnker"],

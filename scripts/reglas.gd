@@ -175,7 +175,7 @@ func _sumar_creditos(equipo: String, cantidad: int) -> void:
 func limite_poblacion(equipo: String) -> int:
 	if dinero_infinito and equipo == "azul":
 		return 99
-	return Datos.POBLACION_BASE + mapa.edificios_de(equipo).size()
+	return mini(Datos.POBLACION_BASE + mapa.edificios_de(equipo).size(), Datos.TOPE_POBLACION[edad[equipo] - 1])
 
 
 func poblacion(equipo: String) -> int:
@@ -194,6 +194,8 @@ func motivo_no_compra(tipo: String, equipo: String) -> String:
 	var edad_pedida := Datos.edad_de_unidad(tipo)
 	if edad_pedida > edad[equipo]:
 		return "Pide Edad " + Datos.EDADES[edad_pedida - 1]["romano"]
+	if Datos.EDAD_MAX_UNIDAD.has(tipo) and edad[equipo] > Datos.EDAD_MAX_UNIDAD[tipo]:
+		return "Obsoleta"
 	if creditos[equipo] < precio_de(tipo, equipo):
 		return "Sin créditos"
 	if poblacion(equipo) >= limite_poblacion(equipo):
@@ -645,7 +647,10 @@ func usar_paracaidistas(equipo: String) -> Array[Unidad]:
 # ---------------- EDADES ----------------
 ## Cuánto cuesta subir a la siguiente edad (0 si ya está en la última).
 func costo_mejora(equipo: String) -> int:
-	return Datos.COSTO_EDAD.get(edad[equipo] + 1, 0)
+	var base: int = Datos.COSTO_EDAD.get(edad[equipo] + 1, 0)
+	if edad[otro_equipo(equipo)] > edad[equipo]:  # el rival va adelante: más barato para alcanzarlo
+		base = int(round(base * (1.0 - Datos.DESCUENTO_ALCANCE) / 50.0)) * 50
+	return base
 
 
 ## "" si se puede mejorar el Centro Urbano, o el motivo por el que no.

@@ -367,9 +367,9 @@ func edad_de(equipo: String) -> int:
 ## Cambia la edad de un equipo y redibuja su Centro Urbano.
 func poner_edad(equipo: String, edad: int) -> void:
 	edades[equipo] = edad
-	var c := buscar_edificio("cuartel", equipo)
-	if en_mapa(c):
-		_actualizar_decoracion(c)
+	for c in _decos.keys():
+		if dueno_en(c) == equipo:
+			_actualizar_decoracion(c)
 
 
 func _actualizar_decoracion(celda: Vector2i) -> void:
