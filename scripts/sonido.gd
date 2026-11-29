@@ -56,9 +56,20 @@ static func refrescar_musica() -> void:
 		_yo._actualizar_musica()
 
 
+## Cada efecto puede tener variantes (golpe_1.ogg, golpe_2.ogg...): suena una al azar.
+## Los grabados son .ogg (herramientas/preparar_sonidos.py) y los sintetizados .wav.
 func _cargar_efectos() -> void:
 	for nombre in EFECTOS:
-		_sonidos[nombre] = load(CARPETA + nombre + ".wav")
+		var lista: Array[AudioStream] = []
+		for ext in [".ogg", ".wav"]:
+			if ResourceLoader.exists(CARPETA + nombre + ext):
+				lista.append(load(CARPETA + nombre + ext))
+			var i := 1
+			while ResourceLoader.exists(CARPETA + "%s_%d%s" % [nombre, i, ext]):
+				lista.append(load(CARPETA + "%s_%d%s" % [nombre, i, ext]))
+				i += 1
+		if not lista.is_empty():
+			_sonidos[nombre] = lista
 
 
 static func reproducir(nombre: String, volumen_db := 0.0) -> void:
@@ -138,7 +149,8 @@ func _reproducir(nombre: String, volumen_db: float) -> void:
 	if p == null:
 		p = _canales[_siguiente]
 		_siguiente = (_siguiente + 1) % CANALES
-	p.stream = _sonidos[nombre]
+	var variantes: Array = _sonidos[nombre]
+	p.stream = variantes.pick_random()
 	p.volume_db = VOLUMEN_EFECTOS + volumen_db + linear_to_db(Config.volumen)
 	p.pitch_scale = randf_range(0.95, 1.05)  # pequeña variación para que no suene repetitivo
 	p.play()

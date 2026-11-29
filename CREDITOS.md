@@ -23,3 +23,13 @@ CC0 no exige dar crédito, pero se agradece igual.
 | Tipografía Cinzel | Natanael Gama (vía @fontsource) | SIL OFL 1.1 |
 
 Las licencias de las fuentes están en `ui/fuentes/`.
+
+## Efectos de sonido (CC0)
+
+Todos bajo [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/); el crédito no es obligatorio.
+Recortados, nivelados y pasados a OGG con `herramientas/preparar_sonidos.py`.
+
+- **Kenney** — [Impact Sounds](https://kenney.nl/assets/impact-sounds) (pasos, golpes, críticos, botones) y [RPG Audio](https://kenney.nl/assets/rpg-audio) (espadas, monedas, selección).
+- **Combat Sound Effects Pack** — [OpenGameArt](https://opengameart.org/node/195932), compilación CC0 de:
+  - Kenney — [Sci-fi Sounds](https://kenney.nl/assets/sci-fi-sounds) (explosiones, unidad destruida, Cataclismo).
+  - lentikula — [Basic Spell Impacts](https://lentikula.itch.io/freecc0-basic-spell-impacts-sfx) (fuego, meteoros, rayos), [Druid Spell Impacts](https://lentikula.itch.io/druid-spell-impacts) (catapulta, Cataclismo) y [Healing Spell Impacts](https://lentikula.itch.io/healing-spell-impacts) (Curación).

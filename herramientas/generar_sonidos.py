@@ -195,7 +195,14 @@ def norm(x, pico=0.9):
     return x / m * pico if m > 0 else x
 
 
+# Estos ya no se sintetizan: son grabaciones CC0 (ver preparar_sonidos.py).
+GRABADOS = {"clic", "seleccion", "compra", "paso", "espada", "golpe", "critico", "destruccion",
+            "canon", "explosion", "fuego", "meteoro", "trueno", "curacion", "nuclear"}
+
+
 def guardar(nombre, x, pico=0.9, bordes=True, comp=0.0):
+    if nombre in GRABADOS:
+        return
     x = norm(np.asarray(x, dtype=float), 1.0)
     if comp > 0:  # compresor suave: sube lo bajo sin pasar el pico
         x = np.tanh(x * comp) / np.tanh(comp)
