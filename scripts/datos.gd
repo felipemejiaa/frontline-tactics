@@ -120,7 +120,7 @@ const UNIDADES := {
 }
 
 ## El muro se puede construir hasta esta distancia del Centro Urbano.
-const DISTANCIA_MURO := 3
+const DISTANCIA_MURO := 4
 
 ## La torreta solo se puede construir a esta distancia (o menos) de tu cuartel general.
 const DISTANCIA_TORRETA := 2

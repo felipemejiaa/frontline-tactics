@@ -80,6 +80,16 @@ static func _personaje(tipo: String, edad: int) -> String:
 	return PERSONAJE_EDAD[tipo][0]
 
 
+static var _piezas := {}
+
+
+## Pieza del muro que se une (poste o tramo): arte/muros/<nombre>.png
+static func pieza_muro(nombre: String) -> Texture2D:
+	if not _piezas.has(nombre):
+		_piezas[nombre] = load("res://arte/muros/%s.png" % nombre)
+	return _piezas[nombre]
+
+
 static func cuadros(tipo: String, equipo: String, anim: String, atras := false, edad := 1, variante := "") -> Array:
 	var personaje: String = _personaje(tipo, edad)
 	if variante != "" and ResourceLoader.exists("res://arte/unidades/%s%s_%s_idle_0.png" % [personaje, variante, equipo]):

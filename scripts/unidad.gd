@@ -39,8 +39,14 @@ var halo := false:
 
 var _esc := Arte.ESC
 var _destellando := false
-## Variante de dibujo (el muro tiene 6 orientaciones: "_o0" a "_o5").
+## Variante de dibujo (por si alguna unidad tiene dibujos alternativos).
 var variante := ""
+## Muro: direcciones (0 a 5, de a 60 grados) hacia donde sale un tramo de muro.
+## Las calcula GameMap según los muros vecinos del mismo reino, para que se unan.
+var conexiones: Array[int] = []:
+	set(v):
+		conexiones = v
+		queue_redraw()
 
 
 func _ready() -> void:
@@ -72,6 +78,10 @@ const FPS := 11.0
 
 
 func _poner_cuadro() -> void:
+	if tipo == "muro":
+		texture = null   # el muro se arma con piezas en _draw (poste + tramos)
+		queue_redraw()
+		return
 	var lista := Arte.cuadros(tipo, equipo, anim, de_espaldas, edad, variante)
 	var i := int(_tiempo * FPS)
 	if Arte.ANIMACIONES[anim][1]:
@@ -175,6 +185,8 @@ func _process(delta: float) -> void:
 			anim_terminada.emit()
 			if anim != "death":
 				reproducir("idle")
+	if tipo == "muro" and anim in ["hit", "death"]:
+		queue_redraw()
 	if halo and not _destellando:
 		queue_redraw()
 		# la unidad misma brilla un poco (late con el halo)
@@ -184,7 +196,32 @@ func _process(delta: float) -> void:
 		self_modulate = Color.WHITE
 
 
+## Orden de dibujo de los tramos: primero los que van hacia atrás (arriba en pantalla) y
+## los de los lados, luego el poste y al final los que van hacia adelante.
+const TRAMOS_ATRAS := [3, 4, 5, 0]
+const TRAMOS_ADELANTE := [1, 2]
+
+
+func _dibujar_muro() -> void:
+	var e := clampi(edad, 1, 3)
+	var desplazar := Vector2.ZERO
+	if anim == "hit" and _tiempo < 0.35:
+		desplazar.x = sin(_tiempo * 60.0) * 6.0
+	elif anim == "death":
+		desplazar.y = minf(_tiempo, 0.7) * 60.0   # se hunde mientras se desvanece
+	draw_set_transform(desplazar, 0.0, Vector2.ONE)
+	for k in TRAMOS_ATRAS:
+		if k in conexiones:
+			draw_texture(Arte.pieza_muro("seg%d_%d" % [e, k]), -Arte.ANCLA_UNIDAD)
+	draw_texture(Arte.pieza_muro("poste%d_%s" % [e, equipo]), -Arte.ANCLA_UNIDAD)
+	for k in TRAMOS_ADELANTE:
+		if k in conexiones:
+			draw_texture(Arte.pieza_muro("seg%d_%d" % [e, k]), -Arte.ANCLA_UNIDAD)
+
+
 func _draw() -> void:
+	if tipo == "muro":
+		_dibujar_muro()
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE / _esc)   # dibujar en píxeles del mapa
 	if halo:
 		var latido := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 220.0)

@@ -137,6 +137,25 @@ func _initialize() -> void:
 	vikingo.reiniciar_turno()
 	revisar(not Vector2i(5, 2) in mapa.calcular_alcance(vikingo)["destinos"], "nadie puede pararse donde está el muro")
 
+	print("Muros que se unen y línea de muro")
+	await preparar(["H.........h", "F.........f", "...........", "...........", "..........."])
+	var linea := Hex.linea(Vector2i(2, 4), Vector2i(6, 4))
+	revisar(linea.size() == 5 and linea[0] == Vector2i(2, 4) and linea[-1] == Vector2i(6, 4), "la línea de muro va de punta a punta (%d casillas)" % linea.size())
+	var linea_v := Hex.linea(Vector2i(3, 0), Vector2i(3, 4))
+	var seguida := true
+	for i in range(1, linea_v.size()):
+		if mapa.distancia(linea_v[i - 1], linea_v[i]) != 1:
+			seguida = false
+	revisar(seguida, "una línea vertical no deja huecos entre casillas")
+	var m1 := mapa.crear_unidad("muro", "azul", Vector2i(3, 2))
+	revisar(m1.conexiones.size() == 2, "un muro solo se dibuja como un tramo derecho")
+	var m2 := mapa.crear_unidad("muro", "azul", Vector2i(4, 2))
+	revisar(0 in m1.conexiones and 3 in m2.conexiones, "dos muros vecinos se unen (derecha e izquierda)")
+	var m3 := mapa.crear_unidad("muro", "rojo", Vector2i(2, 2))
+	revisar(not 3 in m1.conexiones or m1.conexiones.size() == 2, "no se une con muros del otro reino")
+	mapa.eliminar_unidad(m2)
+	revisar(not (0 in m1.conexiones and m1.conexiones.size() > 2), "al caer un muro, el vecino deja de apuntarle")
+
 	print("Tregua y Centro Urbano más duro")
 	await preparar(["H.h", "F.f", "..."])
 	reglas.edad = {"azul": 1, "rojo": 1}

@@ -236,23 +236,43 @@ func crear_unidad(tipo: String, equipo: String, celda: Vector2i) -> Unidad:
 	u.equipo = equipo
 	u.celda = celda
 	u.position = celda_a_pos(celda)
-	if tipo == "muro":
-		u.variante = "_o%d" % orientacion_muro(celda, equipo)
 	add_child(u)
 	unidades[celda] = u
+	if tipo == "muro":
+		actualizar_muros(celda)
 	return u
 
 
-## Orientación (0 a 5, de a 30 grados) para que el muro quede de lado frente a su Centro Urbano:
-## así los muros que rodean el castillo se unen y forman una muralla.
-func orientacion_muro(celda: Vector2i, equipo: String) -> int:
-	var centro := buscar_edificio("cuartel", equipo)
-	if not en_mapa(centro) or centro == celda:
-		return 0
-	var d := celda_a_pos(celda) - celda_a_pos(centro)
-	var radial := atan2(d.y / Hex.ESC_Y, d.x)   # ángulo en el suelo (la cámara aplasta el eje vertical)
-	var tangente := rad_to_deg(radial) + 90.0
-	return posmod(int(round(tangente / 30.0)), 6)
+## Dirección (0 a 5, de a 60 grados, 0 = derecha, en sentido horario en pantalla) de una casilla a otra vecina.
+func direccion_hex(desde: Vector2i, hacia: Vector2i) -> int:
+	var d := celda_a_pos(hacia) - celda_a_pos(desde)
+	var ang := rad_to_deg(atan2(d.y / Hex.ESC_Y, d.x))   # en el suelo (la cámara aplasta el eje vertical)
+	return posmod(int(round(ang / 60.0)), 6)
+
+
+## Recalcula hacia dónde sale cada tramo de los muros en "celda" y alrededor:
+## un muro se une con los muros vecinos de su mismo reino. Si está solo, queda de lado
+## frente a su Centro Urbano; si tiene un solo vecino, sigue derecho hacia el otro lado.
+func actualizar_muros(celda: Vector2i) -> void:
+	for c in [celda] + Hex.vecinos(celda):
+		var u: Unidad = unidades.get(c)
+		if u == null or u.tipo != "muro":
+			continue
+		var con: Array[int] = []
+		for v in Hex.vecinos(c):
+			var otro: Unidad = unidades.get(v)
+			if otro != null and otro.tipo == "muro" and otro.equipo == u.equipo:
+				con.append(direccion_hex(c, v))
+		if con.is_empty():
+			var centro := buscar_edificio("cuartel", u.equipo)
+			var k := 0
+			if en_mapa(centro) and centro != c:
+				var d := celda_a_pos(c) - celda_a_pos(centro)
+				k = posmod(int(round((rad_to_deg(atan2(d.y / Hex.ESC_Y, d.x)) + 90.0) / 60.0)), 6)
+			con = [k, (k + 3) % 6]
+		elif con.size() == 1:
+			con.append((con[0] + 3) % 6)
+		u.conexiones = con
 
 
 ## Actualiza el registro de posiciones (no anima; la animación la hace Unidad.recorrer).
@@ -265,6 +285,8 @@ func mover_registro(u: Unidad, destino: Vector2i) -> void:
 func eliminar_unidad(u: Unidad) -> void:
 	unidades.erase(u.celda)
 	u.morir()
+	if u.tipo == "muro":
+		actualizar_muros(u.celda)
 
 
 # ---------------------------------------------------------------- movimiento

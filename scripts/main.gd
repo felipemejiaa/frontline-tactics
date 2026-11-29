@@ -1774,6 +1774,10 @@ func _detalle_habilidad(nombre: String) -> void:
 
 
 func _comprar(tipo: String) -> void:
+	if tipo == "muro":
+		# como en Age of Empires: se toca dónde empieza y dónde termina, y se levanta todo el tramo
+		_apuntar(reglas.celdas_construccion(equipo_actual, "muro"), "Muro: toca dónde EMPIEZA", _muro_inicio)
+		return
 	if Datos.UNIDADES[tipo].get("construccion", false):
 		var nombre := Datos.nombre_unidad(tipo, reglas.edad[equipo_actual]).to_lower()
 		_apuntar(reglas.celdas_construccion(equipo_actual, tipo), "Toca dónde construir: " + nombre, _construir.bind(tipo))
@@ -1782,6 +1786,66 @@ func _comprar(tipo: String) -> void:
 		Sonido.reproducir("compra")
 		evento.emit("compra", tipo)
 	_cerrar_menu()
+
+
+var _muro_desde := Vector2i(-1, -1)
+var _muro_previsto := Vector2i(-1, -1)
+
+
+func _muro_inicio(celda: Vector2i) -> void:
+	_muro_desde = celda
+	_muro_previsto = Vector2i(-1, -1)
+	var precio := reglas.precio_de("muro", equipo_actual)
+	_apuntar(reglas.celdas_construccion(equipo_actual, "muro"),
+		"Ahora toca dónde TERMINA (%d oro por casilla; la misma casilla = un solo tramo)" % precio, _muro_fin)
+	resaltado.etiquetas[celda] = "▶"
+	resaltado.queue_redraw()
+
+
+## Casillas de la línea donde de verdad se puede levantar muro (libres, en zona y con oro).
+func _tramo_de_muro(hasta: Vector2i) -> Array[Vector2i]:
+	var validas := reglas.celdas_construccion(equipo_actual, "muro")
+	var tramo: Array[Vector2i] = []
+	var oro: int = reglas.creditos[equipo_actual]
+	var precio := reglas.precio_de("muro", equipo_actual)
+	for c in Hex.linea(_muro_desde, hasta):
+		if c in validas and oro >= precio:
+			tramo.append(c)
+			oro -= precio
+	return tramo
+
+
+## Primer toque en el final: muestra la línea y lo que cuesta. Segundo toque: la levanta,
+## en todas las casillas válidas de la línea, hasta donde alcance el oro.
+func _muro_fin(celda: Vector2i) -> void:
+	if celda != _muro_previsto and not modo_prueba:
+		_muro_previsto = celda
+		var tramo := _tramo_de_muro(celda)
+		_apuntar(reglas.celdas_construccion(equipo_actual, "muro"), "", _muro_fin)
+		resaltado.mostrar(tramo, Color(0.95, 0.75, 0.35, 0.6), _muro_desde)
+		_mostrar_menu([["Muro de %d casilla(s) · %d oro" % [tramo.size(), tramo.size() * reglas.precio_de("muro", equipo_actual)], null],
+			["Toca otra vez el final para construir, u otra casilla para cambiarlo", null],
+			["Cancelar", _cerrar_menu]], celda)
+		Sonido.reproducir("seleccion", -6.0)
+		return
+	var validas := reglas.celdas_construccion(equipo_actual, "muro")
+	var puestos := 0
+	var gastado := 0
+	for c in Hex.linea(_muro_desde, celda):
+		if not c in validas:
+			continue
+		var precio := reglas.precio_de("muro", equipo_actual)
+		if reglas.comprar("muro", equipo_actual, c):
+			puestos += 1
+			gastado += precio
+			Efectos.chispas(mapa, mapa.celda_a_pos(c), 10, 1.4, Color(0.78, 0.7, 0.55))
+	if puestos > 0:
+		Sonido.reproducir("compra")
+		evento.emit("compra", "muro")
+		hud.mostrar_aviso("Levantaste %d tramo(s) de muro (%d oro)" % [puestos, gastado], 3.0)
+	else:
+		hud.mostrar_aviso("No se pudo construir ahí (sin oro o casillas ocupadas)", 3.0)
+	_actualizar_hud()
 
 
 func _construir(celda: Vector2i, tipo := "torreta") -> void:
