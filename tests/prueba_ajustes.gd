@@ -51,6 +51,7 @@ func _initialize() -> void:
 	var b := mapa.crear_unidad("infanteria", "azul", Vector2i(1, 2))
 	mapa.crear_unidad("infanteria", "rojo", Vector2i(8, 2))
 	reglas.marcar_lista(b)
+	reglas.creditos["azul"] = 9000
 	main._reloj_fin = 0.0
 	await create_timer(0.3).timeout
 	revisar(a.halo and not b.halo, "brilla la unidad que puede actuar, no la que ya actuó")
@@ -72,8 +73,8 @@ func _initialize() -> void:
 	main._menu_unidades()
 	main._detalle_unidad("antiaerea")
 	t = " ".join(textos_menu())
-	revisar("Fuerte contra" in t and "Dragón" in t and "Débil contra" in t, "la ficha dice contra quién es fuerte y débil")
-	revisar("Dragón 12 (18)" in t, "muestra el daño y el crítico contra cada unidad")
+	revisar("Fuerte contra" in t and "Helicóptero" in t and "Débil contra" in t, "la ficha dice contra quién es fuerte y débil")
+	revisar("Helicóptero 12 (18)" in t, "muestra el daño y el crítico contra cada unidad")
 	revisar(mapa.unidades_de("azul").size() == 2, "ver la ficha no compra nada")
 	main._detalle_habilidad("nuclear")
 	t = " ".join(textos_menu())

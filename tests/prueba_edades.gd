@@ -59,7 +59,7 @@ func _initialize() -> void:
 	revisar(reglas.mejorar_centro("azul") and reglas.edad["azul"] == 2, "sube a la Edad II")
 	revisar(reglas.creditos["azul"] == 20000 - Datos.COSTO_EDAD[2], "cuesta $%d" % Datos.COSTO_EDAD[2])
 	revisar(reglas.motivo_no_compra("artilleria", "azul") == "", "la catapulta se desbloquea en la Edad II")
-	revisar(reglas.motivo_no_compra("helicoptero", "azul") != "", "el dragón sigue bloqueado")
+	revisar(reglas.motivo_no_compra("helicoptero", "azul") == "", "el dragón se desbloquea en la Edad II")
 	revisar(reglas.edad["rojo"] == 1, "el otro equipo no cambia")
 
 	print("Edad II: Fuego de asedio, Bendición, Ascenso, Parálisis")
@@ -120,6 +120,52 @@ func _initialize() -> void:
 	revisar(reglas.usar_bombardeo("azul", Vector2i(5, 2)), "bombardeo disponible")
 	revisar(reglas.usar_nuclear("azul", Vector2i(7, 0)), "bomba nuclear disponible")
 	revisar(reglas.motivo_no_compra("helicoptero", "azul") == "", "dragón desbloqueado")
+
+	print("Economía y niveles de unidad")
+	revisar(Reglas.CREDITOS_INICIALES == 1000 and Datos.INGRESO_POR_EDIFICIO == 200, "menos dinero inicial e ingreso por edificio")
+	revisar(Datos.COSTO_EDAD[2] >= 6000 and Datos.COSTO_EDAD[3] >= 14000, "las mejoras son caras")
+	reglas.edad["azul"] = 1
+	reglas.edad["rojo"] = 1
+	var p1 := reglas.precio_de("infanteria", "azul")
+	reglas.edad["azul"] = 3
+	revisar(reglas.precio_de("infanteria", "azul") > p1 * 2 - 100, "una unidad de la Edad III cuesta el doble")
+	revisar(Datos.nombre_unidad("helicoptero", 2) == "Dragón" and Datos.nombre_unidad("helicoptero", 3) == "Helicóptero", "la unidad voladora es Dragón y luego Helicóptero")
+	reglas.edad["azul"] = 1
+	var viejo := mapa.crear_unidad("infanteria", "azul", Vector2i(2, 1))
+	var medio := mapa.crear_unidad("infanteria", "azul", Vector2i(3, 1))
+	var nuevo := mapa.crear_unidad("infanteria", "azul", Vector2i(4, 1))
+	viejo.edad = 1
+	medio.edad = 2
+	nuevo.edad = 3
+	var rival1 := mapa.crear_unidad("infanteria", "rojo", Vector2i(2, 0))
+	var rival2 := mapa.crear_unidad("infanteria", "rojo", Vector2i(3, 0))
+	var rival3 := mapa.crear_unidad("infanteria", "rojo", Vector2i(4, 0))
+	var rojo_viejo := mapa.crear_unidad("infanteria", "rojo", Vector2i(5, 0))
+	rival1.edad = 1
+	rival2.edad = 2
+	rival3.edad = 3
+	var d_vv := reglas._dano(viejo, 10, Vector2i(7, 2), rojo_viejo, Vector2i(8, 2))
+	var d_mv := reglas._dano(medio, 10, Vector2i(7, 2), rojo_viejo, Vector2i(8, 2))
+	var d_nv := reglas._dano(nuevo, 10, Vector2i(7, 2), rojo_viejo, Vector2i(8, 2))
+	revisar(d_vv < d_mv and d_mv < d_nv, "más edad pega más (%d, %d, %d)" % [d_vv, d_mv, d_nv])
+	var r_v := reglas._dano(rojo_viejo, 10, Vector2i(7, 2), viejo, Vector2i(8, 2))
+	var r_m := reglas._dano(rojo_viejo, 10, Vector2i(7, 2), medio, Vector2i(8, 2))
+	var r_n := reglas._dano(rojo_viejo, 10, Vector2i(7, 2), nuevo, Vector2i(8, 2))
+	revisar(r_v > r_m and r_m > r_n, "más edad recibe menos (%d, %d, %d)" % [r_v, r_m, r_n])
+	revisar(d_nv >= 3 * r_n, "un soldado Industrial vence con mucha ventaja a uno Medieval")
+
+	print("Aspecto por edad")
+	var tex1: Texture2D = Arte.deco_de("cuartel", Vector2i(0, 0), "azul", 1)
+	var tex2: Texture2D = Arte.deco_de("cuartel", Vector2i(0, 0), "azul", 2)
+	var tex3: Texture2D = Arte.deco_de("cuartel", Vector2i(0, 0), "rojo", 3)
+	revisar(tex1 != tex2 and tex2 != tex3 and tex3 != null, "el Centro Urbano cambia de dibujo en cada edad")
+	revisar(Arte.cuadros("tanque", "azul", "idle", false, 3)[0] != Arte.cuadros("tanque", "azul", "idle", false, 1)[0], "el tanque de la Edad III no se ve como la caballería")
+	revisar(Arte.cuadros("helicoptero", "rojo", "walk", true, 3).size() == 6, "el helicóptero tiene animación de caminar de espaldas")
+	for tipo in Datos.UNIDADES:
+		for e in [1, 2, 3]:
+			for a in Arte.ANIMACIONES:
+				if Arte.cuadros(tipo, "azul", a, false, e).is_empty():
+					revisar(false, "falta animación %s de %s edad %d" % [a, tipo, e])
 
 	print("Guardar la edad")
 	reglas.edad["azul"] = 2

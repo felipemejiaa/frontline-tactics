@@ -203,12 +203,17 @@ func _distancias_desde(objetivos: Array[Vector2i], u: Unidad) -> Dictionary:
 ## Sube el Centro Urbano cuando le sobra el dinero (en fácil se queda en la Edad Imperial).
 func _subir_de_edad() -> void:
 	var reglas: Reglas = main.reglas
-	var tope := 2 if dificultad == "facil" else Datos.EDAD_MAX
-	var turno_minimo: int = 4 * reglas.edad[equipo] + 1
-	if reglas.edad[equipo] >= tope or main.numero_turno < turno_minimo:
-		return
-	if reglas.creditos[equipo] >= reglas.costo_mejora(equipo) + 1500:
+	if _quiere_subir() and reglas.creditos[equipo] >= reglas.costo_mejora(equipo):
 		reglas.mejorar_centro(equipo)
+
+
+## ¿Ya le toca subir de edad? Pasados unos turnos y con un mínimo de ejército, ahorra para mejorar.
+func _quiere_subir() -> bool:
+	var reglas: Reglas = main.reglas
+	var tope := 2 if dificultad == "facil" else Datos.EDAD_MAX
+	return reglas.edad[equipo] < tope and main.numero_turno >= 6 * reglas.edad[equipo] \
+		and mapa.unidades_de(equipo).size() >= 3
+
 
 ## Compra lo que le gana al tipo de enemigo más común; si le faltan soldados para capturar,
 ## compra infantería. En difícil construye una torreta si el jugador se acerca a su cuartel.
@@ -218,6 +223,8 @@ func _comprar_unidades() -> void:
 	var del_jugador := mapa.unidades_de(_equipo_rival()).size()
 	var margen := 3 if dificultad == "dificil" else 1  # para que sea justo
 	if mias >= config()["max_unidades"] or mias > del_jugador + margen - 1:
+		return
+	if _quiere_subir():  # ahorra para subir de edad
 		return
 
 	if dificultad == "dificil" and _cuartel_amenazado():

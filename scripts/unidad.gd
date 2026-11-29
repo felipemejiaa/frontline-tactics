@@ -20,6 +20,12 @@ var rango := 0:
 		queue_redraw()
 ## Movimiento extra de este turno (habilidad Marcha forzada).
 var bono_mov := 0
+## Edad en la que se compró (1 a 3): decide su aspecto, su fuerza y su resistencia.
+var edad := 1:
+	set(valor):
+		edad = clampi(valor, 1, Datos.EDAD_MAX)
+		if is_node_ready():
+			_poner_cuadro()
 ## Defensa extra temporal (Muralla, Blindaje) y parálisis (Parálisis).
 var bono_def := 0
 var paralizada := false
@@ -62,7 +68,7 @@ const FPS := 11.0
 
 
 func _poner_cuadro() -> void:
-	var lista := Arte.cuadros(tipo, equipo, anim, de_espaldas)
+	var lista := Arte.cuadros(tipo, equipo, anim, de_espaldas, edad)
 	var i := int(_tiempo * FPS)
 	if Arte.ANIMACIONES[anim][1]:
 		i = i % lista.size()
@@ -113,7 +119,7 @@ func es_aerea() -> bool:
 
 
 func nombre_con_rango() -> String:
-	return datos()["nombre"] + (" " + "★".repeat(rango) if rango > 0 else "")
+	return Datos.nombre_unidad(tipo, edad) + (" " + "★".repeat(rango) if rango > 0 else "")
 
 
 ## Anima la unidad pasando por cada punto. Usar con: await unidad.recorrer(puntos)

@@ -17,7 +17,7 @@ signal base_temporal_asignada(equipo: String, celda: Vector2i)
 
 # ---- Valores que puedes ajustar ----
 const EQUIPOS := ["azul", "rojo"]
-const CREDITOS_INICIALES := 2000
+const CREDITOS_INICIALES := 1000
 const DEFENSA_POR_NIVEL := 0.1  # cada nivel de defensa del terreno quita 10 %
 const BONO_FLANQUEO := 0.15     # +15 % por cada aliado pegado al objetivo
 const BONO_RANGO := 0.1         # +10 % por cada estrella de veteranía
@@ -67,6 +67,7 @@ func iniciar(mapa_ref: GameMap) -> void:
 	radar_activo.clear()
 	_base_temporal.clear()
 	edad = {"azul": edad_inicial, "rojo": edad_inicial}
+	mapa.edades = edad.duplicate()
 	bono_dano = {"azul": 0.0, "rojo": 0.0}
 	_creditos_antes_del_truco = -1
 	for e in EQUIPOS:
@@ -181,6 +182,11 @@ func poblacion(equipo: String) -> int:
 	return mapa.unidades_de(equipo).size()
 
 
+## Lo que cuesta una unidad hoy: sube con la edad del Centro Urbano.
+func precio_de(tipo: String, equipo: String) -> int:
+	return Datos.precio_unidad(tipo, edad[equipo])
+
+
 ## Devuelve "" si se puede comprar, o el motivo por el que no.
 func motivo_no_compra(tipo: String, equipo: String) -> String:
 	if terminada:
@@ -188,7 +194,7 @@ func motivo_no_compra(tipo: String, equipo: String) -> String:
 	var edad_pedida := Datos.edad_de_unidad(tipo)
 	if edad_pedida > edad[equipo]:
 		return "Pide Edad " + Datos.EDADES[edad_pedida - 1]["romano"]
-	if creditos[equipo] < Datos.UNIDADES[tipo]["precio"]:
+	if creditos[equipo] < precio_de(tipo, equipo):
 		return "Sin créditos"
 	if poblacion(equipo) >= limite_poblacion(equipo):
 		return "Población llena"
@@ -226,8 +232,9 @@ func comprar(tipo: String, equipo: String, celda := Vector2i(-1, -1)) -> bool:
 		if not celda in celdas_torreta(equipo):
 			return false
 		destino = celda
-	var precio: int = Datos.UNIDADES[tipo]["precio"]
+	var precio := precio_de(tipo, equipo)
 	var nueva := mapa.crear_unidad(tipo, equipo, destino)
+	nueva.edad = edad[equipo]
 	_sumar_creditos(equipo, -precio)
 	estadisticas[equipo]["compradas"] += 1
 	estadisticas[equipo]["gastado"] += precio
@@ -278,6 +285,7 @@ func _dano(atacante: Unidad, vida_atacante: int, celda_atacante: Vector2i,
 	mult *= 1.0 + bono_dano.get(atacante.equipo, 0.0)
 	mult *= 1.0 + BONO_FLANQUEO * aliados_flanqueando(atacante.equipo, celda_objetivo, celda_atacante, atacante)
 	var defensa := nivel_defensa(objetivo, celda_objetivo) * DEFENSA_POR_NIVEL
+	mult *= Datos.TIER_DANO[atacante.edad - 1] * Datos.TIER_RECIBIDO[objetivo.edad - 1]
 	var dano: float = vida_max_obj * mult * fuerza * (1.0 - defensa)
 	return maxi(1, int(round(dano)))
 
@@ -628,6 +636,7 @@ func usar_paracaidistas(equipo: String) -> Array[Unidad]:
 		if nuevas.size() >= Datos.CANTIDAD_PARACAIDISTAS or poblacion(equipo) >= limite_poblacion(equipo):
 			break
 		var u := mapa.crear_unidad("infanteria", equipo, c)
+		u.edad = edad[equipo]
 		marcar_lista(u)
 		nuevas.append(u)
 	return nuevas
@@ -659,6 +668,7 @@ func mejorar_centro(equipo: String) -> bool:
 	_sumar_creditos(equipo, -precio)
 	estadisticas[equipo]["gastado"] += precio
 	edad[equipo] += 1
+	mapa.poner_edad(equipo, edad[equipo])
 	edad_subida.emit(equipo, edad[equipo])
 	return true
 

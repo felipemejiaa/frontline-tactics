@@ -49,7 +49,7 @@ static func capturar(main: Node) -> Dictionary:
 		datos["duenos"].append([c.x, c.y, mapa.duenos[c]])
 	for u in mapa.unidades.values():
 		datos["unidades"].append({"tipo": u.tipo, "equipo": u.equipo, "x": u.celda.x, "y": u.celda.y,
-			"vida": u.vida, "rango": u.rango, "movio": u.ya_se_movio, "ataco": u.ya_ataco, "bono": u.bono_mov, "def": u.bono_def, "paral": u.paralizada})
+			"vida": u.vida, "rango": u.rango, "movio": u.ya_se_movio, "ataco": u.ya_ataco, "bono": u.bono_mov, "edad": u.edad, "def": u.bono_def, "paral": u.paralizada})
 	for c in reglas._captura:
 		var u := mapa.unidad_en(c)
 		if u != null:
@@ -111,6 +111,7 @@ static func aplicar(main: Node, datos: Dictionary) -> void:
 		reglas.creditos[e] = int(datos["creditos"].get(e, 0))
 		reglas.vida_centro[e] = int(datos.get("vida_centro", {}).get(e, Datos.VIDA_CENTRO))
 		reglas.edad[e] = clampi(int(datos.get("edad", {}).get(e, 1)), 1, Datos.EDAD_MAX)
+		mapa.poner_edad(e, reglas.edad[e])
 		var usos: Dictionary = datos.get("usos_habilidad", {}).get(e, {})
 		reglas.usos_habilidad[e] = {}
 		for nombre in usos:
@@ -129,6 +130,7 @@ static func aplicar(main: Node, datos: Dictionary) -> void:
 		var u := mapa.crear_unidad(str(d["tipo"]), str(d["equipo"]), Vector2i(int(d["x"]), int(d["y"])))
 		u.vida = int(d["vida"])
 		u.rango = int(d.get("rango", 0))
+		u.edad = int(d.get("edad", 1))
 		# Si guardaste a mitad de turno, cada unidad recuerda si ya se movió o atacó.
 		u.ya_se_movio = bool(d.get("movio", false))
 		u.ya_ataco = bool(d.get("ataco", false))

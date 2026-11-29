@@ -116,15 +116,15 @@ func _initialize() -> void:
 	reglas.capturar(capturadora)
 	revisar(mapa.dueno_en(Vector2i(3, 0)) == "azul", "al segundo turno la ciudad es azul")
 	revisar(not mapa.progreso_captura.has(Vector2i(3, 0)), "al terminar, la barra desaparece")
-	revisar(mapa.ingreso_de("azul") == 3 * 500, "cada edificio da $500 (3 edificios = $1500)")
+	revisar(mapa.ingreso_de("azul") == 3 * Datos.INGRESO_POR_EDIFICIO, "cada edificio da $%d" % Datos.INGRESO_POR_EDIFICIO)
 
 	print("Compra")
 	revisar(not reglas.comprar("tanque", "azul"), "sin créditos suficientes no se puede comprar un tanque")
-	reglas.creditos["azul"] = 5000
+	reglas.creditos["azul"] = 15000
 	var antes: int = reglas.creditos["azul"]
 	revisar(reglas.comprar("tanque", "azul"), "se puede comprar un tanque en la base")
 	revisar(mapa.unidad_en(Vector2i(0, 1)) != null and mapa.unidad_en(Vector2i(0, 1)).tipo == "tanque", "el tanque aparece en la base")
-	revisar(reglas.creditos["azul"] == antes - 3000, "se cobraron 3000")
+	revisar(reglas.creditos["azul"] == antes - reglas.precio_de("tanque", "azul"), "se cobró el precio de la edad")
 	revisar(not reglas.comprar("infanteria", "azul"), "no se puede comprar con la base ocupada")
 
 	print("Suerte")

@@ -1358,12 +1358,17 @@ func _mejorar_centro() -> void:
 	_cerrar_menu()
 
 
+## Nombre de una unidad en la edad actual del equipo (Dragón en la Imperial, Helicóptero en la Industrial).
+func _nombre_tienda(tipo: String) -> String:
+	return Datos.nombre_unidad(tipo, reglas.edad[equipo_actual])
+
+
 func _menu_unidades() -> void:
 	var opciones: Array = [["Unidades  ($%d)" % reglas.creditos[equipo_actual], null]]
 	for tipo in Datos.UNIDADES:
 		var d: Dictionary = Datos.UNIDADES[tipo]
 		var motivo := reglas.motivo_no_compra(tipo, equipo_actual)
-		var texto := "%s  $%d" % [d["nombre"], d["precio"]] + ("  (%s)" % motivo if motivo != "" else "")
+		var texto := "%s  $%d" % [_nombre_tienda(tipo), reglas.precio_de(tipo, equipo_actual)] + ("  (%s)" % motivo if motivo != "" else "")
 		opciones.append([texto, _detalle_unidad.bind(tipo)])
 	opciones.append(["Volver", _abrir_compra])
 	_mostrar_menu(opciones)
@@ -1387,7 +1392,8 @@ func _detalle_unidad(tipo: String) -> void:
 	var d: Dictionary = Datos.UNIDADES[tipo]
 	var rango := str(d["rango_min"]) if d["rango_min"] == d["rango_max"] else "%d-%d" % [d["rango_min"], d["rango_max"]]
 	var opciones: Array = [
-		["%s  ·  $%d" % [d["nombre"], d["precio"]], null],
+		["%s  ·  $%d" % [_nombre_tienda(tipo), reglas.precio_de(tipo, equipo_actual)], null],
+		["De la %s: pega x%.1f y recibe x%.2f" % [Datos.EDADES[reglas.edad[equipo_actual] - 1]["nombre"], Datos.TIER_DANO[reglas.edad[equipo_actual] - 1], Datos.TIER_RECIBIDO[reglas.edad[equipo_actual] - 1]], null],
 		["♥%d · Mov %d · Alcance %s%s" % [d["vida_max"], d["movimiento"], rango, " · Vuela" if d.get("aerea", false) else ""], null],
 		["Fuerte contra: " + Datos.nombres(Datos.gana_a(tipo)), null],
 		["Débil contra: " + Datos.nombres(Datos.pierde_contra(tipo)), null],
@@ -1397,7 +1403,7 @@ func _detalle_unidad(tipo: String) -> void:
 	for t in Datos.UNIDADES:
 		var base: int = Datos.dano_base(tipo, t)
 		var dano := int(round(base / 10.0))
-		var texto := "%s —" % Datos.UNIDADES[t]["nombre"] if base == 0 else "%s %d (%d)" % [Datos.UNIDADES[t]["nombre"], dano, int(ceil(dano * Reglas.MULT_CRITICO))]
+		var texto := "%s —" % _nombre_tienda(t) if base == 0 else "%s %d (%d)" % [_nombre_tienda(t), dano, int(ceil(dano * Reglas.MULT_CRITICO))]
 		linea.append(texto)
 		if linea.size() == 2:
 			opciones.append(["   " + "  ·  ".join(linea), null])
@@ -1405,7 +1411,7 @@ func _detalle_unidad(tipo: String) -> void:
 	if d.get("construccion", false):
 		opciones.append(["Solo junto a tu Centro Urbano. No se mueve.", null])
 	var motivo := reglas.motivo_no_compra(tipo, equipo_actual)
-	opciones.append(["Comprar $%d" % d["precio"] + ("  (%s)" % motivo if motivo != "" else ""), _comprar.bind(tipo), motivo != ""])
+	opciones.append(["Comprar $%d" % reglas.precio_de(tipo, equipo_actual) + ("  (%s)" % motivo if motivo != "" else ""), _comprar.bind(tipo), motivo != ""])
 	opciones.append(["Volver", _menu_unidades])
 	_mostrar_menu(opciones)
 

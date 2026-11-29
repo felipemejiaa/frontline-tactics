@@ -343,7 +343,7 @@ func _refrescar_decoraciones() -> void:
 	for y in alto:
 		for x in ancho:
 			var celda := Vector2i(x, y)
-			var tex := Arte.deco_de(terreno_en(celda), celda, dueno_en(celda))
+			var tex := Arte.deco_de(terreno_en(celda), celda, dueno_en(celda), edad_de(dueno_en(celda)))
 			if tex == null:
 				continue
 			var s := Sprite2D.new()
@@ -356,9 +356,25 @@ func _refrescar_decoraciones() -> void:
 			_decos[celda] = s
 
 
+## Edad del Centro Urbano de cada equipo (cambia el dibujo del castillo).
+var edades := {"azul": 1, "rojo": 1}
+
+
+func edad_de(equipo: String) -> int:
+	return edades.get(equipo, 1)
+
+
+## Cambia la edad de un equipo y redibuja su Centro Urbano.
+func poner_edad(equipo: String, edad: int) -> void:
+	edades[equipo] = edad
+	var c := buscar_edificio("cuartel", equipo)
+	if en_mapa(c):
+		_actualizar_decoracion(c)
+
+
 func _actualizar_decoracion(celda: Vector2i) -> void:
 	if _decos.has(celda):
-		_decos[celda].texture = Arte.deco_de(terreno_en(celda), celda, dueno_en(celda))
+		_decos[celda].texture = Arte.deco_de(terreno_en(celda), celda, dueno_en(celda), edad_de(dueno_en(celda)))
 
 
 ## Dibuja, encima de las unidades, una banderita del color del dueño en cada edificio

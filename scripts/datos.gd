@@ -15,7 +15,7 @@ const TERRENOS := {
 }
 
 ## Créditos que da cada edificio propio (cuartel, base o ciudad) al empezar el turno.
-const INGRESO_POR_EDIFICIO := 500
+const INGRESO_POR_EDIFICIO := 200
 ## Población: máximo de unidades = BASE + 1 por cada edificio propio.
 const POBLACION_BASE := 3
 ## Vida que recupera una unidad que empieza el turno en un edificio propio.
@@ -131,11 +131,35 @@ static func pierde_contra(tipo: String) -> Array:
 ## Las habilidades con "edad": 0 son comunes y se pueden comprar en todas las edades.
 const EDADES := [
 	{"nombre": "Edad Medieval", "romano": "I", "unidades": ["infanteria", "antiaerea", "tanque"]},
-	{"nombre": "Edad Imperial", "romano": "II", "unidades": ["infanteria", "antiaerea", "tanque", "artilleria", "torreta"]},
+	{"nombre": "Edad Imperial", "romano": "II", "unidades": ["infanteria", "antiaerea", "tanque", "artilleria", "torreta", "helicoptero"]},
 	{"nombre": "Edad Industrial", "romano": "III", "unidades": ["infanteria", "antiaerea", "tanque", "artilleria", "torreta", "helicoptero"]},
 ]
+
+## Cada unidad es de la edad en que se compró y no cambia después (lo viejo no se actualiza solo).
+## Daño que hace, daño que recibe (multiplicador) y precio según la edad de la unidad.
+const TIER_DANO := [1.0, 1.4, 1.9]
+const TIER_RECIBIDO := [1.0, 0.75, 0.55]
+const TIER_PRECIO := [1.0, 1.5, 2.2]
+
+## Cómo se llama cada unidad en cada edad (la misma ficha, otro aspecto).
+const NOMBRES_POR_EDAD := {
+	"infanteria": ["Caballero", "Caballero de élite", "Soldado"],
+	"tanque": ["Caballería", "Caballería pesada", "Tanque"],
+	"artilleria": ["Catapulta", "Catapulta", "Cañón"],
+	"antiaerea": ["Arquero", "Ballestero", "Fusilero"],
+	"helicoptero": ["Dragón", "Dragón", "Helicóptero"],
+	"torreta": ["Torre", "Torre", "Búnker"],
+}
+
+
+static func nombre_unidad(tipo: String, edad: int) -> String:
+	return NOMBRES_POR_EDAD[tipo][clampi(edad, 1, EDAD_MAX) - 1]
+
+
+static func precio_unidad(tipo: String, edad: int) -> int:
+	return int(round(UNIDADES[tipo]["precio"] * TIER_PRECIO[clampi(edad, 1, EDAD_MAX) - 1] / 50.0)) * 50
 ## Cuánto cuesta subir el Centro Urbano a la edad indicada.
-const COSTO_EDAD := {2: 3000, 3: 6000}
+const COSTO_EDAD := {2: 6000, 3: 14000}
 const EDAD_MAX := 3
 
 
