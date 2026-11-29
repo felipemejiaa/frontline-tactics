@@ -84,6 +84,7 @@ func _initialize() -> void:
 	print("Habilidades de área: ver el área y confirmar")
 	await preparar(["H..........h", "F..........f", "............", "............", "............"])
 	reglas.creditos["azul"] = 20000
+	reglas.edad["azul"] = 2   # la lluvia de meteoros es de la Edad Imperial
 	var e1 := mapa.crear_unidad("caballeria", "rojo", Vector2i(6, 2))
 	mapa.crear_unidad("infanteria", "azul", Vector2i(1, 4))
 	main._usar_habilidad("meteoros")
@@ -94,7 +95,9 @@ func _initialize() -> void:
 	main.tocar_celda(Vector2i(6, 3))
 	revisar(main._celda_prevista == Vector2i(6, 3), "tocar otra casilla mueve el área")
 	main.tocar_celda(Vector2i(6, 3))
-	while main.estado == main.Estado.MOVIENDO or reglas.creditos["azul"] == 20000:
+	var espera := 0
+	while (main.estado == main.Estado.MOVIENDO or reglas.creditos["azul"] == 20000) and espera < 600:
+		espera += 1
 		await process_frame
 	revisar(e1.vida == 7, "segundo toque en la misma casilla: lanza el lluvia de meteoros")
 

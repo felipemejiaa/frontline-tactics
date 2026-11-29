@@ -252,13 +252,13 @@ const HABILIDADES := {
 	# ---- Edad Imperial ----
 	"asedio": {"nombre": "Fuego de asedio", "precio": 2000, "objetivo": "enemigo", "edad": 2, "dano": 5,
 		"texto": "5 de daño a un enemigo que veas (no destruye)"},
-	"bendicion": {"nombre": "Bendición", "precio": 2000, "objetivo": "", "edad": 2,
-		"texto": "+2 de vida a todas tus unidades"},
+	"meteoros": {"nombre": "Lluvia de meteoros", "precio": 3000, "objetivo": "casilla", "edad": 2, "dano": 3,
+		"texto": "3 de daño en un área de 7 casillas (no destruye)"},
 	"halcon": {"nombre": "Ojo del halcón", "precio": 1000, "objetivo": "", "solo_niebla": true, "edad": 2,
 		"texto": "Un halcón vigila: ves todo el mapa durante este turno"},
 	# ---- Edad Arcana ----
-	"meteoros": {"nombre": "Lluvia de meteoros", "precio": 3500, "objetivo": "casilla", "edad": 3, "dano": 3,
-		"texto": "3 de daño en un área de 7 casillas (no destruye)"},
+	"rayo": {"nombre": "Rayo celestial", "precio": 3500, "objetivo": "enemigo", "edad": 3, "dano": 8,
+		"texto": "Se cierra el cielo y cae un rayo gigante: 8 de daño a un enemigo que veas (puede destruirlo)"},
 	"cataclismo": {"nombre": "Cataclismo", "precio": 15000, "objetivo": "casilla", "edad": 3,
 		"texto": "Destrucción total en un radio de 3 (¡también a lo tuyo!)"},
 }
@@ -267,7 +267,6 @@ const RADIO_NUCLEAR := 3.2
 const DANO_NUCLEAR := [[1.0, 10], [2.0, 8], [3.2, 5]]  # [hasta esta distancia, daño]
 const DANO_BOMBARDEO := 3
 const BONO_GRITO := 0.25
-const VIDA_BENDICION := 2
 const VIDA_REPARACION := 5
 
 ## Dificultades de la máquina.

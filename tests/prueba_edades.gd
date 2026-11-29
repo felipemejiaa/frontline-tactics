@@ -40,8 +40,8 @@ func _initialize() -> void:
 			elif not h.get("solo_niebla", false):
 				propias += 1
 		revisar(propias == 2 and comunes == 2, "edad %d: %d propias y %d comunes" % [e, propias, comunes])
-	revisar(not ("meteoros" in Datos.habilidades_de_edad(1)) and not ("cataclismo" in Datos.habilidades_de_edad(2)), "meteoros y cataclismo no están antes de la Edad III")
-	revisar("meteoros" in Datos.habilidades_de_edad(3) and "cataclismo" in Datos.habilidades_de_edad(3), "meteoros y cataclismo sí en la Edad III")
+	revisar(not ("meteoros" in Datos.habilidades_de_edad(1)) and not ("cataclismo" in Datos.habilidades_de_edad(2)), "meteoros no en la Edad I, cataclismo no en la II")
+	revisar("meteoros" in Datos.habilidades_de_edad(2) and "rayo" in Datos.habilidades_de_edad(3) and "cataclismo" in Datos.habilidades_de_edad(3), "meteoros en la II; rayo y cataclismo en la III")
 
 	print("Unidades por edad")
 	await preparar(["H.......h", "F.......f", "........."])
@@ -62,7 +62,7 @@ func _initialize() -> void:
 	revisar(reglas.motivo_no_compra("dragon", "azul") == "", "el grifo se desbloquea en la Edad II")
 	revisar(reglas.edad["rojo"] == 1, "el otro equipo no cambia")
 
-	print("Edad II: Fuego de asedio, Bendición")
+	print("Edad II: Fuego de asedio y Lluvia de meteoros")
 	var mia := mapa.crear_unidad("infanteria", "azul", Vector2i(2, 2))
 	var mia2 := mapa.crear_unidad("caballeria", "azul", Vector2i(3, 2))
 	var enemigo := mapa.crear_unidad("caballeria", "rojo", Vector2i(6, 2))
@@ -70,9 +70,8 @@ func _initialize() -> void:
 	revisar(not reglas.puede_pagar_habilidad("flechas", "azul"), "las flechas (Edad I) no se pueden en la Edad II")
 	revisar(reglas.usar_asedio("azul", enemigo) and enemigo.vida == 5, "asedio: 5 de daño")
 	revisar(reglas.usar_asedio("azul", enemigo) and enemigo.vida == 1, "asedio nunca destruye")
-	mia.vida = 5
-	mia2.vida = 9
-	revisar(reglas.usar_bendicion("azul") and mia.vida == 7 and mia2.vida == 10, "bendición: +2 a todas (sin pasar del máximo)")
+	revisar(reglas.puede_pagar_habilidad("meteoros", "azul") and not reglas.puede_pagar_habilidad("rayo", "azul"),
+		"los meteoros son de la Edad II y el rayo no")
 	var antes: int = reglas.creditos["azul"]
 	revisar(reglas.usar_asedio("azul", mia2) == false, "no se puede asediar una unidad propia")
 	revisar(reglas.creditos["azul"] == antes, "no cobra si falla")
@@ -96,10 +95,14 @@ func _initialize() -> void:
 	reglas.al_empezar_turno("azul")
 	revisar(reglas.calcular_dano(mia, e2) == d0, "el grito se acaba al próximo turno")
 
-	print("Edad III: Lluvia de meteoros, Cataclismo")
+	print("Edad III: Rayo celestial y Cataclismo")
 	reglas.edad["azul"] = 3
 	reglas.creditos["azul"] = 40000
-	revisar(reglas.usar_meteoros("azul", Vector2i(5, 2)), "meteoros disponibles")
+	revisar(not reglas.usar_meteoros("azul", Vector2i(5, 2)), "los meteoros ya no están en la Edad III")
+	var victima := mapa.crear_unidad("caballeria", "rojo", Vector2i(8, 3))
+	victima.vida = 9
+	revisar(reglas.usar_rayo("azul", victima) and victima.vida == 1, "rayo: 8 de daño")
+	revisar(reglas.usar_rayo("azul", victima) and mapa.unidad_en(Vector2i(8, 3)) == null, "el rayo sí destruye")
 	revisar(reglas.usar_cataclismo("azul", Vector2i(7, 0)), "cataclismo disponible")
 	revisar(reglas.motivo_no_compra("dragon", "azul") == "", "dragón desbloqueado")
 

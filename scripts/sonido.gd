@@ -46,9 +46,12 @@ static func iniciar() -> void:
 
 
 ## Enciende o apaga la música de fondo (sigue sonando entre escenas).
-static func musica(encender: bool) -> void:
+## modo: "menu" (música tranquila) o "partida" (música con ritmo). Vacío = el que ya estaba.
+static func musica(encender: bool, modo := "") -> void:
 	iniciar()
 	_yo._musica_pedida = encender
+	if modo != "" and modo != _yo._modo:
+		_yo._cambiar_modo(modo)
 	_yo._actualizar_musica()
 
 
@@ -93,39 +96,62 @@ func _init() -> void:
 		add_child(p)
 		_canales.append(p)
 	_musica = AudioStreamPlayer.new()
-	_pistas = _buscar_pistas()
+	_pistas = _buscar_pistas(_modo)
 	if _pistas.is_empty():
-		# Sin la música descargada: la melodía sintetizada, en bucle.
-		var pista: AudioStreamWAV = load(CARPETA + "musica.wav")
-		if pista:
-			pista = pista.duplicate()
-			pista.loop_mode = AudioStreamWAV.LOOP_FORWARD
-			pista.loop_begin = 0
-			pista.loop_end = int(pista.get_length() * pista.mix_rate)
-			_musica.stream = pista
+		_poner_musica_sintetizada()
 	else:
 		_siguiente_pista()
-		_musica.finished.connect(_al_terminar_pista)
+	_musica.finished.connect(_al_terminar_pista)
 	add_child(_musica)
 
 
-## Música de fondo (carpeta assets/musica/, pistas CC0). Suena una pista tras otra al azar.
+## Música de fondo: pistas CC0 en assets/musica/menu/ y assets/musica/partida/.
+## Suena una tras otra al azar. Si no hay pistas, la melodía sintetizada en bucle.
 const CARPETA_MUSICA := "res://assets/musica/"
+var _modo := "menu"
 var _pistas: Array[String] = []
 var _ultima := ""
 
 
-static func _buscar_pistas() -> Array[String]:
+func _poner_musica_sintetizada() -> void:
+	var pista: AudioStreamWAV = load(CARPETA + "musica.wav")
+	if pista:
+		pista = pista.duplicate()
+		pista.loop_mode = AudioStreamWAV.LOOP_FORWARD
+		pista.loop_begin = 0
+		pista.loop_end = int(pista.get_length() * pista.mix_rate)
+		_musica.stream = pista
+
+
+static func _buscar_pistas(modo: String) -> Array[String]:
 	var lista: Array[String] = []
-	var dir := DirAccess.open(CARPETA_MUSICA)
+	var carpeta := CARPETA_MUSICA + modo + "/"
+	var dir := DirAccess.open(carpeta)
 	if dir == null:
 		return lista
 	for archivo in dir.get_files():
 		# En el juego exportado los archivos aparecen como "x.ogg.import" o "x.ogg.remap".
 		var nombre := archivo.trim_suffix(".import").trim_suffix(".remap")
-		if nombre.ends_with(".ogg") and not lista.has(CARPETA_MUSICA + nombre):
-			lista.append(CARPETA_MUSICA + nombre)
+		if nombre.ends_with(".ogg") and not lista.has(carpeta + nombre):
+			lista.append(carpeta + nombre)
 	return lista
+
+
+## Cambia de música del menú a la de la partida (o al revés) con un fundido corto.
+func _cambiar_modo(modo: String) -> void:
+	_modo = modo
+	var nuevas := _buscar_pistas(modo)
+	if nuevas.is_empty():
+		return
+	_pistas = nuevas
+	var sonaba := _musica.playing
+	if sonaba and is_inside_tree():
+		var tw := create_tween()
+		tw.tween_property(_musica, "volume_db", -40.0, 0.8)
+		await tw.finished
+	_musica.stop()
+	_siguiente_pista()
+	_actualizar_musica()
 
 
 func _siguiente_pista() -> void:
@@ -141,6 +167,8 @@ func _siguiente_pista() -> void:
 
 
 func _al_terminar_pista() -> void:
+	if _pistas.is_empty():
+		return
 	_siguiente_pista()
 	_actualizar_musica()
 

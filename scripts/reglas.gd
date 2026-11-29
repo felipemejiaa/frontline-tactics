@@ -605,16 +605,19 @@ func usar_asedio(equipo: String, objetivo: Unidad) -> bool:
 	return true
 
 
-## Bendición: todas tus unidades heridas recuperan vida.
-func usar_bendicion(equipo: String) -> bool:
-	if not puede_pagar_habilidad("bendicion", equipo):
+## Rayo celestial: un rayo gigante sobre un solo enemigo. Sí puede destruirlo.
+func usar_rayo(equipo: String, objetivo: Unidad) -> bool:
+	if not puede_pagar_habilidad("rayo", equipo) or objetivo == null or objetivo.equipo == equipo:
 		return false
-	_pagar_habilidad("bendicion", equipo)
-	for u in mapa.unidades_de(equipo):
-		var cura := mini(Datos.VIDA_BENDICION, u.datos()["vida_max"] - u.vida)
-		if cura > 0:
-			u.vida += cura
-			unidad_curada.emit(u, cura)
+	_pagar_habilidad("rayo", equipo)
+	var dano := mini(Datos.HABILIDADES["rayo"]["dano"], objetivo.vida)
+	objetivo.vida -= dano
+	unidad_danada.emit(objetivo, dano)
+	if objetivo.vida <= 0:
+		estadisticas[objetivo.equipo]["perdidas"] += 1
+		estadisticas[equipo]["destruidas"] += 1
+		_quitar(objetivo)
+	revisar_victoria()
 	return true
 
 

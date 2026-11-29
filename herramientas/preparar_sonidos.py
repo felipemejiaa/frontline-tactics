@@ -127,6 +127,30 @@ def mezclar(largo, capas):
     return out
 
 
+def fiu(dur, f0, f1, ancho=0.35, silbido=0.25, seed=0):
+    """Silbido de una flecha que pasa: ruido filtrado cuya frecuencia baja (efecto Doppler)
+    con un tono suave encima, que sube rápido y se apaga."""
+    from scipy.signal import butter as _b, sosfilt as _f
+    r = np.random.default_rng(seed)
+    n = int(SR * dur)
+    ruido = r.uniform(-1, 1, n + 2048)
+    out = np.zeros(n)
+    trozo = 256
+    for i in range(0, n, trozo // 2):
+        t = i / n
+        fc = f0 * (f1 / f0) ** t
+        sos = _b(2, [max(80, fc * (1 - ancho)), min(SR / 2 - 200, fc * (1 + ancho))], "band", fs=SR, output="sos")
+        seg = _f(sos, ruido[i:i + trozo + 1024])[1024 - (0):][:trozo] if False else _f(sos, ruido[i:i + trozo + 512])[512:512 + trozo]
+        seg = seg[: max(0, min(trozo, n - i))]
+        out[i:i + len(seg)] += seg * np.hanning(trozo)[: len(seg)]
+    tt = np.arange(n) / SR
+    frec = f0 * 0.5 * (f1 / f0) ** (tt / dur)
+    tono = np.sin(2 * np.pi * np.cumsum(frec) / SR)
+    out = out / (np.max(np.abs(out)) + 1e-9) + tono * silbido
+    env = np.minimum(1, tt / (dur * 0.35)) ** 1.5 * np.clip((dur - tt) / (dur * 0.65), 0, 1) ** 1.2
+    return out * env
+
+
 def mezclas(paquetes):
     """Efectos armados con varias grabaciones."""
     rng = np.random.default_rng(5)
@@ -135,22 +159,24 @@ def mezclas(paquetes):
     silbidos = [g(R, "Audio/knifeSlice.ogg"), g(R, "Audio/knifeSlice2.ogg")]
     madera_l = [g(I, f"Audio/impactWood_light_00{i}.ogg") for i in range(5)]
     madera_m = [g(I, f"Audio/impactWood_medium_00{i}.ogg") for i in range(5)]
-    # Arco: cuerda que golpea + silbido de la flecha, un poco más grave.
+    # Arco: la cuerda golpea y la flecha sale silbando ("fiu").
     for i in range(2):
-        x = mezclar(0.6, [(madera_l[i] , 0.0, 0.6), (tono(silbidos[i], 0.8), 0.02, 1.0)])
+        x = mezclar(0.55, [(madera_l[i], 0.0, 0.45), (fiu(0.32, 3400 - i * 300, 1100, seed=i), 0.02, 1.0),
+                           (tono(silbidos[i], 1.2), 0.03, 0.1)])
         guardar(f"disparo_{i + 1}", nivelar(x, 0.11))
-    # Flecha que se clava.
+    # Flecha que llega silbando y se clava.
     for i in range(3):
-        x = mezclar(0.5, [(madera_m[i], 0.0, 1.0), (tono(silbidos[i % 2], 1.3)[: int(SR * 0.12)], 0.0, 0.3)])
+        x = mezclar(0.55, [(fiu(0.22, 3000 + i * 250, 1300, seed=10 + i), 0.0, 0.8), (madera_m[i], 0.17, 1.0)])
         guardar(f"flecha_{i + 1}", nivelar(x, 0.11))
-    # Lluvia de flechas: muchos silbidos y después muchos golpes.
+    # Lluvia de flechas: muchos "fiu" que se cruzan y después muchos golpes.
     capas = []
-    for i in range(10):
-        capas.append((tono(silbidos[i % 2], rng.uniform(0.75, 1.25)), rng.uniform(0.0, 0.7), rng.uniform(0.4, 0.8)))
+    for i in range(16):
+        capas.append((fiu(rng.uniform(0.22, 0.4), rng.uniform(2600, 4200), rng.uniform(800, 1400), seed=20 + i),
+                      rng.uniform(0.0, 0.8), rng.uniform(0.35, 0.75)))
     for i in range(14):
-        capas.append(((madera_m + madera_l)[i % 10], rng.uniform(0.55, 1.6), rng.uniform(0.35, 0.8)))
+        capas.append(((madera_m + madera_l)[i % 10], rng.uniform(0.6, 1.7), rng.uniform(0.35, 0.8)))
     guardar("lluvia_flechas", nivelar(mezclar(2.0, capas), 0.15))
-    # Bendición: hechizo de luz.
+    # Brillo mágico (reliquia encontrada).
     guardar("coro_1", nivelar(g(C, "04_magic_spells/Healing Spell Impact 14_s08.wav", 0, 2.5), 0.11))
     guardar("coro_2", nivelar(g(C, "04_magic_spells/Healing Spell Impact 15_s08.wav", 0, 2.5), 0.11))
     # Tambores de guerra: golpes sordos con ritmo de marcha.

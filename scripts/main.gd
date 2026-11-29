@@ -80,7 +80,7 @@ func _ready() -> void:
 	Sonido.iniciar()
 	Unidad.animar_pasos = not modo_prueba
 	if not modo_prueba:
-		Sonido.musica.call_deferred(true)
+		Sonido.musica.call_deferred(true, "partida")
 	add_child(camara)
 	camara.make_current()
 	Ambiente.capa_de_color(self)
@@ -1938,7 +1938,9 @@ func _usar_habilidad(nombre: String) -> void:
 			_apuntar(_celdas_visibles(), "Lluvia de flechas: toca dónde caerán (7 casillas)", _bombardear.bind("flechas"), true, _area_meteoros.bind("flechas"))
 		"asedio":
 			_apuntar(_celdas_enemigas(), "Fuego de asedio: toca un enemigo", _efecto_en_unidad.bind("asedio"))
-		"grito", "bendicion":
+		"rayo":
+			_apuntar(_celdas_enemigas(), "Rayo celestial: toca un enemigo", _efecto_en_unidad.bind("rayo"))
+		"grito":
 			_cerrar_menu()
 			estado = Estado.MOVIENDO
 			await _efecto_global(nombre, equipo_actual)
@@ -1996,7 +1998,7 @@ func _bombardear(centro: Vector2i, nombre := "meteoros") -> void:
 	estado = Estado.LIBRE
 
 
-## Habilidades que se aplican a una sola unidad (por ahora solo el fuego de asedio).
+## Habilidades que se aplican a una sola unidad (fuego de asedio y rayo celestial).
 func _efecto_en_unidad(celda: Vector2i, nombre: String) -> void:
 	var u := mapa.unidad_en(celda)
 	if u == null or not reglas.puede_pagar_habilidad(nombre, equipo_actual):
@@ -2010,7 +2012,12 @@ func _efecto_en_unidad(celda: Vector2i, nombre: String) -> void:
 			await _animar_asedio(u)
 			ok = reglas.usar_asedio(equipo_actual, u)
 			texto = ""
-	if ok:
+		"rayo":
+			var resultado := [false]
+			await animar_rayo(u, func(): resultado[0] = reglas.usar_rayo(equipo_actual, u))
+			ok = resultado[0]
+			color = Color(0.7, 0.85, 1.0)
+	if ok and is_instance_valid(u) and u.vida > 0:
 		Sonido.reproducir("captura")
 		Efectos.chispas(mapa, u.position + Vector2(0, -10), 18, 2.5, color, true)
 		if texto != "":
@@ -2019,7 +2026,7 @@ func _efecto_en_unidad(celda: Vector2i, nombre: String) -> void:
 	estado = Estado.LIBRE
 
 
-## Habilidades sin objetivo: grito de guerra y bendición.
+## Habilidades sin objetivo: grito de guerra.
 func _efecto_global(nombre: String, equipo: String) -> void:
 	if not reglas.puede_pagar_habilidad(nombre, equipo):
 		return
@@ -2027,8 +2034,6 @@ func _efecto_global(nombre: String, equipo: String) -> void:
 		"grito":
 			if reglas.usar_grito(equipo):
 				await animar_grito(equipo)
-		"bendicion":
-			await animar_bendicion(equipo, reglas.usar_bendicion.bind(equipo))
 
 
 ## Grito de guerra: tambores, la pantalla se tiñe de rojo y cada unidad lanza una onda de furia.
@@ -2058,65 +2063,113 @@ func animar_grito(equipo: String) -> void:
 	await _esperar(1.1 + 0.06 * i)
 
 
-## Bendición: se abre el cielo y un haz de luz dorada baja sobre cada unidad tuya y la cura.
-## "aplicar" se llama cuando la luz está en su punto más fuerte (ahí aparecen los +2).
-func animar_bendicion(equipo: String, aplicar := Callable()) -> void:
-	var mias: Array[Unidad] = []
-	for u in mapa.unidades_de(equipo):
-		if u.visible and mapa.se_ve(u.celda):
-			mias.append(u)
-	if not mias.is_empty() and equipo == equipo_actual:
-		await enfocar(mias[0])
-	await _anunciar("BENDICIÓN", Color(1, 0.9, 0.5), "La luz cura a todas tus unidades", equipo)
-	Sonido.reproducir("coro")
-	var sombra := _oscurecer(0.5, 0.6, Color(0.02, 0.03, 0.12))
-	for u in mias:
-		u.z_index = 20   # tus unidades quedan iluminadas sobre la oscuridad
-	await _esperar(0.5)
-	var haces: Array = []
-	var k := 0
-	for u in mias:
-		var h := Espectaculo.haz(50.0)
-		h.position = u.position + Vector2(0, 6)
-		h.z_index = 24
-		mapa.add_child(h)
-		haces.append(h)
-		var tw: Tween = h.create_tween()
-		tw.tween_interval(0.0 if modo_prueba else k * 0.07)
-		tw.tween_property(h, "abierto", 1.0, 0.0 if modo_prueba else 0.35).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-		# polvo de luz que cae y brillitos que suben
-		var polvo := CPUParticles2D.new()
-		polvo.position = Vector2(0, -160)
-		polvo.amount = 24
-		polvo.lifetime = 0.9
-		polvo.emission_shape = CPUParticles2D.EMISSION_SHAPE_RECTANGLE
-		polvo.emission_rect_extents = Vector2(16, 60)
-		polvo.direction = Vector2.DOWN
-		polvo.spread = 5.0
-		polvo.gravity = Vector2(0, 160)
-		polvo.initial_velocity_min = 40.0
-		polvo.initial_velocity_max = 90.0
-		polvo.scale_amount_min = 1.5
-		polvo.scale_amount_max = 3.0
-		polvo.color = Color(1, 0.95, 0.65)
-		h.add_child(polvo)
-		k += 1
-	await _esperar(0.45 + k * 0.07)
-	for u in mias:
-		Efectos.onda(mapa, u.position + Vector2(0, 4), 40.0, Color(1, 0.9, 0.5), 0.6)
-		Efectos.chispas(mapa, u.position + Vector2(0, -6), 14, 2.0, Color(1, 0.95, 0.6), true)
+## Rayo celestial: se oscurece todo, nubes negras se juntan sobre el enemigo, relampaguean
+## y de la nada cae un rayo gigante que lo parte. "aplicar" se llama en el momento del rayo.
+func animar_rayo(objetivo: Unidad, aplicar := Callable()) -> void:
+	await _anunciar("¡RAYO CELESTIAL!", Color(0.65, 0.85, 1.0), "El cielo se cierra sobre tu enemigo", equipo_actual)
+	var pos := objetivo.position
+	# la cámara mira un poco arriba del enemigo, donde se juntan las nubes
+	if not modo_prueba:
+		var tw_c := create_tween()
+		tw_c.tween_property(camara, "position", _limitar_camara(pos + Vector2(0, -60)), 0.45).set_trans(Tween.TRANS_SINE)
+		await tw_c.finished
+	var sombra := _oscurecer(0.72, 0.7, Color(0.02, 0.03, 0.09))
+	Sonido.reproducir("trueno", -8.0)
+	# 1. Nubes negras que llegan de los lados y se juntan arriba del enemigo.
+	var nubes: Array[Sprite2D] = []
+	var tex := Ambiente.textura_suave(64, 0.95)
+	for i in 12:
+		var n := Sprite2D.new()
+		n.texture = tex
+		n.z_index = 27
+		n.modulate = Color(0.36, 0.38, 0.47, 0.0)
+		var lado := -1.0 if i % 2 == 0 else 1.0
+		var destino := pos + Vector2(randf_range(-70, 70), -150 + randf_range(-22, 22))
+		n.position = destino + Vector2(lado * randf_range(220, 320), randf_range(-40, 40))
+		n.scale = Vector2(randf_range(1.9, 2.8), randf_range(0.9, 1.3))
+		mapa.add_child(n)
+		nubes.append(n)
+		var tw := n.create_tween().set_parallel()
+		tw.tween_property(n, "position", destino, 0.0 if modo_prueba else randf_range(0.9, 1.3)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		tw.tween_property(n, "modulate:a", 0.92, 0.0 if modo_prueba else 0.6)
+	await _esperar(1.3)
+	# 2. Relámpagos dentro de las nubes.
+	for k in 3:
+		for n in nubes:
+			n.modulate = Color(0.8, 0.85, 1.0, 0.95) if randf() < 0.5 else n.modulate
+		await _esperar(0.06)
+		for n in nubes:
+			n.modulate = Color(0.36, 0.38, 0.47, 0.92)
+		await _esperar(0.22)
+	# 3. ¡El rayo!
+	Sonido.reproducir("trueno", 4.0)
+	Sonido.reproducir("explosion", -2.0)
+	if not modo_prueba:
+		Espectaculo.destello(self, Color(0.85, 0.92, 1.0, 0.85), 0.45)
+	sacudir_camara(9.0, 16)
+	var rayos: Array[Node2D] = []
+	for k in 3:
+		var r := _dibujar_rayo(pos + Vector2(randf_range(-30, 30), -165), pos + Vector2(0, -6))
+		rayos.append(r)
 	if aplicar.is_valid():
 		aplicar.call()
-	await _esperar(1.1)
-	for h in haces:
-		var tw: Tween = h.create_tween()
-		tw.tween_property(h, "abierto", 0.0, 0.0 if modo_prueba else 0.4)
-		tw.tween_callback(h.queue_free)
-	_aclarar(sombra, 0.6)
-	for u in mias:
-		if is_instance_valid(u):
-			u.z_index = 0
-	await _esperar(0.4)
+	Efectos.explosion(mapa, pos, 2.2)
+	Efectos.onda(mapa, pos, 110.0, Color(0.6, 0.8, 1.0), 0.6)
+	Efectos.chispas(mapa, pos + Vector2(0, -8), 30, 3.2, Color(0.75, 0.9, 1.0), true)
+	Espectaculo.crater(mapa, pos + Vector2(0, 3), 20.0, 3.0)
+	# el rayo parpadea unas veces antes de apagarse
+	for k in 4:
+		await _esperar(0.07)
+		for r in rayos:
+			r.visible = not r.visible
+	await _esperar(0.15)
+	for r in rayos:
+		r.queue_free()
+	# 4. Las nubes se deshacen.
+	for n in nubes:
+		var tw := n.create_tween().set_parallel()
+		tw.tween_property(n, "modulate:a", 0.0, 0.0 if modo_prueba else 0.9)
+		tw.tween_property(n, "position:y", n.position.y - 30, 0.0 if modo_prueba else 0.9)
+		tw.chain().tween_callback(n.queue_free)
+	_aclarar(sombra, 0.8)
+	await _esperar(0.6)
+
+
+## Rayo quebrado de "desde" a "hasta", con ramitas, resplandor azul y centro blanco.
+func _dibujar_rayo(desde: Vector2, hasta: Vector2) -> Node2D:
+	var raiz := Node2D.new()
+	raiz.z_index = 28
+	mapa.add_child(raiz)
+	var puntos := PackedVector2Array([desde])
+	var pasos := 9
+	for i in range(1, pasos):
+		var t := float(i) / pasos
+		var p := desde.lerp(hasta, t)
+		p.x += randf_range(-16, 16) * (1.0 - t * 0.6)
+		puntos.append(p)
+	puntos.append(hasta)
+	for capa in [[18.0, Color(0.45, 0.65, 1.0, 0.25)], [8.0, Color(0.7, 0.85, 1.0, 0.7)], [3.0, Color(1, 1, 1, 1)]]:
+		var l := Line2D.new()
+		l.points = puntos
+		l.width = capa[0]
+		l.default_color = capa[1]
+		l.joint_mode = Line2D.LINE_JOINT_ROUND
+		l.begin_cap_mode = Line2D.LINE_CAP_ROUND
+		l.end_cap_mode = Line2D.LINE_CAP_ROUND
+		raiz.add_child(l)
+	# ramitas
+	for i in 4:
+		var base := puntos[randi_range(2, pasos - 2)]
+		var rama := PackedVector2Array([base])
+		var dir := Vector2(randf_range(-1, 1), randf_range(0.4, 1.0)).normalized()
+		for j in 3:
+			rama.append(rama[-1] + dir * randf_range(10, 18) + Vector2(randf_range(-6, 6), 0))
+		var l := Line2D.new()
+		l.points = rama
+		l.width = 2.0
+		l.default_color = Color(0.8, 0.9, 1.0, 0.85)
+		raiz.add_child(l)
+	return raiz
 
 
 ## Fuego de asedio: cartel, la cámara va al Centro Urbano, de ahí sale una bola de fuego gigante,

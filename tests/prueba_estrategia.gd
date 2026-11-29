@@ -229,7 +229,8 @@ func _initialize() -> void:
 	var e1 := mapa.crear_unidad("infanteria", "rojo", Vector2i(5, 1))
 	var e2 := mapa.crear_unidad("caballeria", "rojo", Vector2i(6, 2))
 	e1.vida = 2
-	revisar(reglas.usar_meteoros("azul", Vector2i(5, 2)), "el lluvia de meteoros se puede usar")
+	reglas.edad["azul"] = 2   # la lluvia de meteoros es de la Edad Imperial
+	revisar(reglas.usar_meteoros("azul", Vector2i(5, 2)), "la lluvia de meteoros se puede usar")
 	revisar(e1.vida == 1 and e2.vida == 7 and mia.vida == 8, "lluvia de meteoros: 3 de daño, no destruye y no le pega a lo tuyo")
 	var mov_antes := mia.movimiento()
 	reglas.usar_marcha("azul")
@@ -326,6 +327,7 @@ func _initialize() -> void:
 
 	print("Animaciones de habilidades")
 	await preparar(["H..........h", "F..........f", "............", "............"])
+	reglas.edad["azul"] = 2
 	main.equipo_actual = "azul"
 	reglas.creditos["azul"] = 50000
 	var victima := mapa.crear_unidad("caballeria", "rojo", Vector2i(6, 2))
@@ -357,6 +359,11 @@ func _initialize() -> void:
 	main._usar_habilidad("marcha")
 	await create_timer(4.0).timeout
 	revisar(propia.bono_mov == 2 and main.estado == main.Estado.LIBRE, "marcha forzada con animación")
+	reglas.edad["azul"] = 3
+	reglas.creditos["azul"] = 20000
+	victima.vida = 10
+	await main._efecto_en_unidad(victima.celda, "rayo")
+	revisar(victima.vida == 2 and main.estado == main.Estado.LIBRE, "rayo celestial con animación: 8 de daño")
 
 	print("Quién le gana a quién (Advanced Wars)")
 	revisar(Datos.le_gana("caballeria", "infanteria") and not Datos.le_gana("infanteria", "caballeria"), "el caballería aplasta a la infantería")

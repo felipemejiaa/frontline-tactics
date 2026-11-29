@@ -360,8 +360,8 @@ func _usar_habilidades() -> void:
 		if cuenta > mejor_cuenta:
 			mejor_cuenta = cuenta
 			mejor_centro = e.celda
-	# En la Edad Medieval lanza flechas; en la Arcana, lluvia de meteoros (en la Imperial no hay habilidad de área).
-	var area_habilidad := "flechas" if reglas.edad[equipo] == 1 else ("meteoros" if reglas.edad[equipo] == 3 else "")
+	# En la Edad Medieval lanza flechas; en la Imperial, lluvia de meteoros (en la Arcana hay rayo y Cataclismo).
+	var area_habilidad := "flechas" if reglas.edad[equipo] == 1 else ("meteoros" if reglas.edad[equipo] == 2 else "")
 	if area_habilidad != "" and mejor_centro.x >= 0 and reglas.creditos[equipo] >= reglas.precio_habilidad(area_habilidad, equipo) + 1000:
 		if area_habilidad == "flechas":
 			if main.has_method("animar_flechas") and mapa.se_ve(mejor_centro):
@@ -369,17 +369,25 @@ func _usar_habilidades() -> void:
 		elif main.has_method("animar_meteoros"):
 			await main.animar_meteoros(mejor_centro, equipo)
 		reglas.usar_meteoros(equipo, mejor_centro, area_habilidad)
-	# Edad Imperial: bendición si varias unidades están heridas.
-	if reglas.edad[equipo] == 2:
-		var heridas := 0
-		for u in mapa.unidades_de(equipo):
-			if u.vida <= u.datos()["vida_max"] - 3:
-				heridas += 1
-		if heridas >= 3 and reglas.creditos[equipo] >= reglas.precio_habilidad("bendicion", equipo) + 1000:
-			if main.has_method("animar_bendicion"):
-				await main.animar_bendicion(equipo, reglas.usar_bendicion.bind(equipo))
+	# Edad Arcana: rayo celestial sobre el enemigo más valioso que pueda destruir (o el más herido).
+	if reglas.edad[equipo] == 3 and reglas.creditos[equipo] >= reglas.precio_habilidad("rayo", equipo) + 1000:
+		var victima: Unidad = null
+		var mejor := 0.0
+		for e in mapa.unidades_de(_equipo_rival()):
+			if not mapa.se_ve(e.celda) and mapa.niebla_activa:
+				continue
+			var valor := float(e.datos()["precio"]) * (2.0 if e.vida <= Datos.HABILIDADES["rayo"]["dano"] else 0.6)
+			if valor > mejor:
+				mejor = valor
+				victima = e
+		if victima != null and mejor >= 1500.0:
+			if main.has_method("animar_rayo"):
+				var hecho := [false]
+				await main.animar_rayo(victima, func(): hecho[0] = reglas.usar_rayo(equipo, victima))
+				if not hecho[0]:
+					reglas.usar_rayo(equipo, victima)
 			else:
-				reglas.usar_bendicion(equipo)
+				reglas.usar_rayo(equipo, victima)
 	# Bomba nuclear si tiene muchísimo dinero y 3 o más unidades del jugador juntas (sin propias cerca).
 	if reglas.edad[equipo] == 3 and reglas.creditos[equipo] >= reglas.precio_habilidad("cataclismo", equipo) + 2000:
 		var mejor_nuke := Vector2i(-1, -1)

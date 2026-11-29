@@ -41,10 +41,11 @@ Los cráteres (`arte/naturaleza/crater*.png`) se generaron con código para este
 
 ## Música de fondo (CC0)
 
-| Pista | Autor | Licencia |
-|---|---|---|
-| [Medieval: Kings Feast](https://opengameart.org/content/medieval-kings-feast) | RandomMind | CC0 |
-| [Medieval: The Bards Tale](https://opengameart.org/content/medieval-the-bards-tale) | RandomMind | CC0 |
-| [War Theme](https://opengameart.org/content/war-theme) (versión 2) | Spring Spring | CC0 |
+| Pista | Dónde suena | Autor | Licencia |
+|---|---|---|---|
+| [Medieval: Kings Feast](https://opengameart.org/content/medieval-kings-feast) | Menú | RandomMind | CC0 |
+| [Medieval: The Bards Tale](https://opengameart.org/content/medieval-the-bards-tale) | Menú | RandomMind | CC0 |
+| [Massive Battle](https://opengameart.org/node/158915) | Partida | Eldritch Grim | CC0 |
+| [Creed of Course](https://opengameart.org/content/creed-of-course-0) | Partida | Eldritch Grim | CC0 |
 
 Pasadas a OGG mono con el volumen nivelado. Suenan al azar, una tras otra.
