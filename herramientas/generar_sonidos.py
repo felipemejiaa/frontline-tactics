@@ -294,6 +294,68 @@ def efectos():
     guardar("derrota", reverb(d, 0.35, 1.5), 0.8)
 
 
+# ------------------------------------------------------------------ efectos B ("nuevos")
+# Más "foley": golpes secos, cuero, madera y tierra, casi sin timbre metálico.
+
+def golpe_seco(dur=0.25, corte=900, cuerpo=110, vol=1.0):
+    x = t(dur)
+    sordo = np.sin(2 * np.pi * np.cumsum(cuerpo * (1 + 1.5 * np.exp(-x / 0.02))) / SR) * np.exp(-x / 0.07)
+    crack = filtro(ruido(dur), corte) * np.exp(-x / 0.015)
+    return (sordo * 1.2 + crack) * vol
+
+
+def cuero(dur=0.12, vol=1.0):
+    x = t(dur)
+    return filtro(ruido(dur), [700, 2500], "band") * np.exp(-x / 0.03) * vol
+
+
+def tierra(dur=0.1, vol=1.0):
+    x = t(dur)
+    granos = ruido(dur) * (rng.uniform(0, 1, len(x)) > 0.7)
+    return filtro(granos, [300, 3000], "band") * np.exp(-x / 0.03) * vol
+
+
+def efectos_b(carpeta):
+    global dest
+    viejo = dest
+    dest = carpeta
+    # clic: pergamino que se pasa
+    guardar("clic", filtro(ruido(0.05), [2000, 6000], "band") * np.exp(-t(0.05) / 0.01), 0.45)
+    # selección: golpecito en un escudo de madera
+    guardar("seleccion", reverb(golpe_seco(0.18, 1500, 220, 0.8), 0.15, 0.2), 0.55)
+    # pasos: tierra crujiendo
+    guardar("paso", mezclar((tierra(0.1), 0), (tierra(0.1, 0.7), 0.16), (tierra(0.1, 0.9), 0.32)), 0.55)
+    # compra: bolsa de monedas que cae
+    bolsa = mezclar((golpe_seco(0.2, 1200, 140, 0.8), 0), *[(metal(rng.uniform(3000, 4200), 0.12, 0.35, 0.05), 0.01 + i * 0.025) for i in range(6)])
+    guardar("compra", bolsa, 0.7)
+    # espadazo: aire cortado, corto y seco
+    guardar("espada", silbido(0.2, 1500, 3500, 0.5) * np.linspace(0.4, 1, int(SR * 0.2)), 0.75)
+    # arco: chasquido de cuerda grave + aire
+    cuerda = golpe_seco(0.15, 2500, 80, 1.0)
+    guardar("disparo", mezclar((cuerda, 0), (silbido(0.25, 1800, 900, 0.3) * 0.5, 0.02)), 0.8)
+    guardar("flecha", mezclar((silbido(0.2, 2200, 1200, 0.3) * 0.6, 0), (golpe_seco(0.1, 1800, 160, 0.5), 0.18)), 0.7)
+    # golpe: impacto sordo en escudo/cuero, con un toque de metal muy corto
+    imp = mezclar((golpe_seco(0.3, 1200, 95, 1.2), 0), (cuero(0.12, 0.8), 0), (metal(700, 0.08, 0.25, 0.03), 0))
+    guardar("golpe", reverb(imp, 0.15, 0.3), 0.9, comp=3.0)
+    # crítico: golpe grande con crujido
+    crit = mezclar((golpe_seco(0.45, 1500, 70, 1.6), 0), (cuero(0.2, 1.0), 0), (filtro(ruido(0.2), 3000, "high") * np.exp(-t(0.2) / 0.02), 0.01))
+    guardar("critico", reverb(crit, 0.25, 0.5), 0.95, comp=3.0)
+    # destrucción: crujido y caída de escombros
+    escombros = mezclar(*[(golpe_seco(0.2, 800, rng.uniform(70, 140), rng.uniform(0.4, 0.9)), rng.uniform(0, 0.5)) for _ in range(7)])
+    guardar("destruccion", reverb(mezclar((golpe_seco(0.6, 600, 55, 1.6), 0), (escombros, 0.08)), 0.3, 0.6), 0.95, comp=3.0)
+    # catapulta: madera que cruje y golpe del brazo
+    cr = filtro(ruido(0.3), [200, 900], "band") * (0.5 + 0.5 * np.sin(2 * np.pi * 25 * t(0.3)))
+    guardar("canon", mezclar((cr * 0.6, 0), (golpe_seco(0.4, 700, 60, 1.6), 0.25), (silbido(0.45, 300, 700) * 0.5, 0.28)), 0.9, comp=2.0)
+    # explosión: estallido grave y fuego
+    guardar("explosion", reverb(mezclar((golpe_seco(1.0, 300, 45, 2.0), 0), (fuego(0.8) * np.exp(-t(0.8) / 0.3), 0.02)), 0.25, 0.6), 0.95, comp=4.0)
+    # captura: redoble corto y golpe de tambor
+    redoble = mezclar(*[(tambor(0.15, 220, 120, 0.4 + 0.05 * i, 0.9), i * 0.05) for i in range(10)], (tambor(0.7, 140, 50, 1.4), 0.55))
+    guardar("captura", reverb(redoble, 0.3, 0.6), 0.85)
+    # turno: gran tambor y gong grave
+    guardar("turno", reverb(mezclar((tambor(1.0, 110, 40, 1.5), 0), (metal(95, 1.6, 0.4, 0.9), 0.02)), 0.35, 1.0), 0.8)
+    dest = viejo
+
+
 # ------------------------------------------------------------------ música
 
 BPM = 104
@@ -373,6 +435,9 @@ def musica():
 
 
 if __name__ == "__main__":
+    import os
     efectos()
-    musica()
+    musica()  # la música va antes de los efectos nuevos para que no cambie
+    os.makedirs(f"{dest}/nuevos", exist_ok=True)
+    efectos_b(f"{dest}/nuevos")
     print("listo")

@@ -14,6 +14,7 @@ signal edad_subida(equipo: String, edad: int)
 signal partida_terminada(ganador: String)
 signal centro_danado(equipo: String, dano: int, vida: int)   # alguien golpeó un Centro Urbano
 signal base_temporal_asignada(equipo: String, celda: Vector2i)
+signal reliquia_tomada(celda: Vector2i, equipo: String)
 
 # ---- Valores que puedes ajustar ----
 const EQUIPOS := ["azul", "rojo"]
@@ -66,6 +67,12 @@ func iniciar(mapa_ref: GameMap) -> void:
 	_cuarteles.clear()
 	radar_activo.clear()
 	_base_temporal.clear()
+	reliquias.clear()
+	mapa.reliquias = reliquias
+	turnos_reliquias = {"azul": 0, "rojo": 0}
+	turnos_maravilla = {"azul": 0, "rojo": 0}
+	motivo_victoria = "conquista"
+	turno = 1
 	edad = {"azul": edad_inicial, "rojo": edad_inicial}
 	mapa.edades = edad.duplicate()
 	bono_dano = {"azul": 0.0, "rojo": 0.0}
@@ -76,7 +83,7 @@ func iniciar(mapa_ref: GameMap) -> void:
 		estadisticas[e] = {"destruidas": 0, "perdidas": 0, "capturadas": 0, "compradas": 0,
 			"gastado": 0, "habilidades": 0}
 		usos_habilidad[e] = {}
-		vida_centro[e] = Datos.VIDA_CENTRO
+		vida_centro[e] = vida_centro_max(e)
 		if mapa.en_mapa(_cuarteles[e]):
 			mapa.mostrar_vida_centro(_cuarteles[e], 1.0)
 		creditos_cambiados.emit(e, creditos[e])
@@ -120,6 +127,7 @@ func al_empezar_turno(equipo: String) -> void:
 			var cura := mini(Datos.CURACION, max_vida - u.vida)
 			u.vida += cura
 			unidad_curada.emit(u, cura)
+	_contar_objetivos(equipo)
 
 
 func ingreso_de(equipo: String) -> int:
@@ -201,6 +209,11 @@ func motivo_no_compra(tipo: String, equipo: String) -> String:
 		return "Pide Edad " + Datos.EDADES[edad_pedida - 1]["romano"]
 	if Datos.EDAD_MAX_UNIDAD.has(tipo) and edad[equipo] > Datos.EDAD_MAX_UNIDAD[tipo]:
 		return "Obsoleta"
+	if tipo == "maravilla":
+		if not modo_maravilla:
+			return "Desactivada en esta partida"
+		if maravilla_de(equipo) != null:
+			return "Ya tienes una"
 	if creditos[equipo] < precio_de(tipo, equipo):
 		return "Sin oro"
 	if poblacion(equipo) >= limite_poblacion(equipo) and not Datos.UNIDADES[tipo].get("sin_poblacion", false):
@@ -403,6 +416,8 @@ func _quitar(u: Unidad) -> void:
 func puede_capturar(u: Unidad) -> bool:
 	if u.tipo != "infanteria" or u.ya_ataco:
 		return false
+	if en_tregua() and _terreno_en(u.celda) == "cuartel":
+		return false  # durante la tregua no se capturan Centros Urbanos
 	return _terreno_en(u.celda) in TIPOS_EDIFICIO and _dueno_en(u.celda) != u.equipo
 
 
@@ -606,6 +621,10 @@ func mejorar_centro(equipo: String) -> bool:
 	estadisticas[equipo]["gastado"] += precio
 	edad[equipo] += 1
 	mapa.poner_edad(equipo, edad[equipo])
+	# el Centro Urbano se refuerza con la nueva edad
+	vida_centro[equipo] = mini(vida_centro.get(equipo, 0) + Datos.VIDA_CENTRO_POR_EDAD, vida_centro_max(equipo))
+	if mapa.en_mapa(_cuarteles.get(equipo, Vector2i(-1, -1))):
+		mapa.mostrar_vida_centro(_cuarteles[equipo], float(vida_centro[equipo]) / vida_centro_max(equipo))
 	edad_subida.emit(equipo, edad[equipo])
 	return true
 
@@ -626,6 +645,8 @@ func dano_estructura(u: Unidad) -> int:
 
 
 func puede_atacar_centro_desde(u: Unidad, desde: Vector2i) -> bool:
+	if en_tregua():
+		return false
 	var centro := centro_rival(u.equipo)
 	if not mapa.en_mapa(centro) or mapa.unidad_en(centro) != null or dano_estructura(u) <= 0:
 		return false
@@ -639,10 +660,118 @@ func atacar_centro(u: Unidad) -> void:
 	var rival := otro_equipo(u.equipo)
 	var dano := dano_estructura(u)
 	vida_centro[rival] = maxi(0, vida_centro[rival] - dano)
-	mapa.mostrar_vida_centro(_cuarteles[rival], float(vida_centro[rival]) / Datos.VIDA_CENTRO)
+	mapa.mostrar_vida_centro(_cuarteles[rival], float(vida_centro[rival]) / vida_centro_max(rival))
 	centro_danado.emit(rival, dano, vida_centro[rival])
 	marcar_lista(u)
 	revisar_victoria()
+
+
+# ---------------- OBJETIVOS: TREGUA, MARAVILLA Y RELIQUIAS ----------------
+## Turno actual (lo pone main.gd) y cuántos turnos dura la tregua (0 = sin tregua).
+var turno := 1
+var turnos_tregua := 0
+## Formas de ganar opcionales (se eligen en "Nueva partida").
+var modo_maravilla := false
+var modo_reliquias := false
+## Reliquias del mapa: celda -> dueño ("" = de nadie).
+var reliquias := {}
+## Turnos seguidos que cada reino lleva controlando todas las reliquias / con su Maravilla en pie.
+var turnos_reliquias := {"azul": 0, "rojo": 0}
+var turnos_maravilla := {"azul": 0, "rojo": 0}
+## Por qué terminó la partida: "conquista", "maravilla" o "reliquias".
+var motivo_victoria := "conquista"
+
+
+func en_tregua() -> bool:
+	return turno <= turnos_tregua
+
+
+func turnos_tregua_restantes() -> int:
+	return maxi(0, turnos_tregua - turno + 1)
+
+
+## Vida máxima del Centro Urbano: crece con la edad.
+func vida_centro_max(equipo: String) -> int:
+	return Datos.VIDA_CENTRO + Datos.VIDA_CENTRO_POR_EDAD * (edad.get(equipo, 1) - 1)
+
+
+func maravilla_de(equipo: String) -> Unidad:
+	for u in mapa.unidades_de(equipo):
+		if u.tipo == "maravilla":
+			return u
+	return null
+
+
+func reliquias_de(equipo: String) -> int:
+	var n := 0
+	for c in reliquias:
+		if reliquias[c] == equipo:
+			n += 1
+	return n
+
+
+## Pone 3 reliquias sobre la línea del medio del mapa (arriba, centro y abajo), cada una
+## en la casilla libre que queda a la misma distancia de los dos Centros Urbanos.
+func colocar_reliquias() -> void:
+	reliquias.clear()
+	var azul: Vector2i = _cuarteles.get("azul", Vector2i(-1, -1))
+	var rojo: Vector2i = _cuarteles.get("rojo", Vector2i(-1, -1))
+	if not mapa.en_mapa(azul) or not mapa.en_mapa(rojo):
+		return
+	var medio := (azul.x + rojo.x) / 2
+	for fila in [0.2, 0.5, 0.8]:
+		var y := int(round((mapa.alto - 1) * fila))
+		var mejor := Vector2i(-1, -1)
+		var mejor_puntos := 99999.0
+		for dy in range(-2, 3):
+			for dx in range(-3, 4):
+				var c := Vector2i(medio + dx, y + dy)
+				if not mapa.en_mapa(c) or reliquias.has(c) or mapa.unidad_en(c) != null:
+					continue
+				if not mapa.terreno_en(c) in ["llanura", "bosque"]:
+					continue
+				var puntos := absf(mapa.distancia(c, azul) - mapa.distancia(c, rojo)) * 3.0 + absi(dx) + absi(dy) * 0.5
+				if puntos < mejor_puntos:
+					mejor_puntos = puntos
+					mejor = c
+		if mapa.en_mapa(mejor):
+			reliquias[mejor] = ""
+	mapa.reliquias = reliquias
+
+
+## Una unidad (no construcciones) que se para en una reliquia la toma para su reino.
+func tomar_reliquia(u: Unidad) -> void:
+	if not modo_reliquias or not reliquias.has(u.celda) or u.datos().get("construccion", false):
+		return
+	if reliquias[u.celda] == u.equipo:
+		return
+	var antes: String = reliquias[u.celda]
+	reliquias[u.celda] = u.equipo
+	if antes != "":
+		turnos_reliquias[antes] = 0
+	mapa.reliquias = reliquias
+	reliquia_tomada.emit(u.celda, u.equipo)
+
+
+## Al empezar el turno de un reino se cuentan sus turnos con todas las reliquias o con la Maravilla en pie.
+func _contar_objetivos(equipo: String) -> void:
+	if modo_reliquias and not reliquias.is_empty() and reliquias_de(equipo) == reliquias.size():
+		turnos_reliquias[equipo] += 1
+	else:
+		turnos_reliquias[equipo] = 0
+	if modo_maravilla and maravilla_de(equipo) != null:
+		turnos_maravilla[equipo] += 1
+	else:
+		turnos_maravilla[equipo] = 0
+
+
+## ¿Ganó este reino por Maravilla o por reliquias?
+func gano_por_objetivo(equipo: String) -> String:
+	if modo_maravilla and turnos_maravilla.get(equipo, 0) >= Datos.TURNOS_MARAVILLA and maravilla_de(equipo) != null:
+		return "maravilla"
+	if modo_reliquias and turnos_reliquias.get(equipo, 0) >= Datos.TURNOS_RELIQUIAS:
+		return "reliquias"
+	return ""
 
 
 # ---------------- VICTORIA ----------------
@@ -652,9 +781,17 @@ func revisar_victoria() -> void:
 	if terminada:
 		return
 	for equipo in EQUIPOS:
+		var objetivo := gano_por_objetivo(equipo)
+		if objetivo != "":
+			terminada = true
+			motivo_victoria = objetivo
+			partida_terminada.emit(equipo)
+			return
+	for equipo in EQUIPOS:
 		var rival := otro_equipo(equipo)
 		if esta_derrotado(rival):
 			terminada = true
+			motivo_victoria = "conquista"
 			partida_terminada.emit(equipo)
 			return
 

@@ -41,7 +41,15 @@ static func capturar(main: Node) -> Dictionary:
 		"captura": [],
 		"base_temporal": {},
 		"explorado": [],
+		"tregua": reglas.turnos_tregua,
+		"modo_maravilla": reglas.modo_maravilla,
+		"modo_reliquias": reglas.modo_reliquias,
+		"reliquias": [],
+		"turnos_reliquias": reglas.turnos_reliquias.duplicate(),
+		"turnos_maravilla": reglas.turnos_maravilla.duplicate(),
 	}
+	for c in reglas.reliquias:
+		datos["reliquias"].append([c.x, c.y, reglas.reliquias[c]])
 	# El truco del dinero infinito no se guarda: se guarda el dinero de verdad.
 	if Reglas._creditos_antes_del_truco >= 0:
 		datos["creditos"]["azul"] = Reglas._creditos_antes_del_truco
@@ -107,6 +115,17 @@ static func resumen() -> String:
 static func aplicar(main: Node, datos: Dictionary) -> void:
 	var reglas: Reglas = main.reglas
 	var mapa: GameMap = main.mapa
+	reglas.turno = int(datos.get("turno", 1))
+	reglas.turnos_tregua = int(datos.get("tregua", 0))
+	reglas.modo_maravilla = bool(datos.get("modo_maravilla", false))
+	reglas.modo_reliquias = bool(datos.get("modo_reliquias", false))
+	reglas.reliquias = {}
+	for r in datos.get("reliquias", []):
+		reglas.reliquias[Vector2i(int(r[0]), int(r[1]))] = str(r[2])
+	mapa.reliquias = reglas.reliquias
+	for e in Reglas.EQUIPOS:
+		reglas.turnos_reliquias[e] = int(datos.get("turnos_reliquias", {}).get(e, 0))
+		reglas.turnos_maravilla[e] = int(datos.get("turnos_maravilla", {}).get(e, 0))
 	for e in Reglas.EQUIPOS:
 		reglas.creditos[e] = int(datos["creditos"].get(e, 0))
 		reglas.vida_centro[e] = int(datos.get("vida_centro", {}).get(e, Datos.VIDA_CENTRO))
@@ -120,7 +139,7 @@ static func aplicar(main: Node, datos: Dictionary) -> void:
 		for clave in est:
 			reglas.estadisticas[e][clave] = int(est[clave])
 		if mapa.en_mapa(reglas._cuarteles[e]):
-			mapa.mostrar_vida_centro(reglas._cuarteles[e], float(reglas.vida_centro[e]) / Datos.VIDA_CENTRO)
+			mapa.mostrar_vida_centro(reglas._cuarteles[e], float(reglas.vida_centro[e]) / reglas.vida_centro_max(e))
 		reglas.creditos_cambiados.emit(e, reglas.creditos[e])
 	for d in datos["duenos"]:
 		mapa.cambiar_dueno(Vector2i(int(d[0]), int(d[1])), str(d[2]))

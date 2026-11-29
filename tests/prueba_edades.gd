@@ -111,7 +111,7 @@ func _initialize() -> void:
 	var p1 := reglas.precio_de("infanteria", "azul")
 	reglas.edad["azul"] = 3
 	revisar(reglas.precio_de("infanteria", "azul") > p1 * 2 - 100, "una unidad de la Edad III cuesta el doble")
-	revisar(Datos.nombre_unidad("helicoptero", 2) == "Dragón joven" and Datos.nombre_unidad("helicoptero", 3) == "Dragón ancestral", "la unidad voladora es Dragón joven y luego Dragón ancestral")
+	revisar(Datos.nombre_unidad("helicoptero", 2) == "Grifo" and Datos.nombre_unidad("helicoptero", 3) == "Dragón ancestral", "la unidad voladora es Grifo y luego Dragón ancestral")
 	reglas.edad["azul"] = 1
 	var viejo := mapa.crear_unidad("infanteria", "azul", Vector2i(2, 1))
 	var medio := mapa.crear_unidad("infanteria", "azul", Vector2i(3, 1))

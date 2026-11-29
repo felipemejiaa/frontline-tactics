@@ -137,6 +137,63 @@ func _initialize() -> void:
 	vikingo.reiniciar_turno()
 	revisar(not Vector2i(5, 2) in mapa.calcular_alcance(vikingo)["destinos"], "nadie puede pararse donde está el muro")
 
+	print("Tregua y Centro Urbano más duro")
+	await preparar(["H.h", "F.f", "..."])
+	reglas.edad = {"azul": 1, "rojo": 1}
+	reglas.vida_centro = {"azul": reglas.vida_centro_max("azul"), "rojo": reglas.vida_centro_max("rojo")}
+	revisar(reglas.vida_centro["rojo"] == 60, "el Centro Urbano empieza con 60 de vida")
+	reglas.turnos_tregua = Datos.TURNOS_TREGUA
+	reglas.turno = 3
+	var asaltante := mapa.crear_unidad("tanque", "azul", Vector2i(1, 0))
+	revisar(reglas.en_tregua() and not reglas.puede_atacar_centro_desde(asaltante, asaltante.celda), "en la tregua no se golpea el Centro Urbano")
+	mapa.eliminar_unidad(asaltante)
+	var invasor := mapa.crear_unidad("infanteria", "azul", Vector2i(2, 0))
+	revisar(not reglas.puede_capturar(invasor), "en la tregua no se captura el Centro Urbano")
+	reglas.turno = Datos.TURNOS_TREGUA + 1
+	revisar(not reglas.en_tregua() and reglas.puede_capturar(invasor), "al acabar la tregua ya se puede capturar")
+	revisar(reglas.puntos_para_capturar(Vector2i(2, 0)) == 50, "capturar un Centro Urbano pide 5 turnos (50 puntos)")
+	reglas.creditos["rojo"] = 99999
+	reglas.mejorar_centro("rojo")
+	revisar(reglas.vida_centro_max("rojo") == 80 and reglas.vida_centro["rojo"] == 80, "al subir de edad el Centro Urbano gana 20 de vida")
+
+	print("Maravilla")
+	await preparar(["....H....h", "F........f", ".........."])
+	reglas.edad["azul"] = 3
+	reglas.creditos["azul"] = 50000
+	reglas.modo_maravilla = false
+	revisar(reglas.motivo_no_compra("maravilla", "azul") != "", "sin el modo Maravilla no se puede construir")
+	reglas.modo_maravilla = true
+	revisar(reglas.comprar("maravilla", "azul", Vector2i(4, 2)), "con el modo activo se construye junto al Centro Urbano")
+	revisar(reglas.motivo_no_compra("maravilla", "azul") == "Ya tienes una", "solo una Maravilla por reino")
+	for k in Datos.TURNOS_MARAVILLA - 1:
+		reglas.al_empezar_turno("azul")
+		reglas.revisar_victoria()
+	revisar(not reglas.terminada, "todavía no gana (%d/%d turnos)" % [reglas.turnos_maravilla["azul"], Datos.TURNOS_MARAVILLA])
+	reglas.al_empezar_turno("azul")
+	reglas.revisar_victoria()
+	revisar(reglas.terminada and reglas.motivo_victoria == "maravilla", "si la Maravilla resiste %d turnos, gana" % Datos.TURNOS_MARAVILLA)
+
+	print("Reliquias")
+	await preparar(["H............h", "F............f", "..............", "..............", "..............", ".............."])
+	reglas.modo_reliquias = true
+	reglas.colocar_reliquias()
+	revisar(reglas.reliquias.size() == 3, "hay 3 reliquias en el mapa")
+	var parejas := true
+	for c in reglas.reliquias:
+		if absi(mapa.distancia(c, Vector2i(0, 0)) - mapa.distancia(c, Vector2i(13, 0))) > 1:
+			parejas = false
+	revisar(parejas, "cada reliquia queda casi a la misma distancia de los dos Centros Urbanos")
+	for c in reglas.reliquias:
+		var portador := mapa.crear_unidad("infanteria", "azul", c)
+		reglas.tomar_reliquia(portador)
+	revisar(reglas.reliquias_de("azul") == 3, "parado encima, la reliquia es tuya")
+	var guardada := Guardado.capturar(main)
+	revisar(guardada["reliquias"].size() == 3 and guardada["modo_reliquias"], "las reliquias se guardan en la partida")
+	for k in Datos.TURNOS_RELIQUIAS:
+		reglas.al_empezar_turno("azul")
+	reglas.revisar_victoria()
+	revisar(reglas.terminada and reglas.motivo_victoria == "reliquias", "con las 3 reliquias %d turnos, gana" % Datos.TURNOS_RELIQUIAS)
+
 	print("Habilidades")
 	await preparar(["H.......h", "F.......f", "........."])
 	reglas.creditos["azul"] = 20000

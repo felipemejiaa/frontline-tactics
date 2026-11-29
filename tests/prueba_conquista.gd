@@ -62,7 +62,7 @@ func _initialize() -> void:
 	var t := " ".join(textos_menu())
 	revisar(main.estado == main.Estado.MENU, "tocarlo abre un menú en vez de atacar de golpe")
 	revisar("Ocupar y capturar" in t and "Golpear" in t and "Cancelar" in t, "el menú ofrece ocupar, golpear o cancelar: %s" % t)
-	revisar(reglas.vida_centro["rojo"] == Datos.VIDA_CENTRO, "todavía no se le hizo daño")
+	revisar(reglas.vida_centro["rojo"] == reglas.vida_centro_max("rojo"), "todavía no se le hizo daño")
 	revisar(inf.celda == Vector2i(6, 0), "la unidad aún no se movió")
 
 	print("Cancelar")
@@ -75,17 +75,17 @@ func _initialize() -> void:
 	main._accion_ocupar_centro(inf, centro)
 	await esperar_libre()
 	revisar(inf.celda == centro, "la infantería entró al Centro Urbano enemigo")
-	revisar(reglas.vida_centro["rojo"] == Datos.VIDA_CENTRO, "sin golpearlo")
+	revisar(reglas.vida_centro["rojo"] == reglas.vida_centro_max("rojo"), "sin golpearlo")
 	revisar(main.estado == main.Estado.MENU and "Capturar" in " ".join(textos_menu()).replace("(", " "), "al llegar se ofrece capturar: %s" % " ".join(textos_menu()))
 	main._accion_capturar()
 	revisar(not reglas.terminada, "un turno no alcanza (el Centro necesita %d puntos)" % reglas.puntos_para_capturar(centro))
 	var turnos := 1
-	while not reglas.terminada and turnos < 6:
+	while not reglas.terminada and turnos < 8:
 		inf.ya_ataco = false
 		inf.ya_se_movio = false
 		reglas.capturar(inf)
 		turnos += 1
-	revisar(reglas.terminada and turnos <= 4, "capturar el Centro Urbano gana la partida (en %d turnos)" % turnos)
+	revisar(reglas.terminada and turnos <= 6, "capturar el Centro Urbano gana la partida (en %d turnos)" % turnos)
 
 	print("Golpear desde el menú")
 	reglas.terminada = false
@@ -95,7 +95,7 @@ func _initialize() -> void:
 	main.tocar_celda(centro)
 	main._accion_golpear_desde(inf2, main.ataques_posibles.get(centro, Vector2i(7, 0)) if main.ataques_posibles.has(centro) else Vector2i(7, 0), centro)
 	await esperar_libre()
-	revisar(reglas.vida_centro["rojo"] < Datos.VIDA_CENTRO, "golpear baja la vida del Centro (%d/%d)" % [reglas.vida_centro["rojo"], Datos.VIDA_CENTRO])
+	revisar(reglas.vida_centro["rojo"] < reglas.vida_centro_max("rojo"), "golpear baja la vida del Centro (%d/%d)" % [reglas.vida_centro["rojo"], reglas.vida_centro_max("rojo")])
 	revisar(inf2.ya_ataco, "la unidad gasta su turno")
 
 	print("Un tanque solo puede golpear (sin menú)")
@@ -104,7 +104,7 @@ func _initialize() -> void:
 	main.tocar_celda(tanque.celda)
 	main.tocar_celda(centro)
 	await esperar_libre()
-	revisar(reglas.vida_centro["rojo"] < Datos.VIDA_CENTRO, "el tanque lo golpea directo (%d/%d)" % [reglas.vida_centro["rojo"], Datos.VIDA_CENTRO])
+	revisar(reglas.vida_centro["rojo"] < reglas.vida_centro_max("rojo"), "el tanque lo golpea directo (%d/%d)" % [reglas.vida_centro["rojo"], reglas.vida_centro_max("rojo")])
 
 	print("Centro Urbano ocupado por un enemigo: no se puede ocupar")
 	await preparar(["H.......h", "F.......f", "........."])

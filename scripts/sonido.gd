@@ -51,6 +51,22 @@ static func refrescar_musica() -> void:
 		_yo._actualizar_musica()
 
 
+## Vuelve a cargar los efectos (después de cambiar el juego de efectos en Ajustes).
+static func recargar() -> void:
+	if is_instance_valid(_yo):
+		_yo._cargar_efectos()
+
+
+## Carga los efectos del juego elegido; si a uno nuevo le falta archivo, usa el clásico.
+func _cargar_efectos() -> void:
+	for nombre in EFECTOS:
+		var nuevo: String = CARPETA + "nuevos/" + nombre + ".wav"
+		if Config.efectos == "nuevos" and ResourceLoader.exists(nuevo):
+			_sonidos[nombre] = load(nuevo)
+		else:
+			_sonidos[nombre] = load(CARPETA + nombre + ".wav")
+
+
 static func reproducir(nombre: String, volumen_db := 0.0) -> void:
 	iniciar()
 	vibrar(nombre)
@@ -64,8 +80,7 @@ static func vibrar(nombre: String) -> void:
 
 
 func _init() -> void:
-	for nombre in EFECTOS:
-		_sonidos[nombre] = load(CARPETA + nombre + ".wav")
+	_cargar_efectos()
 	for i in CANALES:
 		var p := AudioStreamPlayer.new()
 		add_child(p)

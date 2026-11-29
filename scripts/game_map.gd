@@ -40,6 +40,13 @@ var vida_centros := {}
 var puntos_compra := {}
 ## Capa que se dibuja encima de las unidades: banderas de dueño y barras de captura.
 var _marcas := Marcas.new()
+## Reliquias (forma de ganar opcional): celda -> dueño ("" = de nadie). Las pone Reglas.
+var reliquias := {}:
+	set(v):
+		reliquias = v
+		if is_instance_valid(_capa_reliquias):
+			_capa_reliquias.queue_redraw()
+var _capa_reliquias := CapaReliquias.new()
 ## Zona de peligro: casillas que el enemigo puede atacar el próximo turno.
 var zona_peligro := {}
 var _capa_peligro := CapaPeligro.new()
@@ -61,6 +68,9 @@ func _ready() -> void:
 	_marcas.mapa = self
 	_marcas.z_index = 5
 	add_child(_marcas)
+	_capa_reliquias.mapa = self
+	_capa_reliquias.z_index = 1
+	add_child(_capa_reliquias)
 	_capa_peligro.mapa = self
 	add_child(_capa_peligro)
 	_capa_niebla.mapa = self
@@ -488,3 +498,39 @@ class CapaNiebla extends Node2D:
 					continue
 				var color := Color(0.05, 0.05, 0.08, 0.5) if mapa.explorado.has(c) else Color(0.02, 0.02, 0.04, 1.0)
 				draw_colored_polygon(Hex.poligono(c, 1.04), color)
+
+
+
+## Dibuja las reliquias: altar de piedra con un relicario dorado que flota y brilla,
+## y un anillo del color del reino que la controla.
+class CapaReliquias extends Node2D:
+	const COLORES := {"azul": Color(0.35, 0.65, 1.0), "rojo": Color(1.0, 0.35, 0.3), "": Color(1, 0.85, 0.35)}
+	var mapa: GameMap
+
+	func _process(_delta: float) -> void:
+		if not mapa.reliquias.is_empty():
+			queue_redraw()
+
+	func _draw() -> void:
+		var t := Time.get_ticks_msec() / 1000.0
+		for c in mapa.reliquias:
+			var p := Hex.centro(c)
+			var dueno: String = mapa.reliquias[c]
+			var col: Color = COLORES.get(dueno, Color.WHITE)
+			# anillo en el suelo
+			draw_set_transform(p + Vector2(0, 6), 0.0, Vector2(1.0, 0.5))
+			draw_arc(Vector2.ZERO, 22.0, 0, TAU, 32, Color(col, 0.85), 3.0)
+			draw_circle(Vector2.ZERO, 20.0, Color(col, 0.18 + 0.08 * sin(t * 3.0)))
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+			# altar
+			draw_rect(Rect2(p + Vector2(-9, -2), Vector2(18, 9)), Color(0.55, 0.53, 0.5))
+			draw_rect(Rect2(p + Vector2(-11, -4), Vector2(22, 3)), Color(0.7, 0.68, 0.64))
+			# relicario dorado que flota
+			var y := -16.0 + sin(t * 2.0 + c.x) * 2.0
+			draw_circle(p + Vector2(0, y), 9.0, Color(1, 0.9, 0.5, 0.25))
+			var caja := Rect2(p + Vector2(-6, y - 4), Vector2(12, 9))
+			draw_rect(caja, Color(0.95, 0.75, 0.25))
+			draw_colored_polygon(PackedVector2Array([p + Vector2(-7, y - 4), p + Vector2(0, y - 10), p + Vector2(7, y - 4)]), Color(1, 0.85, 0.35))
+			draw_line(p + Vector2(0, y - 13), p + Vector2(0, y - 7), Color(1, 0.95, 0.6), 1.5)
+			draw_line(p + Vector2(-2, y - 11), p + Vector2(2, y - 11), Color(1, 0.95, 0.6), 1.5)
+			draw_rect(Rect2(p + Vector2(-2, y - 1), Vector2(4, 3)), col)

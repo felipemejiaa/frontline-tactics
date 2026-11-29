@@ -38,6 +38,7 @@ func jugar_turno() -> void:
 	# Se compra al final: así la base ya quedó libre si una unidad salió de ella.
 	if not main.juego_terminado:
 		_subir_de_edad()
+		_construir_maravilla()
 		_comprar_unidades()
 
 
@@ -114,7 +115,9 @@ func _puntaje_ataque(_u: Unidad, objetivo: Unidad, desde: Vector2i, est: Diction
 			puntaje += 8.0
 	if est["muere"]:
 		puntaje -= 15.0
-	if objetivo.datos().get("construccion", false):
+	if objetivo.tipo == "maravilla":
+		puntaje += 25.0  # ¡hay que tumbarla antes de que gane!
+	elif objetivo.datos().get("construccion", false):
 		puntaje -= 3.0  # las torretas no se mueven: mejor pelear con lo que avanza
 	puntaje += Datos.TERRENOS[mapa.terreno_en(desde)]["defensa"]
 	return puntaje
@@ -130,6 +133,20 @@ func _mejor_acercamiento(u: Unidad, destinos: Array[Vector2i]) -> Vector2i:
 	if u.datos()["movimiento"] == 0:
 		return u.celda
 	var objetivos: Array[Vector2i] = []
+	var reglas_r: Reglas = main.reglas
+	# Si el rival tiene una Maravilla, todos van por ella.
+	var maravilla_rival := reglas_r.maravilla_de(_equipo_rival()) if reglas_r.modo_maravilla else null
+	if maravilla_rival != null:
+		return _mas_cercano_a(u, destinos, [maravilla_rival.celda] as Array[Vector2i])
+	# Reliquias que no son nuestras (o sin nadie encima): las unidades rápidas y la mitad del resto van por ellas.
+	if reglas_r.modo_reliquias and (u.tipo in ["tanque", "helicoptero"] or u.celda.y % 2 == 0):
+		var libres: Array[Vector2i] = []
+		for c in reglas_r.reliquias:
+			var ocupante := mapa.unidad_en(c)
+			if reglas_r.reliquias[c] != equipo and (ocupante == null or ocupante == u or ocupante.equipo != equipo):
+				libres.append(c)
+		if not libres.is_empty():
+			return _mas_cercano_a(u, destinos, libres)
 	if u.tipo == "infanteria":
 		for c in mapa.duenos:
 			if mapa.dueno_en(c) != equipo:
@@ -217,6 +234,20 @@ func _quiere_subir() -> bool:
 
 ## Compra lo que le gana al tipo de enemigo más común; si le faltan soldados para capturar,
 ## compra infantería. En difícil construye una torreta si el jugador se acerca a su cuartel.
+## Maravilla: en la Edad Arcana, con oro de sobra, la construye lo más lejos posible del enemigo.
+func _construir_maravilla() -> void:
+	var reglas: Reglas = main.reglas
+	if reglas.modo_maravilla and reglas.maravilla_de(equipo) == null \
+			and reglas.creditos[equipo] >= reglas.precio_de("maravilla", equipo) + 1000:
+		var celdas_w := reglas.celdas_construccion(equipo, "maravilla")
+		if not celdas_w.is_empty() and reglas.motivo_no_compra("maravilla", equipo) == "":
+			var lejos := _celda_lejos_de_amenaza(celdas_w)
+			if reglas.comprar("maravilla", equipo, lejos):
+				if main.has_method("anunciar_maravilla"):
+					main.anunciar_maravilla(equipo)
+				return
+
+
 func _comprar_unidades() -> void:
 	var reglas: Reglas = main.reglas
 	var mias := mapa.unidades_de(equipo).size()
@@ -272,6 +303,19 @@ func _cuartel_amenazado() -> bool:
 		if mapa.distancia(e.celda, cuartel) <= 6:
 			return true
 	return false
+
+
+func _celda_lejos_de_amenaza(celdas: Array[Vector2i]) -> Vector2i:
+	var mejor := celdas[0]
+	var mejor_d := -1
+	for c in celdas:
+		var d := 9999
+		for e in mapa.unidades_de(_equipo_rival()):
+			d = mini(d, mapa.distancia(c, e.celda))
+		if d > mejor_d:
+			mejor_d = d
+			mejor = c
+	return mejor
 
 
 func _celda_hacia_amenaza(celdas: Array[Vector2i]) -> Vector2i:

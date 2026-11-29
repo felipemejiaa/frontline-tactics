@@ -264,7 +264,7 @@ func mostrar_estado(texto: String) -> void:
 
 
 
-func mostrar_fin(ganador: String, estadisticas := "") -> void:
+func mostrar_fin(ganador: String, estadisticas := "", motivo := "conquista") -> void:
 	%EstadisticasFin.text = estadisticas
 	%EstadisticasFin.visible = estadisticas != ""
 	%MenuPausa.hide()
@@ -280,11 +280,13 @@ func mostrar_fin(ganador: String, estadisticas := "") -> void:
 	if ganador == "azul":
 		%TituloFin.text = "¡VICTORIA!"
 		%TituloFin.add_theme_color_override("font_color", Color(1, 0.86, 0.4))
-		%MensajeFin.text = "Derrotaste al reino rojo. ¡Larga vida al rey!"
+		%MensajeFin.text = {"maravilla": "Tu Maravilla resistió. ¡Tu reino será recordado por siempre!",
+			"reliquias": "Reuniste las reliquias sagradas. ¡Larga vida al rey!"}.get(motivo, "Derrotaste al reino rojo. ¡Larga vida al rey!")
 	else:
 		%TituloFin.text = "DERROTA"
 		%TituloFin.add_theme_color_override("font_color", Color(0.85, 0.75, 0.7))
-		%MensajeFin.text = "El reino rojo te venció. Tu estandarte ha caído."
+		%MensajeFin.text = {"maravilla": "La Maravilla roja resistió. Tu reino cae en el olvido.",
+			"reliquias": "El rojo reunió las reliquias sagradas. Tu estandarte ha caído."}.get(motivo, "El reino rojo te venció. Tu estandarte ha caído.")
 	%PantallaFin.show()
 
 

@@ -123,19 +123,40 @@ func nombre_con_rango() -> String:
 	return Datos.nombre_unidad(tipo, edad) + (" " + "★".repeat(rango) if rango > 0 else "")
 
 
-## Anima la unidad pasando por cada punto. Usar con: await unidad.recorrer(puntos)
+## Segundos que tarda cada tipo en cruzar una casilla (a pie más lento, a caballo más rápido).
+const SEGUNDOS_POR_CASILLA := {"infanteria": 0.42, "antiaerea": 0.4, "tanque": 0.3, "artilleria": 0.46,
+	"helicoptero": 0.34}
+## Cuánto rebota al dar cada paso (en píxeles): los que vuelan planean sin rebotar.
+const REBOTE := {"infanteria": 2.5, "antiaerea": 2.5, "tanque": 3.5, "artilleria": 1.5, "helicoptero": 0.0}
+## La prueba automática pone esto en false para no esperar.
+static var animar_pasos := true
+
+
+## Anima la unidad pasando por cada punto, paso a paso, con un pequeño rebote y polvo
+## en cada casilla (para que no parezca que flota). Usar con: await unidad.recorrer(puntos)
 func recorrer(puntos: Array[Vector2]) -> void:
 	if puntos.is_empty():
 		return
 	reproducir("walk")
+	var dur: float = SEGUNDOS_POR_CASILLA.get(tipo, 0.4) if animar_pasos else 0.02
+	var rebote: float = REBOTE.get(tipo, 2.0)
 	var tween := create_tween()
 	var anterior := position
 	for p in puntos:
-		tween.tween_callback(mirar_hacia.bind(p - anterior))
-		anterior = p
+		var desde := anterior
+		var hasta := p
+		tween.tween_callback(mirar_hacia.bind(hasta - desde))
 		tween.tween_callback(Sonido.reproducir.bind("paso", -6.0))
-		tween.tween_property(self, "position", p, 0.14)
+		# dos saltitos por casilla (dos pasos), el último aterriza justo en el centro
+		tween.tween_method(func(k: float):
+			position = desde.lerp(hasta, k) + Vector2(0, -absf(sin(k * TAU)) * rebote), 0.0, 1.0, dur)
+		if rebote > 0.0:
+			tween.tween_callback(func():
+				if is_inside_tree() and animar_pasos:
+					Efectos.chispas(get_parent(), position + Vector2(0, 4), 4, 0.7, Color(0.75, 0.68, 0.52)))
+		anterior = hasta
 	await tween.finished
+	position = anterior
 	if anim == "walk":
 		reproducir("idle")
 

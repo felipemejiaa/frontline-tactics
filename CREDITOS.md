@@ -7,7 +7,7 @@ Las imágenes de la carpeta `arte/` son renders (hechos con Godot) de modelos 3D
 | Casillas hexagonales, edificios, árboles y montañas (Medieval Hexagon Pack) | [KayKit](https://kaylousberg.itch.io) (Kay Lousberg) | CC0 |
 | Armas de los personajes (KayKit Adventurers) | KayKit | CC0 |
 | Animaciones de los personajes (Character Animations) | KayKit | CC0 |
-| Vikingo, caballero, caballero dorado, arquero (elfo), ballestero y mago (Modular/Characters pack), dragón y caballo (Animated Monster Pack, Farm Animals) | [Quaternius](https://quaternius.com) | CC0 |
+| Vikingo, caballero, caballero dorado, arquera, ballestero y mago (Modular/Characters pack), dragón y caballo (Animated Monster Pack, Farm Animals), águila del grifo (Animal Pack Vol.2) | [Quaternius](https://quaternius.com) | CC0 |
 | Catapulta (Castle Kit) | [Kenney](https://kenney.nl) | CC0 |
 | Centro Urbano en 3 fases, muros y edificios de las edades II y III (Ultimate Fantasy RTS) | [Quaternius](https://quaternius.com) | CC0 |
 

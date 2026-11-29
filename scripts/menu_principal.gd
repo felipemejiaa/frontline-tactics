@@ -126,6 +126,9 @@ func _empezar() -> void:
 var _panel_partida: Control
 var _boton_dificultad: Button
 var _boton_niebla: Button
+var _boton_maravilla: Button
+var _boton_reliquias: Button
+var _texto_victoria: Label
 var _texto_dificultad: Label
 
 
@@ -154,6 +157,23 @@ func _construir_panel_partida() -> void:
 	_texto_dificultad.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lista.add_child(_texto_dificultad)
 	_boton_niebla = _boton(lista, "", _cambiar_niebla)
+	var fila_victoria := HBoxContainer.new()
+	fila_victoria.alignment = BoxContainer.ALIGNMENT_CENTER
+	lista.add_child(fila_victoria)
+	_boton_maravilla = _boton(fila_victoria, "", func():
+		Config.maravilla = not Config.maravilla
+		Config.guardar()
+		_actualizar_opciones())
+	_boton_reliquias = _boton(fila_victoria, "", func():
+		Config.reliquias = not Config.reliquias
+		Config.guardar()
+		_actualizar_opciones())
+	_texto_victoria = Label.new()
+	_texto_victoria.add_theme_font_size_override("font_size", 9)
+	_texto_victoria.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_texto_victoria.custom_minimum_size = Vector2(220, 0)
+	_texto_victoria.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lista.add_child(_texto_victoria)
 	_boton(lista, "¡Empezar!", _empezar)
 	_boton(lista, "Volver", func(): _panel_partida.hide())
 
@@ -193,6 +213,17 @@ func _actualizar_opciones() -> void:
 	_boton_dificultad.text = "Dificultad: " + Datos.DIFICULTADES[Config.dificultad]["nombre"]
 	_texto_dificultad.text = EXPLICACION[Config.dificultad]
 	_boton_niebla.text = "Niebla de guerra: " + ("Sí" if Config.niebla else "No")
+	if _boton_maravilla:
+		_boton_maravilla.text = "Maravilla: " + ("Sí" if Config.maravilla else "No")
+		_boton_reliquias.text = "Reliquias: " + ("Sí" if Config.reliquias else "No")
+		_boton_maravilla.custom_minimum_size.x = 100
+		_boton_reliquias.custom_minimum_size.x = 100
+		var formas := ["conquistar o destruir el Centro Urbano"]
+		if Config.maravilla:
+			formas.append("una Maravilla que resista %d turnos" % Datos.TURNOS_MARAVILLA)
+		if Config.reliquias:
+			formas.append("las 3 reliquias durante %d turnos" % Datos.TURNOS_RELIQUIAS)
+		_texto_victoria.text = "Se gana con: " + ", ".join(formas) + ". Los primeros %d turnos son de tregua." % Datos.TURNOS_TREGUA
 
 
 ## "Cómo jugar" abre el tutorial interactivo (una partida guiada paso a paso).

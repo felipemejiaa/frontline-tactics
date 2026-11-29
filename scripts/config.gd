@@ -13,6 +13,9 @@ static var continuar := false  # "Continuar" abre la partida guardada
 static var volumen := 1.0      # de 0.0 (mudo) a 1.0
 static var vibracion := true   # el celular vibra con golpes y explosiones
 static var musica := true      # música medieval de fondo
+static var efectos := "nuevos" # juego de efectos de sonido: "clasicos" o "nuevos"
+static var maravilla := true   # se puede ganar con una Maravilla
+static var reliquias := true   # se puede ganar con las reliquias
 
 static var _cargado := false
 
@@ -28,6 +31,9 @@ static func cargar() -> void:
 	volumen = clampf(float(cfg.get_value("ajustes", "volumen", volumen)), 0.0, 1.0)
 	vibracion = bool(cfg.get_value("ajustes", "vibracion", vibracion))
 	musica = bool(cfg.get_value("ajustes", "musica", musica))
+	efectos = str(cfg.get_value("ajustes", "efectos", efectos))
+	maravilla = bool(cfg.get_value("partida", "maravilla", maravilla))
+	reliquias = bool(cfg.get_value("partida", "reliquias", reliquias))
 	Sonido.activado = bool(cfg.get_value("ajustes", "sonido", Sonido.activado))
 	var d := str(cfg.get_value("partida", "dificultad", dificultad))
 	if Datos.DIFICULTADES.has(d):
@@ -40,6 +46,9 @@ static func guardar() -> void:
 	cfg.set_value("ajustes", "volumen", volumen)
 	cfg.set_value("ajustes", "vibracion", vibracion)
 	cfg.set_value("ajustes", "musica", musica)
+	cfg.set_value("ajustes", "efectos", efectos)
+	cfg.set_value("partida", "maravilla", maravilla)
+	cfg.set_value("partida", "reliquias", reliquias)
 	cfg.set_value("ajustes", "sonido", Sonido.activado)
 	cfg.set_value("partida", "dificultad", dificultad)
 	cfg.set_value("partida", "niebla", niebla)

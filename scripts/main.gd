@@ -74,6 +74,7 @@ var _presion_larga_hecha := false
 
 func _ready() -> void:
 	Sonido.iniciar()
+	Unidad.animar_pasos = not modo_prueba
 	if not modo_prueba:
 		Sonido.musica.call_deferred(true)
 	add_child(camara)
@@ -89,6 +90,7 @@ func _ready() -> void:
 	reglas.ciudad_capturada.connect(_celebrar_captura)
 	reglas.centro_danado.connect(_mostrar_dano_centro)
 	reglas.base_temporal_asignada.connect(_avisar_base_temporal)
+	reglas.reliquia_tomada.connect(_celebrar_reliquia)
 	hud.tienda_pedida.connect(_on_tienda)
 	hud.truco_dinero.connect(_alternar_dinero_infinito)
 	hud.guardar_y_salir_pedido.connect(_guardar_y_salir)
@@ -168,6 +170,7 @@ func _empezar_partida() -> void:
 	ia.dificultad = Config.dificultad
 	reglas.multiplicador_ingreso = {"azul": 1.0, "rojo": Datos.DIFICULTADES[Config.dificultad]["ingreso"]}
 	reglas.iniciar(mapa)
+	_configurar_objetivos()
 	reglas.al_empezar_turno(equipo_actual)  # el azul cobra al empezar
 	mapa.niebla_activa = Config.niebla and not modo_prueba and tutorial == null
 	mapa.actualizar_vision("azul")
@@ -178,6 +181,72 @@ func _empezar_partida() -> void:
 	_actualizar_hud()
 	if not modo_prueba:
 		hud.mostrar_cartel("TU TURNO", Color(0.2, 0.45, 0.9))
+
+
+## Tregua y formas de ganar opcionales (Maravilla y Reliquias) según "Nueva partida".
+## El tutorial y las pruebas automáticas juegan sin ellas.
+func _configurar_objetivos() -> void:
+	var partida_normal := not modo_prueba and tutorial == null
+	reglas.turnos_tregua = Datos.TURNOS_TREGUA if partida_normal else 0
+	reglas.modo_maravilla = Config.maravilla and partida_normal
+	reglas.modo_reliquias = Config.reliquias and partida_normal
+	reglas.turno = numero_turno
+	if reglas.modo_reliquias:
+		reglas.colocar_reliquias()
+
+
+## Texto corto de los objetivos para la barra de arriba.
+func _texto_objetivos() -> String:
+	if reglas.mapa == null:
+		return ""
+	var partes: Array[String] = []
+	if reglas.en_tregua():
+		partes.append("Tregua %d" % reglas.turnos_tregua_restantes())
+	if reglas.modo_reliquias and not reglas.reliquias.is_empty():
+		partes.append("Reliquias %d/%d" % [reglas.reliquias_de("azul"), reglas.reliquias.size()])
+	if reglas.modo_maravilla:
+		for e in ["azul", "rojo"]:
+			if reglas.maravilla_de(e) != null:
+				partes.append("Maravilla %s %d/%d" % ["tuya" if e == "azul" else "roja", reglas.turnos_maravilla[e], Datos.TURNOS_MARAVILLA])
+	return " · ".join(partes)
+
+
+## Avisos de objetivos al empezar tu turno (tregua, reliquias, Maravilla).
+func _avisar_objetivos() -> void:
+	if modo_prueba:
+		return
+	if reglas.turnos_tregua > 0 and numero_turno == reglas.turnos_tregua + 1:
+		hud.mostrar_aviso("¡Se acabó la tregua! Ya se pueden atacar y capturar los Centros Urbanos.", 5.0)
+	elif reglas.en_tregua():
+		hud.mostrar_aviso("Tregua: %d turno(s) más sin atacar Centros Urbanos. ¡Prepárate!" % reglas.turnos_tregua_restantes(), 3.0)
+	if reglas.modo_reliquias and reglas.turnos_reliquias["rojo"] > 0:
+		hud.mostrar_aviso("¡El rojo tiene todas las reliquias! Gana en %d turno(s) si no le quitas una." % (Datos.TURNOS_RELIQUIAS - reglas.turnos_reliquias["rojo"]), 5.0)
+	if reglas.modo_maravilla and reglas.maravilla_de("rojo") != null:
+		hud.mostrar_aviso("¡La Maravilla roja sigue en pie! Gana en %d turno(s) si no la destruyes." % (Datos.TURNOS_MARAVILLA - reglas.turnos_maravilla["rojo"]), 5.0)
+
+
+## Se construyó una Maravilla: cartel para los dos reinos.
+func anunciar_maravilla(equipo: String) -> void:
+	if modo_prueba:
+		return
+	Sonido.reproducir("victoria", -6.0)
+	if equipo == "azul":
+		Espectaculo.cartel(self, "¡MARAVILLA CONSTRUIDA!", Color(1, 0.85, 0.4), "Si resiste %d turnos, ganas la partida" % Datos.TURNOS_MARAVILLA)
+	else:
+		Espectaculo.cartel(self, "¡EL ROJO CONSTRUYÓ UNA MARAVILLA!", Color(1, 0.4, 0.3), "Destrúyela antes de %d turnos o perderás" % Datos.TURNOS_MARAVILLA)
+
+
+## Una unidad tomó una reliquia: destello dorado y aviso.
+func _celebrar_reliquia(celda: Vector2i, equipo: String) -> void:
+	_actualizar_hud()
+	if modo_prueba:
+		return
+	var pos := mapa.celda_a_pos(celda)
+	Efectos.onda(mapa, pos, 50.0, Color(1, 0.85, 0.35), 0.6)
+	Efectos.chispas(mapa, pos + Vector2(0, -14), 18, 1.8, Color(1, 0.9, 0.5), true)
+	Sonido.reproducir("captura")
+	var quien := "Tomaste" if equipo == "azul" else "El rojo tomó"
+	hud.mostrar_aviso("%s una reliquia (%d/%d)" % [quien, reglas.reliquias_de(equipo), reglas.reliquias.size()], 3.0)
 
 
 func _reiniciar_truco() -> void:
@@ -681,6 +750,8 @@ func mover(u: Unidad, destino: Vector2i) -> void:
 		puntos.append(mapa.celda_a_pos(c))
 	mapa.mover_registro(u, final_)
 	await u.recorrer(puntos)
+	if is_instance_valid(u):
+		reglas.tomar_reliquia(u)
 	u.ya_se_movio = true
 	if turno_ia:
 		u.marcar_usada(true)  # la IA no usa el menú
@@ -845,7 +916,7 @@ func _mostrar_dano_centro(equipo: String, dano: int, vida: int) -> void:
 	Sonido.reproducir("destruccion" if vida <= 0 else "golpe")
 	Efectos.explosion(mapa, pos, 1.6 if vida <= 0 else 0.7)
 	_numero_flotante(pos, "-%d" % dano, Color(1, 0.35, 0.3), 12)
-	_numero_flotante(pos + Vector2(0, -10), "Centro: %d/%d" % [vida, Datos.VIDA_CENTRO], Color(1, 0.85, 0.3), 9)
+	_numero_flotante(pos + Vector2(0, -10), "Centro: %d/%d" % [vida, reglas.vida_centro_max(equipo)], Color(1, 0.85, 0.3), 9)
 	sacudir_camara(2.5)
 
 
@@ -1247,7 +1318,7 @@ static func tipo_de_ataque(u: Unidad) -> String:
 		"artilleria":
 			return "roca_fuego" if u.edad >= 3 else "roca"
 		"helicoptero":
-			return "aliento"
+			return "aliento" if u.edad >= 3 else "espada"   # el grifo ataca con la espada del jinete
 	return "espada"
 
 
@@ -1600,7 +1671,7 @@ func _mejorar_centro() -> void:
 	_cerrar_menu()
 
 
-## Nombre de una unidad en la edad actual del equipo (Dragón joven en la Imperial, Dragón ancestral en la Arcana).
+## Nombre de una unidad en la edad actual del equipo (Grifo en la Imperial, Dragón ancestral en la Arcana).
 func _nombre_tienda(tipo: String) -> String:
 	return Datos.nombre_unidad(tipo, reglas.edad[equipo_actual])
 
@@ -1694,6 +1765,8 @@ func _comprar(tipo: String) -> void:
 
 func _construir(celda: Vector2i, tipo := "torreta") -> void:
 	if reglas.comprar(tipo, equipo_actual, celda):
+		if tipo == "maravilla":
+			anunciar_maravilla(equipo_actual)
 		Sonido.reproducir("compra")
 		Efectos.chispas(mapa, mapa.celda_a_pos(celda), 14, 1.6, Color(0.78, 0.7, 0.55))
 		evento.emit("compra", tipo)
@@ -2100,6 +2173,7 @@ func terminar_turno() -> void:
 	equipo_actual = "rojo" if equipo_actual == "azul" else "azul"
 	if equipo_actual == "azul":
 		numero_turno += 1
+	reglas.turno = numero_turno
 	for u in mapa.unidades_de(equipo_actual):
 		u.reiniciar_turno()
 	reglas.al_empezar_turno(equipo_actual)
@@ -2120,6 +2194,7 @@ func terminar_turno() -> void:
 			terminar_turno()
 	else:
 		evento.emit("turno_azul", numero_turno)
+		_avisar_objetivos()
 		_autoguardar()
 		if not modo_prueba:
 			await hud.mostrar_cartel("TU TURNO", Color(0.2, 0.45, 0.9))
@@ -2151,12 +2226,14 @@ func terminar_partida(ganador: String) -> void:
 		texto += "\n★ Logro nuevo: %s" % Progreso.nombre_de(nuevos[0])
 	elif nuevos.size() > 1:
 		texto += "\n★ %d logros nuevos (míralos en Logros)" % nuevos.size()
-	hud.mostrar_fin(ganador, texto)
+	hud.mostrar_fin(ganador, texto, reglas.motivo_victoria)
 
 
 ## Cómo ganó "ganador": "conquista" (capturó el Centro Urbano), "demolicion" (lo destruyó)
 ## o "aniquilacion" (se quedó sin ejército).
 func _motivo_victoria(ganador: String) -> String:
+	if reglas.motivo_victoria in ["maravilla", "reliquias"]:
+		return reglas.motivo_victoria
 	var rival := reglas.otro_equipo(ganador)
 	var centro: Vector2i = reglas._cuarteles.get(rival, Vector2i(-1, -1))
 	if mapa.en_mapa(centro) and mapa.dueno_en(centro) != rival:
@@ -2194,6 +2271,9 @@ func _actualizar_hud() -> void:
 	var texto := "Turno %d · %s\n%d oro · Pob %d/%d   (Rojo %d oro)" % [numero_turno, quien,
 		reglas.creditos.get("azul", 0), reglas.poblacion("azul") if reglas.mapa else 0,
 		reglas.limite_poblacion("azul") if reglas.mapa else 0, reglas.creditos.get("rojo", 0)]
+	var objetivos := _texto_objetivos()
+	if objetivos != "":
+		texto = texto.replace("\n", " · " + objetivos + "\n")
 	hud.mostrar_estado(texto)
 
 
