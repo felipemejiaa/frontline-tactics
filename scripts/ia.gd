@@ -292,7 +292,7 @@ func _usar_habilidades() -> void:
 		if cuenta > mejor_cuenta:
 			mejor_cuenta = cuenta
 			mejor_centro = e.celda
-	# En la Edad Medieval lanza flechas; en la Industrial, bombardea (en la Imperial no hay habilidad de área).
+	# En la Edad Medieval lanza flechas; en la Arcana, lluvia de meteoros (en la Imperial no hay habilidad de área).
 	var area_habilidad := "flechas" if reglas.edad[equipo] == 1 else ("bombardeo" if reglas.edad[equipo] == 3 else "")
 	if area_habilidad != "" and mejor_centro.x >= 0 and reglas.creditos[equipo] >= reglas.precio_habilidad(area_habilidad, equipo) + 1000:
 		if area_habilidad == "flechas":

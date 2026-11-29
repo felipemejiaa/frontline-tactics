@@ -12,12 +12,12 @@ const ANIMACIONES := {
 }
 ## Qué modelo dibuja cada unidad según su edad (si falta el dibujo de una edad se usa la anterior).
 const PERSONAJE_EDAD := {
-	"infanteria": ["caballero", "caballero2", "soldado"],
-	"tanque": ["caballeria", "caballeria2", "tanque"],
+	"infanteria": ["vikingo", "caballero", "dorado"],
+	"tanque": ["jinete", "jinete2", "jinete3"],
 	"artilleria": ["catapulta", "catapulta", "catapulta"],
-	"antiaerea": ["arquero", "arquero2", "fusilero"],
-	"helicoptero": ["dragon", "dragon", "helicoptero"],
-	"torreta": ["torre", "torre", "bunker"],
+	"antiaerea": ["arquero", "ballestero", "mago"],
+	"helicoptero": ["dragon", "dragon", "dragon2"],
+	"torreta": ["torre", "torre", "torre3"],
 }
 ## Ajuste de tamaño de algunos modelos (el caballero se veía grande).
 const AJUSTE_TAMANO := {}

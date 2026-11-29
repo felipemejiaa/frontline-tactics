@@ -922,7 +922,7 @@ func _soltar_bombas(columna: Vector2i, altura: float) -> void:
 			continue
 		var destino := mapa.celda_a_pos(c)
 		var bomba := ColorRect.new()
-		bomba.color = Color(0.15, 0.15, 0.15)
+		bomba.color = Color(1.0, 0.5, 0.1)
 		bomba.size = Vector2(8, 13)
 		bomba.position = Vector2(destino.x - 4, altura)
 		bomba.z_index = 24
@@ -935,7 +935,7 @@ func _soltar_bombas(columna: Vector2i, altura: float) -> void:
 	get_tree().create_timer(0.28).timeout.connect(Sonido.reproducir.bind("explosion", -2.0))
 
 
-## Bomba nuclear: sirena y zona en rojo, cae el misil, destello blanco, onda expansiva y hongo.
+## Cataclismo: alarma y zona en rojo, cae un meteoro gigante, destello, onda expansiva y hongo de humo.
 func animar_nuclear(centro: Vector2i) -> void:
 	await enfocar_celda(centro)
 	var pos := mapa.celda_a_pos(centro)
@@ -954,18 +954,18 @@ func animar_nuclear(centro: Vector2i) -> void:
 	tw.tween_property(zona, "modulate:a", 1.0, 0.3)
 	await get_tree().create_timer(1.8).timeout
 	zona.queue_free()
-	# 2. Cae el misil con su estela de fuego.
+	# 2. Cae un meteoro con su estela de fuego.
 	var misil := Node2D.new()
 	misil.z_index = 26
 	var cuerpo := ColorRect.new()
-	cuerpo.color = Color(0.85, 0.87, 0.9)
-	cuerpo.size = Vector2(12, 40)
-	cuerpo.position = Vector2(-6, -40)
+	cuerpo.color = Color(0.42, 0.22, 0.12)
+	cuerpo.size = Vector2(30, 30)
+	cuerpo.position = Vector2(-15, -30)
 	misil.add_child(cuerpo)
 	var punta := ColorRect.new()
-	punta.color = Color(0.9, 0.15, 0.1)
-	punta.size = Vector2(12, 9)
-	punta.position = Vector2(-6, 0)
+	punta.color = Color(1.0, 0.55, 0.1)
+	punta.size = Vector2(20, 12)
+	punta.position = Vector2(-10, -4)
 	misil.add_child(punta)
 	var estela := CPUParticles2D.new()
 	estela.amount = 30
@@ -1358,7 +1358,7 @@ func _mejorar_centro() -> void:
 	_cerrar_menu()
 
 
-## Nombre de una unidad en la edad actual del equipo (Dragón en la Imperial, Helicóptero en la Industrial).
+## Nombre de una unidad en la edad actual del equipo (Dragón joven en la Imperial, Dragón ancestral en la Arcana).
 func _nombre_tienda(tipo: String) -> String:
 	return Datos.nombre_unidad(tipo, reglas.edad[equipo_actual])
 
@@ -1461,7 +1461,7 @@ func _usar_habilidad(nombre: String) -> void:
 					heridas.append(u.celda)
 			_apuntar(heridas, "Toca la unidad a reparar", _reparar)
 		"bombardeo":
-			_apuntar(_celdas_visibles(), "Bombardeo: toca dónde caerá (7 casillas)", _bombardear.bind("bombardeo"), true, _area_bombardeo.bind("bombardeo"))
+			_apuntar(_celdas_visibles(), "Lluvia de meteoros: toca dónde caerán (7 casillas)", _bombardear.bind("bombardeo"), true, _area_bombardeo.bind("bombardeo"))
 		"marcha":
 			_cerrar_menu()
 			if reglas.usar_marcha(equipo_actual):
@@ -1474,7 +1474,7 @@ func _usar_habilidad(nombre: String) -> void:
 				for x in mapa.ancho:
 					if mapa.se_ve(Vector2i(x, y)):
 						visibles.append(Vector2i(x, y))
-			_apuntar(visibles, "Bomba nuclear: toca el centro (¡también le pega a lo tuyo!)", _lanzar_nuclear, true, reglas.area_nuclear)
+			_apuntar(visibles, "Cataclismo: toca el centro (¡también le pega a lo tuyo!)", _lanzar_nuclear, true, reglas.area_nuclear)
 		"radar":
 			_cerrar_menu()
 			if reglas.usar_radar(equipo_actual):
@@ -1483,17 +1483,9 @@ func _usar_habilidad(nombre: String) -> void:
 				estado = Estado.LIBRE
 		"flechas":
 			_apuntar(_celdas_visibles(), "Lluvia de flechas: toca dónde caerán (7 casillas)", _bombardear.bind("flechas"), true, _area_bombardeo.bind("flechas"))
-		"muralla":
-			_apuntar(_celdas_de_unidades(func(u): return true), "Toca la unidad a proteger", _efecto_en_unidad.bind("muralla"))
-		"aliento":
-			_apuntar(_celdas_de_unidades(func(u): return u.ya_se_movio or u.ya_ataco), "Toca la unidad que vuelve a actuar", _efecto_en_unidad.bind("aliento"))
-		"ascenso":
-			_apuntar(_celdas_de_unidades(func(u): return u.rango < Unidad.MAX_RANGO), "Toca la unidad a ascender", _efecto_en_unidad.bind("ascenso"))
 		"asedio":
 			_apuntar(_celdas_enemigas(), "Fuego de asedio: toca un enemigo", _efecto_en_unidad.bind("asedio"))
-		"paralisis":
-			_apuntar(_celdas_enemigas(), "Parálisis: toca un enemigo", _efecto_en_unidad.bind("paralisis"))
-		"grito", "bendicion", "blindaje", "paracaidistas":
+		"grito", "bendicion":
 			_cerrar_menu()
 			estado = Estado.MOVIENDO
 			await _efecto_global(nombre, equipo_actual)
@@ -1551,7 +1543,7 @@ func _bombardear(centro: Vector2i, nombre := "bombardeo") -> void:
 	estado = Estado.LIBRE
 
 
-## Habilidades que se aplican a una sola unidad (muralla, segundo aliento, ascenso, asedio, parálisis).
+## Habilidades que se aplican a una sola unidad (por ahora solo el fuego de asedio).
 func _efecto_en_unidad(celda: Vector2i, nombre: String) -> void:
 	var u := mapa.unidad_en(celda)
 	if u == null or not reglas.puede_pagar_habilidad(nombre, equipo_actual):
@@ -1562,25 +1554,10 @@ func _efecto_en_unidad(celda: Vector2i, nombre: String) -> void:
 	var texto := ""
 	var ok := false
 	match nombre:
-		"muralla":
-			ok = reglas.usar_muralla(equipo_actual, u)
-			texto = "+%d defensa" % Datos.DEFENSA_MURALLA
-		"aliento":
-			ok = reglas.usar_aliento(equipo_actual, u)
-			texto = "¡Otra vez!"
-			color = Color(1, 0.9, 0.4)
-		"ascenso":
-			ok = reglas.usar_ascenso(equipo_actual, u)
-			texto = "¡Ascenso!"
-			color = Color(1, 0.85, 0.3)
 		"asedio":
 			await _animar_asedio(u)
 			ok = reglas.usar_asedio(equipo_actual, u)
 			texto = ""
-		"paralisis":
-			ok = reglas.usar_paralisis(equipo_actual, u)
-			texto = "Paralizado"
-			color = Color(0.6, 0.8, 1.0)
 	if ok:
 		Sonido.reproducir("captura")
 		Efectos.chispas(mapa, u.position + Vector2(0, -10), 18, 2.5, color, true)
@@ -1590,7 +1567,7 @@ func _efecto_en_unidad(celda: Vector2i, nombre: String) -> void:
 	estado = Estado.LIBRE
 
 
-## Habilidades sin objetivo: grito de guerra, bendición, blindaje y paracaidistas.
+## Habilidades sin objetivo: grito de guerra y bendición.
 func _efecto_global(nombre: String, equipo: String) -> void:
 	var unidades := mapa.unidades_de(equipo)
 	var color := Color(1, 0.9, 0.4)
@@ -1605,17 +1582,6 @@ func _efecto_global(nombre: String, equipo: String) -> void:
 			ok = reglas.usar_bendicion(equipo)
 			texto = "Bendición"
 			color = Color(0.5, 1, 0.6)
-		"blindaje":
-			ok = reglas.usar_blindaje(equipo)
-			texto = "Blindaje"
-			color = Color(0.6, 0.8, 1.0)
-		"paracaidistas":
-			var nuevas := reglas.usar_paracaidistas(equipo)
-			ok = not nuevas.is_empty()
-			unidades = []
-			for n in nuevas:
-				unidades.append(n)
-			texto = "¡Paracaidistas!"
 	if not ok:
 		return
 	Sonido.reproducir("turno")

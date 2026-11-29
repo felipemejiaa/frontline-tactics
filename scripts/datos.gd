@@ -23,8 +23,8 @@ const POBLACION_BASE := 3
 const TOPE_POBLACION := [5, 8, 12]
 ## Descuento al subir de edad si el rival ya va más adelante (para poder alcanzarlo).
 const DESCUENTO_ALCANCE := 0.35
-## Última edad en la que se puede comprar una unidad (la catapulta queda obsoleta en la Industrial).
-const EDAD_MAX_UNIDAD := {"artilleria": 2}
+## Última edad en la que se puede comprar una unidad (vacío: todas siguen disponibles).
+const EDAD_MAX_UNIDAD := {}
 
 ## Vida que recupera una unidad que empieza el turno en un edificio propio.
 const CURACION := 2
@@ -140,7 +140,7 @@ static func pierde_contra(tipo: String) -> Array:
 const EDADES := [
 	{"nombre": "Edad Medieval", "romano": "I", "unidades": ["infanteria", "antiaerea", "tanque"]},
 	{"nombre": "Edad Imperial", "romano": "II", "unidades": ["infanteria", "antiaerea", "tanque", "artilleria", "torreta", "helicoptero"]},
-	{"nombre": "Edad Industrial", "romano": "III", "unidades": ["infanteria", "antiaerea", "tanque", "torreta", "helicoptero"]},
+	{"nombre": "Edad Arcana", "romano": "III", "unidades": ["infanteria", "antiaerea", "tanque", "artilleria", "torreta", "helicoptero"]},
 ]
 
 ## Cada unidad es de la edad en que se compró y no cambia después (lo viejo no se actualiza solo).
@@ -151,12 +151,12 @@ const TIER_PRECIO := [1.0, 1.5, 2.2]
 
 ## Cómo se llama cada unidad en cada edad (la misma ficha, otro aspecto).
 const NOMBRES_POR_EDAD := {
-	"infanteria": ["Caballero", "Caballero de élite", "Soldado"],
-	"tanque": ["Caballería", "Caballería pesada", "Tanque"],
-	"artilleria": ["Catapulta", "Catapulta", "Catapulta"],
-	"antiaerea": ["Arquero", "Ballestero", "Fusilero"],
-	"helicoptero": ["Dragón", "Dragón", "Helicóptero"],
-	"torreta": ["Torre", "Torre", "Búnker"],
+	"infanteria": ["Vikingo", "Caballero", "Caballero dorado"],
+	"tanque": ["Jinete", "Caballería pesada", "Caballería real"],
+	"artilleria": ["Catapulta", "Catapulta", "Catapulta de fuego"],
+	"antiaerea": ["Arquero", "Ballestero", "Mago"],
+	"helicoptero": ["Dragón joven", "Dragón joven", "Dragón ancestral"],
+	"torreta": ["Torre", "Torre", "Torre arcana"],
 }
 
 
@@ -203,40 +203,25 @@ const HABILIDADES := {
 	# ---- Edad Medieval ----
 	"flechas": {"nombre": "Lluvia de flechas", "precio": 1200, "objetivo": "casilla", "edad": 1, "dano": 2,
 		"texto": "2 de daño en un área de 7 casillas (no destruye)"},
-	"muralla": {"nombre": "Muralla", "precio": 1000, "objetivo": "unidad_propia", "edad": 1,
-		"texto": "Una unidad tuya gana +3 de defensa hasta tu próximo turno"},
 	"grito": {"nombre": "Grito de guerra", "precio": 1500, "objetivo": "", "edad": 1,
 		"texto": "Todas tus unidades pegan 25 % más este turno"},
-	"aliento": {"nombre": "Segundo aliento", "precio": 1800, "objetivo": "unidad_usada", "edad": 1,
-		"texto": "Una unidad que ya actuó puede moverse y atacar otra vez"},
 	# ---- Edad Imperial ----
 	"asedio": {"nombre": "Fuego de asedio", "precio": 2000, "objetivo": "enemigo", "edad": 2, "dano": 5,
 		"texto": "5 de daño a un enemigo que veas (no destruye)"},
 	"bendicion": {"nombre": "Bendición", "precio": 2000, "objetivo": "", "edad": 2,
 		"texto": "+2 de vida a todas tus unidades"},
-	"ascenso": {"nombre": "Ascenso", "precio": 2500, "objetivo": "unidad_ascender", "edad": 2,
-		"texto": "Una unidad tuya sube un rango de veteranía"},
-	"paralisis": {"nombre": "Parálisis", "precio": 2200, "objetivo": "enemigo", "edad": 2,
-		"texto": "Un enemigo no puede moverse ni atacar en su próximo turno"},
 	"radar": {"nombre": "Radar", "precio": 1000, "objetivo": "", "solo_niebla": true, "edad": 2,
 		"texto": "Ves todo el mapa durante este turno"},
-	# ---- Edad Industrial ----
-	"bombardeo": {"nombre": "Bombardeo", "precio": 3500, "objetivo": "casilla", "edad": 3, "dano": 3,
+	# ---- Edad Arcana ----
+	"bombardeo": {"nombre": "Lluvia de meteoros", "precio": 3500, "objetivo": "casilla", "edad": 3, "dano": 3,
 		"texto": "3 de daño en un área de 7 casillas (no destruye)"},
-	"blindaje": {"nombre": "Blindaje", "precio": 2500, "objetivo": "", "edad": 3,
-		"texto": "Todas tus unidades ganan +2 de defensa hasta tu próximo turno"},
-	"paracaidistas": {"nombre": "Paracaidistas", "precio": 4000, "objetivo": "", "edad": 3,
-		"texto": "Aparecen 2 soldados gratis junto a tu Centro Urbano (si hay población)"},
-	"nuclear": {"nombre": "Bomba nuclear", "precio": 15000, "objetivo": "casilla", "edad": 3,
+	"nuclear": {"nombre": "Cataclismo", "precio": 15000, "objetivo": "casilla", "edad": 3,
 		"texto": "Destrucción total en un radio de 3 (¡también a lo tuyo!)"},
 }
 ## Bomba nuclear: daño según la distancia al centro (en casillas). Sí puede destruir.
 const RADIO_NUCLEAR := 3.2
 const DANO_NUCLEAR := [[1.0, 10], [2.0, 8], [3.2, 5]]  # [hasta esta distancia, daño]
 const DANO_BOMBARDEO := 3
-const CANTIDAD_PARACAIDISTAS := 2
-const DEFENSA_MURALLA := 3
-const DEFENSA_BLINDAJE := 2
 const BONO_GRITO := 0.25
 const VIDA_BENDICION := 2
 const VIDA_REPARACION := 5

@@ -19,7 +19,7 @@ const LOGROS := [
 	{"id": "urbanista", "nombre": "Urbanista", "texto": "Captura 5 edificios en una sola partida."},
 	{"id": "veterano", "nombre": "Veterano de guerra", "texto": "Sube una unidad a 3 estrellas."},
 	{"id": "golpe_critico", "nombre": "Golpe de suerte", "texto": "Logra un golpe crítico."},
-	{"id": "nuclear", "nombre": "El botón rojo", "texto": "Usa la bomba nuclear."},
+	{"id": "nuclear", "nombre": "El fin del mundo", "texto": "Lanza el Cataclismo."},
 	{"id": "curtido", "nombre": "Curtido", "texto": "Gana 10 partidas."},
 ]
 

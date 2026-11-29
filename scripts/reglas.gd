@@ -532,30 +532,12 @@ func usar_radar(equipo: String) -> bool:
 	return true
 
 
-## Muralla: +3 de defensa para una unidad hasta tu próximo turno.
-func usar_muralla(equipo: String, u: Unidad) -> bool:
-	if not puede_pagar_habilidad("muralla", equipo) or u.equipo != equipo:
-		return false
-	_pagar_habilidad("muralla", equipo)
-	u.bono_def = maxi(u.bono_def, Datos.DEFENSA_MURALLA)
-	return true
-
-
 ## Grito de guerra: todas tus unidades pegan más hasta tu próximo turno.
 func usar_grito(equipo: String) -> bool:
 	if not puede_pagar_habilidad("grito", equipo):
 		return false
 	_pagar_habilidad("grito", equipo)
 	bono_dano[equipo] = Datos.BONO_GRITO
-	return true
-
-
-## Segundo aliento: una unidad que ya actuó vuelve a poder moverse y atacar.
-func usar_aliento(equipo: String, u: Unidad) -> bool:
-	if not puede_pagar_habilidad("aliento", equipo) or u.equipo != equipo or not (u.ya_se_movio or u.ya_ataco):
-		return false
-	_pagar_habilidad("aliento", equipo)
-	u.reiniciar_turno()
 	return true
 
 
@@ -582,66 +564,6 @@ func usar_bendicion(equipo: String) -> bool:
 			u.vida += cura
 			unidad_curada.emit(u, cura)
 	return true
-
-
-## Ascenso: una unidad sube un rango de veteranía.
-func usar_ascenso(equipo: String, u: Unidad) -> bool:
-	if not puede_pagar_habilidad("ascenso", equipo) or u.equipo != equipo or u.rango >= Unidad.MAX_RANGO:
-		return false
-	_pagar_habilidad("ascenso", equipo)
-	u.rango += 1
-	return true
-
-
-## Parálisis: el enemigo pierde su próximo turno (se aplica cuando le toca).
-func usar_paralisis(equipo: String, objetivo: Unidad) -> bool:
-	if not puede_pagar_habilidad("paralisis", equipo) or objetivo.equipo == equipo:
-		return false
-	_pagar_habilidad("paralisis", equipo)
-	objetivo.paralizada = true
-	objetivo.modulate = Color(0.6, 0.8, 1.0)
-	return true
-
-
-## Blindaje: todas tus unidades ganan defensa hasta tu próximo turno.
-func usar_blindaje(equipo: String) -> bool:
-	if not puede_pagar_habilidad("blindaje", equipo):
-		return false
-	_pagar_habilidad("blindaje", equipo)
-	for u in mapa.unidades_de(equipo):
-		u.bono_def = maxi(u.bono_def, Datos.DEFENSA_BLINDAJE)
-	return true
-
-
-## Casillas libres junto al Centro Urbano donde pueden caer los paracaidistas.
-func celdas_paracaidistas(equipo: String) -> Array[Vector2i]:
-	var lista: Array[Vector2i] = []
-	var cuartel := mapa.buscar_edificio("cuartel", equipo)
-	if not mapa.en_mapa(cuartel):
-		return lista
-	for c in Hex.en_radio(cuartel, 2):
-		if mapa.en_mapa(c) and mapa.unidad_en(c) == null and mapa.terreno_en(c) in ["llanura", "bosque", "cuartel", "base", "ciudad"]:
-			lista.append(c)
-	return lista
-
-
-## Paracaidistas: aparecen soldados gratis (respetando la población). Devuelve las unidades creadas.
-func usar_paracaidistas(equipo: String) -> Array[Unidad]:
-	var nuevas: Array[Unidad] = []
-	if not puede_pagar_habilidad("paracaidistas", equipo):
-		return nuevas
-	var libres := celdas_paracaidistas(equipo)
-	if libres.is_empty() or poblacion(equipo) >= limite_poblacion(equipo):
-		return nuevas
-	_pagar_habilidad("paracaidistas", equipo)
-	for c in libres:
-		if nuevas.size() >= Datos.CANTIDAD_PARACAIDISTAS or poblacion(equipo) >= limite_poblacion(equipo):
-			break
-		var u := mapa.crear_unidad("infanteria", equipo, c)
-		u.edad = edad[equipo]
-		marcar_lista(u)
-		nuevas.append(u)
-	return nuevas
 
 
 # ---------------- EDADES ----------------
