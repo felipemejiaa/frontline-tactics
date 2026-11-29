@@ -11,7 +11,11 @@ const EFECTOS := ["clic", "disparo", "canon", "explosion", "golpe", "paso", "sel
 	"espada", "flecha", "fuego", "lluvia_flechas", "coro", "tambores", "meteoro", "trueno", "curacion"]
 ## Volumen de la música respecto a los efectos.
 const VOLUMEN_MUSICA := -11.0
-const CANALES := 8  # cuántos sonidos pueden sonar a la vez
+const CANALES := 12  # cuántos sonidos pueden sonar a la vez
+## Todos los efectos suenan un poco más bajo para que, al sumarse, no saturen.
+const VOLUMEN_EFECTOS := -3.0
+## El mismo sonido no se repite antes de estos milisegundos (evita que se amontonen).
+const ESPERA_REPETIR := 60
 
 ## Se cambia desde la pantalla de ajustes (el volumen está en Config.volumen).
 static var activado := true
@@ -26,6 +30,7 @@ var _canales: Array[AudioStreamPlayer] = []
 var _siguiente := 0
 var _musica: AudioStreamPlayer
 var _musica_pedida := false
+var _ultimo := {}  # sonido → cuándo sonó por última vez (ms)
 
 
 ## Crea el reproductor si todavía no existe.
@@ -87,6 +92,7 @@ func _init() -> void:
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	_poner_limitador()
 	# Todos los botones hacen "clic": los que ya existen y los que se creen después.
 	_conectar_botones(get_tree().root)
 	get_tree().node_added.connect(_conectar_boton)
@@ -104,13 +110,36 @@ func _actualizar_musica() -> void:
 		_musica.stop()
 
 
+## Un limitador en la salida: si varios sonidos fuertes coinciden, baja el volumen
+## en vez de recortar la onda (eso es lo que suena como un chillido).
+func _poner_limitador() -> void:
+	for i in AudioServer.get_bus_effect_count(0):
+		if AudioServer.get_bus_effect(0, i) is AudioEffectHardLimiter:
+			return
+	var lim := AudioEffectHardLimiter.new()
+	lim.ceiling_db = -1.0
+	lim.pre_gain_db = 0.0
+	AudioServer.add_bus_effect(0, lim)
+
+
 func _reproducir(nombre: String, volumen_db: float) -> void:
 	if not activado or Config.volumen <= 0.001 or not is_inside_tree() or not _sonidos.has(nombre):
 		return
-	var p := _canales[_siguiente]
-	_siguiente = (_siguiente + 1) % CANALES
+	var ahora := Time.get_ticks_msec()
+	if ahora - int(_ultimo.get(nombre, -100000)) < ESPERA_REPETIR:
+		return
+	_ultimo[nombre] = ahora
+	# Primero un canal libre; si todos suenan, se corta el más viejo.
+	var p: AudioStreamPlayer = null
+	for c in _canales:
+		if not c.playing:
+			p = c
+			break
+	if p == null:
+		p = _canales[_siguiente]
+		_siguiente = (_siguiente + 1) % CANALES
 	p.stream = _sonidos[nombre]
-	p.volume_db = volumen_db + linear_to_db(Config.volumen)
+	p.volume_db = VOLUMEN_EFECTOS + volumen_db + linear_to_db(Config.volumen)
 	p.pitch_scale = randf_range(0.95, 1.05)  # pequeña variación para que no suene repetitivo
 	p.play()
 

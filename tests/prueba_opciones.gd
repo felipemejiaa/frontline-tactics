@@ -64,8 +64,12 @@ func _initialize() -> void:
 	await process_frame
 	Config.volumen = 0.5
 	Sonido.reproducir("clic")
-	var canal: AudioStreamPlayer = Sonido._yo._canales[(Sonido._yo._siguiente + Sonido.CANALES - 1) % Sonido.CANALES]
-	revisar(absf(canal.volume_db - linear_to_db(0.5)) < 0.01, "con volumen 50%% el sonido baja %.1f dB" % canal.volume_db)
+	var canal: AudioStreamPlayer = null
+	for c in Sonido._yo._canales:
+		if c.stream == Sonido._yo._sonidos["clic"]:
+			canal = c
+	var esperado := Sonido.VOLUMEN_EFECTOS + linear_to_db(0.5)
+	revisar(canal != null and absf(canal.volume_db - esperado) < 0.01, "con volumen 50%% el sonido baja %.1f dB" % (canal.volume_db if canal else 0.0))
 	Config.volumen = 0.0
 	var antes: int = Sonido._yo._siguiente
 	Sonido.reproducir("clic")

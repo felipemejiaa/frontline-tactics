@@ -70,6 +70,10 @@ var _arrastrando := false
 var _inicio_toque := Vector2.ZERO
 var _tiempo_presion := 0.0
 var _presion_larga_hecha := false
+## Dedos que tocan la pantalla ahora (índice → posición), para el pellizco con dos dedos.
+var _dedos := {}
+var _pellizco_dist := 0.0
+var _pellizco_medio := Vector2.ZERO
 
 
 func _ready() -> void:
@@ -404,6 +408,23 @@ func _en_pantalla(celda: Vector2i) -> Vector2:
 ## así que esto funciona igual en el PC y en el celular.
 ## Arrastrar el dedo mueve la cámara; un toque corto selecciona.
 func _unhandled_input(event: InputEvent) -> void:
+	# Pellizco con dos dedos: Android no manda gestos de zoom, solo los toques de cada dedo.
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			_dedos[event.index] = event.position
+		else:
+			_dedos.erase(event.index)
+		_pellizco_dist = 0.0
+		if _dedos.size() >= 2:
+			# Con dos dedos ya no es un toque ni un arrastre de un dedo.
+			_arrastrando = true
+			_presion_larga_hecha = true
+		return
+	if event is InputEventScreenDrag:
+		_dedos[event.index] = event.position
+		if _dedos.size() >= 2:
+			_pellizcar()
+		return
 	if event is InputEventMagnifyGesture:
 		cambiar_zoom(event.factor)
 		return
@@ -425,6 +446,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_toque_en_pantalla(event.position)
 			_presionado = false
 	elif event is InputEventMouseMotion and _presionado:
+		if _dedos.size() >= 2:
+			return  # el pellizco ya mueve la cámara
 		if not _arrastrando and event.position.distance_to(_inicio_toque) > UMBRAL_ARRASTRE:
 			_arrastrando = true
 		if _arrastrando:
@@ -436,10 +459,29 @@ const ZOOM_MAX := 2.0
 
 
 ## Acerca o aleja la cámara (rueda del ratón o pellizco en el celular).
-func cambiar_zoom(factor: float) -> void:
-	var z := clampf(camara.zoom.x * factor, ZOOM_MIN, ZOOM_MAX)
+## Si se da un punto de la pantalla, lo que está bajo ese punto se queda quieto.
+func cambiar_zoom(factor: float, foco := Vector2(-1, -1)) -> void:
+	var antes := camara.zoom.x
+	var z := clampf(antes * factor, ZOOM_MIN, ZOOM_MAX)
 	camara.zoom = Vector2(z, z)
+	if foco.x >= 0.0:
+		var desde_centro := foco - get_viewport_rect().size / 2.0
+		camara.position += desde_centro * (1.0 / antes - 1.0 / z)
 	camara.position = _limitar_camara(camara.position)
+
+
+## Dos dedos: separarlos acerca, juntarlos aleja y moverlos juntos desplaza el mapa.
+func _pellizcar() -> void:
+	var claves := _dedos.keys()
+	var a: Vector2 = _dedos[claves[0]]
+	var b: Vector2 = _dedos[claves[1]]
+	var dist := a.distance_to(b)
+	var medio := (a + b) / 2.0
+	if _pellizco_dist > 1.0 and dist > 1.0:
+		camara.position -= (medio - _pellizco_medio) / camara.zoom.x
+		cambiar_zoom(dist / _pellizco_dist, medio)
+	_pellizco_dist = dist
+	_pellizco_medio = medio
 
 
 func _toque_en_pantalla(pos: Vector2) -> void:
