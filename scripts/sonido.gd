@@ -109,8 +109,7 @@ func _init() -> void:
 	add_child(_musica)
 
 
-## Música de fondo descargada (carpeta assets/musica/, no se sube al repositorio porque
-## su licencia no lo permite claramente). Si está, suena una pista tras otra al azar.
+## Música de fondo (carpeta assets/musica/, pistas CC0). Suena una pista tras otra al azar.
 const CARPETA_MUSICA := "res://assets/musica/"
 var _pistas: Array[String] = []
 var _ultima := ""

@@ -39,6 +39,12 @@ Recortados, nivelados y pasados a OGG con `herramientas/preparar_sonidos.py`.
 
 Los cráteres (`arte/naturaleza/crater*.png`) se generaron con código para este juego.
 
-## Música de fondo (no incluida en el repositorio)
+## Música de fondo (CC0)
 
-[Free Fantasy Medieval Ambient Music Pack](https://alkakrab.itch.io/free-fantasy-medieval-ambient-music-pack) de **alkakrab**: gratis para uso comercial, pero sin una licencia que permita subir los archivos a un repositorio público. Por eso `assets/musica/` está en `.gitignore`: cada quien la descarga, la pasa a OGG (mono, calidad 3, volumen nivelado) y la pone en esa carpeta. Si no está, el juego usa la música sintetizada.
+| Pista | Autor | Licencia |
+|---|---|---|
+| [Medieval: Kings Feast](https://opengameart.org/content/medieval-kings-feast) | RandomMind | CC0 |
+| [Medieval: The Bards Tale](https://opengameart.org/content/medieval-the-bards-tale) | RandomMind | CC0 |
+| [War Theme](https://opengameart.org/content/war-theme) (versión 2) | Spring Spring | CC0 |
+
+Pasadas a OGG mono con el volumen nivelado. Suenan al azar, una tras otra.
