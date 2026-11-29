@@ -49,6 +49,7 @@ El número es cuántos puntos de movimiento gasta entrar a esa casilla.
 - **Críticos:** 10 % (+5 % por estrella) de hacer x1.5 de daño. Tres sonidos: golpe, crítico y unidad destruida.
 - **Ataques:** los cuerpo a cuerpo dan un espadazo; arquero (flecha en arco), ballestero (virote), mago (bola de fuego), catapulta (roca, de fuego en la Arcana), torre (flecha o rayo arcano) y dragón (aliento de fuego) lanzan su proyectil.
 - **Habilidades con animación grande:** primero sale el cartel y después la acción: flechas y bola de fuego que salen del Centro Urbano (la cámara las sigue), círculo mágico de la Curación, lluvia real de flechas que se clavan, haces de luz de la Bendición, el general que grita en la Marcha forzada, cielo oscuro y meteoros, y el Cataclismo.
+- **Mapa limpio:** las reglas siguen siendo de casillas hexagonales, pero el mapa se dibuja como un terreno continuo: pasto con manchas y pinceladas, bosques tupidos, colinas de roca, lagos con orilla de arena y caminos de tierra que unen los edificios. La cuadrícula solo aparece al seleccionar una unidad. Los árboles que tapan una unidad se vuelven transparentes.
 - **Movimiento:** cada unidad camina casilla por casilla con un rebote y polvo en cada paso (a pie más lento, a caballo más rápido). Alcance por turno según velocidades históricas de marcha: caballería 6, vikingo y arquero 3, catapulta 2, voladores 6.
 - **Sonido medieval:** la música (laúd, flauta, tambor y zanfona), los cuernos, tambores, coros y el arco se sintetizan con `herramientas/generar_sonidos.py`. Golpes, espadas, pasos, monedas, fuego, explosiones, rayos y curación son grabaciones CC0 preparadas con `herramientas/preparar_sonidos.py` (varias variantes por efecto, sin graves que saturen el parlante del celular).
 - **Edades del Centro Urbano** (Tienda → Subir de edad: Imperial 6000 de oro, Arcana 14000). Se empieza con 1000 de oro y cada edificio da 200 por turno. Cada edad desbloquea unidades y **cada unidad conserva la edad en que se compró**: la Imperial pega x1.4 y recibe x0.75, la Arcana pega x1.9 y recibe x0.55, y cuestan 1.5x y 2.2x. **Medieval:** vikingo, jinete, arquero. **Imperial:** caballero, caballería pesada, ballestero, catapulta, torre y grifo. **Arcana:** caballero dorado, caballería real, mago, catapulta de fuego (negra con herrajes de oro y bola encendida), torre arcana y dragón ancestral (obsidiana con cuernos de oro y ojos de fuego). Los edificios cambian de aspecto con la edad: el Centro Urbano es una torre blanca que crece en 3 fases (Ultimate Fantasy RTS). La moneda es el oro.
@@ -65,7 +66,7 @@ El número es cuántos puntos de movimiento gasta entrar a esa casilla.
 - **Logros y estadísticas** (menú principal): 13 logros y las estadísticas de todas tus partidas. No cuentan el tutorial ni las partidas con el truco del dinero.
 - **Halo:** lo que brilla es lo que todavía puedes usar (unidades y el lugar donde comprar). Antes de pasar turno, el juego avisa si quedan cosas por hacer.
 - **Tienda:** cada unidad y habilidad tiene su ficha (contra quién es fuerte o débil y cuánto daño hace, con crítico) antes de comprar.
-- **Habilidades de área** (flechas, bombardeo y nuclear): el primer toque muestra el área y el daño; otro toque en la misma casilla la lanza.
+- **Habilidades de área** (flechas, meteoros y Cataclismo): el primer toque muestra el área y el daño; otro toque en la misma casilla la lanza.
 - **Cómo jugar:** tutorial interactivo paso a paso (`scripts/tutorial.gd`).
 
 ## Estructura
@@ -87,11 +88,12 @@ scripts/game_map.gd     Mapa, edificios y dueños, posiciones de las unidades y 
 scripts/generador_mapa.gd  Mapas aleatorios simétricos (32×26) con aldeas
 scripts/unidad.gd       Una unidad: tipo, equipo, vida, si ya se movió
 scripts/resaltado.gd    Dibuja las casillas resaltadas y el cursor
+scripts/paisaje.gd      Mapa limpio: suelo continuo (suelo.gdshader) y vegetación; árboles transparentes si tapan una unidad
 scripts/main.gd         Toques en pantalla, selección y movimiento
 scripts/ia.gd           IA del enemigo (ataca, captura y compra)
 scripts/reglas.gd       Reglas: créditos, compra, combate, captura y victoria
 tests/                  Prueba automática del movimiento
-arte/                       Casillas, edificios y unidades prerrenderizados (ver CREDITOS.md)
+arte/                       Edificios, unidades y vegetación prerrenderizados (ver CREDITOS.md)
 ui/                         Tema de madera y pergamino y tipografía (ver CREDITOS.md)
 ```
 

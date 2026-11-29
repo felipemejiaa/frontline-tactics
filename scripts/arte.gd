@@ -35,12 +35,7 @@ static func tile(nombre: String) -> Texture2D:
 	return _tiles[nombre]
 
 
-## Textura base de una casilla (pasto o agua).
-static func base_de(terreno: String) -> Texture2D:
-	return tile("agua" if terreno == "agua" else "hierba")
-
-
-## Decoración que va encima (árboles, montañas, edificios) o null.
+## Dibujo de un edificio (Centro Urbano, cuartel o aldea) según su dueño y edad, o null.
 static func _con_edad(prefijo: String, respaldo: String, color: String) -> String:
 	if ResourceLoader.exists("res://arte/tiles/%s%s.png" % [prefijo, color]):
 		return prefijo + color
@@ -50,8 +45,6 @@ static func _con_edad(prefijo: String, respaldo: String, color: String) -> Strin
 static func deco_de(terreno: String, celda: Vector2i, dueno: String, edad := 1) -> Texture2D:
 	var variante := (celda.x * 7 + celda.y * 13) % 2
 	match terreno:
-		"bosque": return tile("bosque_a" if variante == 0 else "bosque_b")
-		"montana": return tile("montana" if variante == 0 else "montana_b")
 		"centro":
 			var color: String = COLOR_EDIFICIO.get(dueno, "yellow")
 			var nombre := "edif_castle%s_%s" % ["" if edad <= 1 else str(edad), color]

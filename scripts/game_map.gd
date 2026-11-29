@@ -63,9 +63,9 @@ var visible_ahora := {}
 var _capa_niebla := CapaNiebla.new()
 ## Decoraciones ordenadas por altura (celda -> Sprite2D).
 var _decos := {}
-var _aguas: Array[Sprite2D] = []
-var _material_agua: ShaderMaterial = Ambiente.material_agua()
 var _nubes: Ambiente.Nubes = null
+## Suelo continuo y vegetación (el mapa "limpio", sin cuadrícula).
+var paisaje := Paisaje.new()
 
 
 func _ready() -> void:
@@ -82,6 +82,8 @@ func _ready() -> void:
 	_capa_niebla.mapa = self
 	_capa_niebla.z_index = 6
 	add_child(_capa_niebla)
+	paisaje.mapa = self
+	add_child(paisaje)
 
 
 static func letra_a_terreno(letra: String) -> String:
@@ -129,6 +131,8 @@ func cargar_desde_texto(lineas: Array) -> void:
 				duenos[Vector2i(x, y)] = dueno
 		terrenos.append(fila)
 	_refrescar_decoraciones()
+	paisaje.construir()
+	paisaje.actualizar_transparencias()
 	if _nubes == null:
 		_nubes = Ambiente.Nubes.new()
 		_nubes.z_index = 4
@@ -240,6 +244,7 @@ func crear_unidad(tipo: String, equipo: String, celda: Vector2i) -> Unidad:
 	unidades[celda] = u
 	if tipo == "muro":
 		actualizar_muros(celda)
+	paisaje.actualizar_transparencias()
 	return u
 
 
@@ -280,6 +285,7 @@ func mover_registro(u: Unidad, destino: Vector2i) -> void:
 	unidades.erase(u.celda)
 	u.celda = destino
 	unidades[destino] = u
+	paisaje.actualizar_transparencias()
 
 
 func eliminar_unidad(u: Unidad) -> void:
@@ -287,6 +293,7 @@ func eliminar_unidad(u: Unidad) -> void:
 	u.morir()
 	if u.tipo == "muro":
 		actualizar_muros(u.celda)
+	paisaje.actualizar_transparencias()
 
 
 # ---------------------------------------------------------------- movimiento
@@ -354,44 +361,12 @@ func camino_hasta(alcance: Dictionary, destino: Vector2i) -> Array[Vector2i]:
 
 # ---------------------------------------------------------------- dibujo
 
-func _draw() -> void:
-	if terrenos.is_empty():
-		return
-	for y in alto:
-		for x in ancho:
-			var celda := Vector2i(x, y)
-			if terreno_en(celda) == "agua":
-				continue   # el agua son sprites aparte, con brillo animado
-			var tex := Arte.base_de(terreno_en(celda))
-			draw_set_transform(Hex.centro(celda), 0.0, Vector2.ONE * Arte.ESC)
-			var v := 0.94 + 0.06 * fposmod(sin(celda.x * 12.9898 + celda.y * 78.233) * 43758.5453, 1.0)
-			draw_texture(tex, -Arte.ANCLA_TILE, Color(v, v, v))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-
-## Crea (o actualiza) las imágenes que se ordenan por altura: árboles, montañas y edificios.
+## Crea (o actualiza) los edificios, que se ordenan por altura con las unidades.
+## (El suelo, los árboles y las rocas los dibuja el Paisaje.)
 func _refrescar_decoraciones() -> void:
 	for c in _decos:
 		_decos[c].queue_free()
 	_decos.clear()
-	for s in _aguas:
-		s.queue_free()
-	_aguas.clear()
-	for y in alto:
-		for x in ancho:
-			var c := Vector2i(x, y)
-			if terreno_en(c) != "agua":
-				continue
-			var a := Sprite2D.new()
-			a.texture = Arte.tile("agua")
-			a.centered = false
-			a.offset = -Arte.ANCLA_TILE
-			a.scale = Vector2.ONE * Arte.ESC
-			a.position = Hex.centro(c)
-			a.material = _material_agua
-			a.z_index = -1
-			add_child(a)
-			_aguas.append(a)
 	for y in alto:
 		for x in ancho:
 			var celda := Vector2i(x, y)

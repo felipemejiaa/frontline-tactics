@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://crrvq5r3tb6np"
-path="res://.godot/imported/edif_home_B_green.png-17803a72c491212f5e35fb7afe8afd8f.ctex"
+uid="uid://genl5basdw7k"
+path="res://.godot/imported/alto.png-3cdbedfcb852d6719b4c2cce45c23b6c.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://arte/tiles/edif_home_B_green.png"
-dest_files=["res://.godot/imported/edif_home_B_green.png-17803a72c491212f5e35fb7afe8afd8f.ctex"]
+source_file="res://arte/naturaleza/alto.png"
+dest_files=["res://.godot/imported/alto.png-3cdbedfcb852d6719b4c2cce45c23b6c.ctex"]
 
 [params]
 
@@ -21,7 +21,7 @@ compress/lossy_quality=0.7
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dp3i0ltk6yhpf"
-path="res://.godot/imported/edif_tower_A_yellow.png-667a72fc814d697f39f8c78755877f2a.ctex"
+uid="uid://6y5xf04sjb65"
+path="res://.godot/imported/suelo.png-3f43fa6b734af94437f7ac239b4982e2.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://arte/tiles/edif_tower_A_yellow.png"
-dest_files=["res://.godot/imported/edif_tower_A_yellow.png-667a72fc814d697f39f8c78755877f2a.ctex"]
+source_file="res://arte/naturaleza/suelo.png"
+dest_files=["res://.godot/imported/suelo.png-3f43fa6b734af94437f7ac239b4982e2.ctex"]
 
 [params]
 
@@ -21,7 +21,7 @@ compress/lossy_quality=0.7
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

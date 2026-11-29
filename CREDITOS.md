@@ -4,13 +4,14 @@ Las imágenes de la carpeta `arte/` son renders (hechos con Godot) de modelos 3D
 
 | Qué | Autor | Licencia |
 |---|---|---|
-| Casillas hexagonales, edificios, árboles y montañas (Medieval Hexagon Pack) | [KayKit](https://kaylousberg.itch.io) (Kay Lousberg) | CC0 |
+| Árboles, pinos, rocas, arbustos, pasto, flores, hongos y piedras del camino (Stylized Nature MegaKit) | [Quaternius](https://quaternius.com) | CC0 |
+| Casas de las aldeas y cuarteles, armadas con piezas del Medieval Village MegaKit | [Quaternius](https://quaternius.com) | CC0 |
 | Armas de los personajes (KayKit Adventurers) | KayKit | CC0 |
 | Reliquias (cáliz y altar) y postes de piedra de los muros (KayKit Dungeon Pack) | KayKit | CC0 |
 | Animaciones de los personajes (Character Animations) | KayKit | CC0 |
 | Vikingo, caballero, caballero dorado, arquera, ballestero y mago (Modular/Characters pack), dragón y caballo (Animated Monster Pack, Farm Animals), águila del grifo (Animal Pack Vol.2) | [Quaternius](https://quaternius.com) | CC0 |
 | Catapulta (Castle Kit) | [Kenney](https://kenney.nl) | CC0 |
-| Centro Urbano en 3 fases, muros y edificios de las edades II y III (Ultimate Fantasy RTS) | [Quaternius](https://quaternius.com) | CC0 |
+| Centro Urbano en 3 fases y muros (Ultimate Fantasy RTS) | [Quaternius](https://quaternius.com) | CC0 |
 
 CC0 no exige dar crédito, pero se agradece igual.
 

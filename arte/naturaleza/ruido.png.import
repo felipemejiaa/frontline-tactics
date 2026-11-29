@@ -2,16 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dc1xxhr2mt50y"
-path="res://.godot/imported/edif_market_green.png-7e362815a2d678448af2826157b6bfc6.ctex"
+uid="uid://dmsur5csngott"
+path="res://.godot/imported/ruido.png-2c375037960c8ecccf92c2ffec1a8ef4.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://arte/tiles/edif_market_green.png"
-dest_files=["res://.godot/imported/edif_market_green.png-7e362815a2d678448af2826157b6bfc6.ctex"]
+source_file="res://arte/naturaleza/ruido.png"
+dest_files=["res://.godot/imported/ruido.png-2c375037960c8ecccf92c2ffec1a8ef4.ctex"]
 
 [params]
 
@@ -21,7 +21,7 @@ compress/lossy_quality=0.7
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=true
+mipmaps/generate=false
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

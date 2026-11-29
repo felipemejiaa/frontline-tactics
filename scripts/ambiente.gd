@@ -1,7 +1,7 @@
 class_name Ambiente
 extends RefCounted
 ## Luz y suavizado: corrección de color con viñeta (encima del mapa, debajo de los menús),
-## sombras suaves bajo las unidades, sombras de nubes y brillo en el agua.
+## sombras suaves bajo las unidades y sombras de nubes. (El agua la dibuja el suelo del Paisaje.)
 
 const SHADER_PANTALLA := """
 shader_type canvas_item;
@@ -21,19 +21,6 @@ void fragment() {
 }
 """
 
-const SHADER_AGUA := """
-shader_type canvas_item;
-uniform vec2 origen = vec2(0.0);
-void fragment() {
-	vec4 c = texture(TEXTURE, UV);
-	vec2 p = UV * 14.0;
-	float onda = sin(p.x * 1.7 + TIME * 1.3 + sin(p.y * 1.1 + TIME * 0.7) * 1.4) * sin(p.y * 2.1 - TIME * 0.9 + p.x * 0.6);
-	float brillo = smoothstep(0.55, 0.95, onda);
-	c.rgb += vec3(0.55, 0.75, 0.9) * brillo * 0.22 * c.a;
-	c.rgb *= 1.0 + 0.04 * sin(TIME * 0.8 + UV.x * 6.0);
-	COLOR = c;
-}
-"""
 
 static var _sombra: Texture2D = null
 static var _nube: Texture2D = null
@@ -54,14 +41,6 @@ static func capa_de_color(padre: Node) -> CanvasLayer:
 	capa.add_child(r)
 	padre.add_child(capa)
 	return capa
-
-
-static func material_agua() -> ShaderMaterial:
-	var sh := Shader.new()
-	sh.code = SHADER_AGUA
-	var mat := ShaderMaterial.new()
-	mat.shader = sh
-	return mat
 
 
 ## Mancha suave y redonda (para sombras y nubes).
