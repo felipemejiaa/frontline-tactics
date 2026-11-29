@@ -50,6 +50,9 @@ var visible_ahora := {}
 var _capa_niebla := CapaNiebla.new()
 ## Decoraciones ordenadas por altura (celda -> Sprite2D).
 var _decos := {}
+var _aguas: Array[Sprite2D] = []
+var _material_agua: ShaderMaterial = Ambiente.material_agua()
+var _nubes: Ambiente.Nubes = null
 
 
 func _ready() -> void:
@@ -110,6 +113,14 @@ func cargar_desde_texto(lineas: Array) -> void:
 				duenos[Vector2i(x, y)] = dueno
 		terrenos.append(fila)
 	_refrescar_decoraciones()
+	if _nubes == null:
+		_nubes = Ambiente.Nubes.new()
+		_nubes.z_index = 4
+		add_child(_nubes)
+	for s in _nubes._lista:
+		s.queue_free()
+	_nubes._lista.clear()
+	_nubes.iniciar(Hex.tamano_mapa(ancho, alto))
 	queue_redraw()
 	_marcas.queue_redraw()
 	_capa_peligro.queue_redraw()
@@ -297,9 +308,12 @@ func _draw() -> void:
 	for y in alto:
 		for x in ancho:
 			var celda := Vector2i(x, y)
+			if terreno_en(celda) == "agua":
+				continue   # el agua son sprites aparte, con brillo animado
 			var tex := Arte.base_de(terreno_en(celda))
 			draw_set_transform(Hex.centro(celda), 0.0, Vector2.ONE * Arte.ESC)
-			draw_texture(tex, -Arte.ANCLA_TILE)
+			var v := 0.94 + 0.06 * fposmod(sin(celda.x * 12.9898 + celda.y * 78.233) * 43758.5453, 1.0)
+			draw_texture(tex, -Arte.ANCLA_TILE, Color(v, v, v))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
@@ -308,6 +322,24 @@ func _refrescar_decoraciones() -> void:
 	for c in _decos:
 		_decos[c].queue_free()
 	_decos.clear()
+	for s in _aguas:
+		s.queue_free()
+	_aguas.clear()
+	for y in alto:
+		for x in ancho:
+			var c := Vector2i(x, y)
+			if terreno_en(c) != "agua":
+				continue
+			var a := Sprite2D.new()
+			a.texture = Arte.tile("agua")
+			a.centered = false
+			a.offset = -Arte.ANCLA_TILE
+			a.scale = Vector2.ONE * Arte.ESC
+			a.position = Hex.centro(c)
+			a.material = _material_agua
+			a.z_index = -1
+			add_child(a)
+			_aguas.append(a)
 	for y in alto:
 		for x in ancho:
 			var celda := Vector2i(x, y)

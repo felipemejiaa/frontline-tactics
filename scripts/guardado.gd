@@ -34,6 +34,7 @@ static func capturar(main: Node) -> Dictionary:
 		"creditos": reglas.creditos.duplicate(),
 		"usos_habilidad": reglas.usos_habilidad.duplicate(true),
 		"vida_centro": reglas.vida_centro.duplicate(),
+		"edad": reglas.edad.duplicate(),
 		"estadisticas": reglas.estadisticas.duplicate(true),
 		"duenos": [],
 		"unidades": [],
@@ -48,7 +49,7 @@ static func capturar(main: Node) -> Dictionary:
 		datos["duenos"].append([c.x, c.y, mapa.duenos[c]])
 	for u in mapa.unidades.values():
 		datos["unidades"].append({"tipo": u.tipo, "equipo": u.equipo, "x": u.celda.x, "y": u.celda.y,
-			"vida": u.vida, "rango": u.rango, "movio": u.ya_se_movio, "ataco": u.ya_ataco, "bono": u.bono_mov})
+			"vida": u.vida, "rango": u.rango, "movio": u.ya_se_movio, "ataco": u.ya_ataco, "bono": u.bono_mov, "def": u.bono_def, "paral": u.paralizada})
 	for c in reglas._captura:
 		var u := mapa.unidad_en(c)
 		if u != null:
@@ -109,6 +110,7 @@ static func aplicar(main: Node, datos: Dictionary) -> void:
 	for e in Reglas.EQUIPOS:
 		reglas.creditos[e] = int(datos["creditos"].get(e, 0))
 		reglas.vida_centro[e] = int(datos.get("vida_centro", {}).get(e, Datos.VIDA_CENTRO))
+		reglas.edad[e] = clampi(int(datos.get("edad", {}).get(e, 1)), 1, Datos.EDAD_MAX)
 		var usos: Dictionary = datos.get("usos_habilidad", {}).get(e, {})
 		reglas.usos_habilidad[e] = {}
 		for nombre in usos:
@@ -131,7 +133,12 @@ static func aplicar(main: Node, datos: Dictionary) -> void:
 		u.ya_se_movio = bool(d.get("movio", false))
 		u.ya_ataco = bool(d.get("ataco", false))
 		u.bono_mov = int(d.get("bono", 0))
-		u.marcar_usada(u.ya_se_movio and u.ya_ataco)
+		u.bono_def = int(d.get("def", 0))
+		u.paralizada = bool(d.get("paral", false))
+		if u.paralizada:
+			u.modulate = Color(0.6, 0.8, 1.0)
+		if not u.paralizada:
+			u.marcar_usada(u.ya_se_movio and u.ya_ataco)
 	for c in datos.get("captura", []):
 		var celda := Vector2i(int(c[0]), int(c[1]))
 		reglas._captura[celda] = int(c[2])

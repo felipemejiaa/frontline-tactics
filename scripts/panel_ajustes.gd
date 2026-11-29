@@ -1,13 +1,12 @@
 class_name PanelAjustes
 extends ColorRect
-## Pantalla de ajustes: sonido, volumen, vibración y cinemáticas.
+## Pantalla de ajustes: sonido, volumen, y vibración.
 ## Se usa tanto en el menú principal como en la pausa. Lo que se cambia se guarda en el teléfono.
 
 signal cerrado
 
 var _boton_sonido: Button
 var _boton_vibracion: Button
-var _boton_cinematicas: Button
 var _etiqueta_volumen: Label
 var _deslizador: HSlider
 
@@ -46,7 +45,6 @@ func _init() -> void:
 	_deslizador.drag_ended.connect(func(_cambio): _guardar_con_ejemplo())
 	lista.add_child(_deslizador)
 	_boton_vibracion = _boton(lista, _alternar_vibracion)
-	_boton_cinematicas = _boton(lista, _alternar_cinematicas)
 	var volver := _boton(lista, cerrar)
 	volver.text = "Volver"
 
@@ -78,7 +76,6 @@ func cerrar() -> void:
 func actualizar() -> void:
 	_boton_sonido.text = "Sonido: " + ("Sí" if Sonido.activado else "No")
 	_boton_vibracion.text = "Vibración: " + ("Sí" if Config.vibracion else "No")
-	_boton_cinematicas.text = "Cinemáticas: " + ("Sí" if Cinematica.activadas else "No")
 	_deslizador.set_value_no_signal(roundf(Config.volumen * 100.0))
 	_etiqueta_volumen.text = "Volumen: %d%%" % roundi(Config.volumen * 100.0)
 
@@ -106,8 +103,3 @@ func _alternar_vibracion() -> void:
 	actualizar()
 	Sonido.vibrar("critico")  # un ejemplo para sentirla
 
-
-func _alternar_cinematicas() -> void:
-	Cinematica.activadas = not Cinematica.activadas
-	Config.guardar()
-	actualizar()

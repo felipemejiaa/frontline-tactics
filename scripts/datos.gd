@@ -3,27 +3,15 @@ extends RefCounted
 ## Datos compartidos del juego: terrenos, unidades, habilidades y dificultades.
 ## Si necesitan cambiar precios, vida, movimiento, etc., se cambia AQUÍ y nada más.
 
-const TAM_CASILLA := 16
-const ATLAS := preload("res://assets/kenney_tiny_battle/tilemap_packed.png")
-
-## Fila del atlas donde están las unidades de cada equipo.
-const FILA_EQUIPO := {"azul": 7, "rojo": 8}
-## Fila de los edificios de cada equipo (la torreta usa esta, porque es una construcción).
-const FILA_EDIFICIO := {"azul": 2, "rojo": 3}
-
-## Terrenos. "tile" y "adorno" son (columna, fila) dentro del atlas de Kenney.
-## "adorno" se dibuja encima del pasto (árbol, roca, edificio...).
+## Terrenos (el dibujo de cada uno está en arte.gd).
 const TERRENOS := {
-	"llanura": {"nombre": "Llanura", "defensa": 0, "tile": Vector2i(1, 0)},
-	"bosque": {"nombre": "Bosque", "defensa": 2, "tile": Vector2i(1, 0), "adorno": Vector2i(4, 6)},
-	"montana": {"nombre": "Montaña", "defensa": 3, "tile": Vector2i(1, 0), "adorno": Vector2i(5, 0)},
-	"agua": {"nombre": "Agua", "defensa": 0, "tile": Vector2i(1, 2)},
-	"cuartel": {"nombre": "Centro Urbano", "defensa": 3, "tile": Vector2i(1, 0),
-		"adorno_azul": Vector2i(14, 2), "adorno_rojo": Vector2i(14, 3)},
-	"base": {"nombre": "Base", "defensa": 2, "tile": Vector2i(1, 0),
-		"adorno_azul": Vector2i(15, 2), "adorno_rojo": Vector2i(15, 3)},
-	"ciudad": {"nombre": "Ciudad", "defensa": 2, "tile": Vector2i(1, 0),
-		"adorno_neutral": Vector2i(8, 0), "adorno_azul": Vector2i(8, 2), "adorno_rojo": Vector2i(8, 3)},
+	"llanura": {"nombre": "Llanura", "defensa": 0},
+	"bosque": {"nombre": "Bosque", "defensa": 2},
+	"montana": {"nombre": "Montaña", "defensa": 3},
+	"agua": {"nombre": "Agua", "defensa": 0},
+	"cuartel": {"nombre": "Centro Urbano", "defensa": 3},
+	"base": {"nombre": "Base", "defensa": 2},
+	"ciudad": {"nombre": "Ciudad", "defensa": 2},
 }
 
 ## Créditos que da cada edificio propio (cuartel, base o ciudad) al empezar el turno.
@@ -52,38 +40,37 @@ const TERRESTRE := {"llanura": 1, "bosque": -1, "montana": -1, "agua": -1, "cuar
 
 ## Unidades.
 ## "costo_terreno": cuántos puntos de movimiento gasta entrar a cada terreno (-1 = no puede).
-## "columna": columna del dibujo en el atlas (la fila depende del equipo).
 ## "aerea": vuela (ignora el terreno y no recibe defensa de él).
 ## "vision": cuántas casillas ve (para la niebla).
 const UNIDADES := {
 	"infanteria": {
-		"nombre": "Infantería", "precio": 1000, "vida_max": 10, "movimiento": 3,
-		"rango_min": 1, "rango_max": 1, "columna": 16, "vision": 2,
+		"nombre": "Caballero", "precio": 1000, "vida_max": 10, "movimiento": 3,
+		"rango_min": 1, "rango_max": 1, "vision": 2,
 		"costo_terreno": {"llanura": 1, "bosque": 2, "montana": 2, "agua": -1, "cuartel": 1, "base": 1, "ciudad": 1},
 	},
 	"tanque": {
-		"nombre": "Tanque", "precio": 3000, "vida_max": 10, "movimiento": 5,
-		"rango_min": 1, "rango_max": 1, "columna": 8, "vision": 2,
+		"nombre": "Caballería", "precio": 3000, "vida_max": 10, "movimiento": 5,
+		"rango_min": 1, "rango_max": 1, "vision": 2,
 		"costo_terreno": TERRESTRE,
 	},
 	"artilleria": {
-		"nombre": "Artillería", "precio": 2500, "vida_max": 10, "movimiento": 4,
-		"rango_min": 2, "rango_max": 3, "columna": 9, "vision": 2,
+		"nombre": "Catapulta", "precio": 2500, "vida_max": 10, "movimiento": 4,
+		"rango_min": 2, "rango_max": 3, "vision": 2,
 		"costo_terreno": TERRESTRE,
 	},
 	"helicoptero": {
-		"nombre": "Helicóptero", "precio": 3500, "vida_max": 10, "movimiento": 6,
-		"rango_min": 1, "rango_max": 1, "columna": 11, "vision": 3, "aerea": true,
+		"nombre": "Dragón", "precio": 3500, "vida_max": 10, "movimiento": 6,
+		"rango_min": 1, "rango_max": 1, "vision": 3, "aerea": true,
 		"costo_terreno": {"llanura": 1, "bosque": 1, "montana": 1, "agua": 1, "cuartel": 1, "base": 1, "ciudad": 1},
 	},
 	"antiaerea": {
-		"nombre": "Antiaérea", "precio": 2000, "vida_max": 10, "movimiento": 5,
-		"rango_min": 1, "rango_max": 1, "columna": 7, "vision": 2,
+		"nombre": "Arquero", "precio": 2000, "vida_max": 10, "movimiento": 5,
+		"rango_min": 1, "rango_max": 1, "vision": 2,
 		"costo_terreno": TERRESTRE,
 	},
 	"torreta": {
-		"nombre": "Torreta", "precio": 2500, "vida_max": 10, "movimiento": 0,
-		"rango_min": 1, "rango_max": 2, "columna": 12, "vision": 3, "construccion": true,
+		"nombre": "Torre", "precio": 2500, "vida_max": 10, "movimiento": 0,
+		"rango_min": 1, "rango_max": 2, "vision": 3, "construccion": true,
 		"costo_terreno": TERRESTRE,
 	},
 }
@@ -140,24 +127,86 @@ static func pierde_contra(tipo: String) -> Array:
 	return lista
 
 
+## Edades del Centro Urbano. Cada edad tiene sus propias unidades y habilidades.
+## Las habilidades con "edad": 0 son comunes y se pueden comprar en todas las edades.
+const EDADES := [
+	{"nombre": "Edad Medieval", "romano": "I", "unidades": ["infanteria", "antiaerea", "tanque"]},
+	{"nombre": "Edad Imperial", "romano": "II", "unidades": ["infanteria", "antiaerea", "tanque", "artilleria", "torreta"]},
+	{"nombre": "Edad Industrial", "romano": "III", "unidades": ["infanteria", "antiaerea", "tanque", "artilleria", "torreta", "helicoptero"]},
+]
+## Cuánto cuesta subir el Centro Urbano a la edad indicada.
+const COSTO_EDAD := {2: 3000, 3: 6000}
+const EDAD_MAX := 3
+
+
+## Edad mínima que pide una unidad para poder comprarse.
+static func edad_de_unidad(tipo: String) -> int:
+	for i in EDADES.size():
+		if tipo in EDADES[i]["unidades"]:
+			return i + 1
+	return 1
+
+
+## Nombres de las habilidades que se pueden comprar en una edad (comunes primero).
+static func habilidades_de_edad(edad: int) -> Array:
+	var lista := []
+	for nombre in HABILIDADES:
+		if HABILIDADES[nombre]["edad"] == 0:
+			lista.append(nombre)
+	for nombre in HABILIDADES:
+		if HABILIDADES[nombre]["edad"] == edad:
+			lista.append(nombre)
+	return lista
+
+
 ## Habilidades que se compran en la tienda. El precio sube un 50 % cada vez que se usan.
-## "objetivo": qué hay que tocar después de comprarla.
+## "edad": 0 = común a todas; 1, 2, 3 = solo en esa edad.
+## "objetivo": qué hay que tocar después de comprarla (""= se usa de una vez).
 const HABILIDADES := {
-	"reparacion": {"nombre": "Reparación", "precio": 1500, "objetivo": "unidad_propia",
+	# ---- comunes ----
+	"reparacion": {"nombre": "Reparación", "precio": 1500, "objetivo": "unidad_herida", "edad": 0,
 		"texto": "+5 de vida a una unidad tuya"},
-	"bombardeo": {"nombre": "Bombardeo", "precio": 3500, "objetivo": "casilla",
-		"texto": "3 de daño en un área de 7 casillas (no destruye)"},
-	"marcha": {"nombre": "Marcha forzada", "precio": 2000, "objetivo": "",
+	"marcha": {"nombre": "Marcha forzada", "precio": 2000, "objetivo": "", "edad": 0,
 		"texto": "+2 de movimiento a todas tus unidades este turno"},
-	"radar": {"nombre": "Radar", "precio": 1000, "objetivo": "", "solo_niebla": true,
+	# ---- Edad Medieval ----
+	"flechas": {"nombre": "Lluvia de flechas", "precio": 1200, "objetivo": "casilla", "edad": 1, "dano": 2,
+		"texto": "2 de daño en un área de 7 casillas (no destruye)"},
+	"muralla": {"nombre": "Muralla", "precio": 1000, "objetivo": "unidad_propia", "edad": 1,
+		"texto": "Una unidad tuya gana +3 de defensa hasta tu próximo turno"},
+	"grito": {"nombre": "Grito de guerra", "precio": 1500, "objetivo": "", "edad": 1,
+		"texto": "Todas tus unidades pegan 25 % más este turno"},
+	"aliento": {"nombre": "Segundo aliento", "precio": 1800, "objetivo": "unidad_usada", "edad": 1,
+		"texto": "Una unidad que ya actuó puede moverse y atacar otra vez"},
+	# ---- Edad Imperial ----
+	"asedio": {"nombre": "Fuego de asedio", "precio": 2000, "objetivo": "enemigo", "edad": 2, "dano": 5,
+		"texto": "5 de daño a un enemigo que veas (no destruye)"},
+	"bendicion": {"nombre": "Bendición", "precio": 2000, "objetivo": "", "edad": 2,
+		"texto": "+2 de vida a todas tus unidades"},
+	"ascenso": {"nombre": "Ascenso", "precio": 2500, "objetivo": "unidad_ascender", "edad": 2,
+		"texto": "Una unidad tuya sube un rango de veteranía"},
+	"paralisis": {"nombre": "Parálisis", "precio": 2200, "objetivo": "enemigo", "edad": 2,
+		"texto": "Un enemigo no puede moverse ni atacar en su próximo turno"},
+	"radar": {"nombre": "Radar", "precio": 1000, "objetivo": "", "solo_niebla": true, "edad": 2,
 		"texto": "Ves todo el mapa durante este turno"},
-	"nuclear": {"nombre": "Bomba nuclear", "precio": 15000, "objetivo": "casilla",
+	# ---- Edad Industrial ----
+	"bombardeo": {"nombre": "Bombardeo", "precio": 3500, "objetivo": "casilla", "edad": 3, "dano": 3,
+		"texto": "3 de daño en un área de 7 casillas (no destruye)"},
+	"blindaje": {"nombre": "Blindaje", "precio": 2500, "objetivo": "", "edad": 3,
+		"texto": "Todas tus unidades ganan +2 de defensa hasta tu próximo turno"},
+	"paracaidistas": {"nombre": "Paracaidistas", "precio": 4000, "objetivo": "", "edad": 3,
+		"texto": "Aparecen 2 soldados gratis junto a tu Centro Urbano (si hay población)"},
+	"nuclear": {"nombre": "Bomba nuclear", "precio": 15000, "objetivo": "casilla", "edad": 3,
 		"texto": "Destrucción total en un radio de 3 (¡también a lo tuyo!)"},
 }
 ## Bomba nuclear: daño según la distancia al centro (en casillas). Sí puede destruir.
 const RADIO_NUCLEAR := 3.2
 const DANO_NUCLEAR := [[1.0, 10], [2.0, 8], [3.2, 5]]  # [hasta esta distancia, daño]
 const DANO_BOMBARDEO := 3
+const CANTIDAD_PARACAIDISTAS := 2
+const DEFENSA_MURALLA := 3
+const DEFENSA_BLINDAJE := 2
+const BONO_GRITO := 0.25
+const VIDA_BENDICION := 2
 const VIDA_REPARACION := 5
 
 ## Dificultades de la máquina.
@@ -171,10 +220,3 @@ const DIFICULTADES := {
 	"dificil": {"nombre": "Difícil", "ingreso": 1.15, "torpeza": 0.0, "max_unidades": 8,
 		"retirada": true, "habilidades": true},
 }
-
-
-## Casilla del atlas con el dibujo de una unidad de un equipo.
-static func tile_unidad(tipo: String, equipo: String) -> Vector2i:
-	var d: Dictionary = UNIDADES[tipo]
-	var fila: int = FILA_EDIFICIO[equipo] if d.get("construccion", false) else FILA_EQUIPO[equipo]
-	return Vector2i(d["columna"], fila)

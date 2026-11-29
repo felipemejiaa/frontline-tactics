@@ -35,6 +35,7 @@ var margen_inferior := 0.0
 
 
 func _ready() -> void:
+	layer = 2
 	# Truco secreto: 5 toques rápidos en el texto de arriba a la izquierda.
 	var etiqueta: Label = %EtiquetaTurno
 	etiqueta.mouse_filter = Control.MOUSE_FILTER_STOP
@@ -58,7 +59,6 @@ func _ready() -> void:
 	%BotonTerminar.pressed.connect(func(): if not _ayuda_mostrada: terminar_turno_pedido.emit())
 	%BotonMenu.pressed.connect(func(): if not _ayuda_mostrada: abrir_pausa())
 	%BotonTienda.pressed.connect(func(): if not _ayuda_mostrada: tienda_pedida.emit())
-	%BotonCinematicas.pressed.connect(_alternar_cinematicas)
 	%BotonSonido.pressed.connect(_alternar_sonido)
 	_crear_ajustes()
 	_actualizar_opciones()
@@ -88,15 +88,11 @@ func bloquear_botones(bloquear: bool) -> void:
 func mostrar_info(texto: String, a_la_derecha: bool) -> void:
 	var panel: PanelContainer = %PanelInfo
 	if not panel.has_theme_stylebox_override("panel"):
-		var estilo: StyleBoxFlat = panel.get_theme_stylebox("panel").duplicate()
-		estilo.content_margin_left = 5
-		estilo.content_margin_right = 5
-		estilo.content_margin_top = 3
-		estilo.content_margin_bottom = 3
-		estilo.border_width_left = 1
-		estilo.border_width_top = 1
-		estilo.border_width_right = 1
-		estilo.border_width_bottom = 1
+		var estilo: StyleBox = panel.get_theme_stylebox("panel").duplicate()
+		estilo.content_margin_left = 9
+		estilo.content_margin_right = 9
+		estilo.content_margin_top = 6
+		estilo.content_margin_bottom = 6
 		panel.add_theme_stylebox_override("panel", estilo)
 	%TextoInfo.text = texto
 	panel.size = Vector2.ZERO
@@ -173,12 +169,6 @@ func mostrar_cartel(texto: String, color: Color) -> void:
 	bloqueo.queue_free()
 
 
-func _alternar_cinematicas() -> void:
-	Cinematica.activadas = not Cinematica.activadas
-	Config.guardar()
-	_actualizar_opciones()
-
-
 func _alternar_sonido() -> void:
 	Sonido.activado = not Sonido.activado
 	Config.guardar()
@@ -203,7 +193,6 @@ func _crear_ajustes() -> void:
 
 
 func _actualizar_opciones() -> void:
-	%BotonCinematicas.text = "Cinemáticas: " + ("Sí" if Cinematica.activadas else "No")
 	%BotonSonido.text = "Sonido: " + ("Sí" if Sonido.activado else "No")
 
 

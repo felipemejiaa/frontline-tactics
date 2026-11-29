@@ -34,6 +34,30 @@ func _crear_continuar() -> void:
 	lista.add_child(boton)
 	lista.move_child(boton, %BotonJugar.get_index())
 	boton.pressed.connect(_on_continuar)
+	# "Borrar partida": pide confirmar con un segundo toque.
+	var borrar := Button.new()
+	borrar.name = "BotonBorrarPartida"
+	borrar.text = "Borrar partida guardada"
+	borrar.custom_minimum_size = Vector2(140, 20)
+	borrar.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	lista.add_child(borrar)
+	lista.move_child(borrar, boton.get_index() + 1)
+	borrar.pressed.connect(_on_borrar_partida.bind(borrar, boton))
+
+
+## Primer toque: pide confirmación. Segundo toque: borra el guardado y quita "Continuar".
+func _on_borrar_partida(borrar: Button, continuar: Button) -> void:
+	if not borrar.has_meta("confirmar"):
+		borrar.set_meta("confirmar", true)
+		borrar.text = "¿Seguro? Toca otra vez"
+		get_tree().create_timer(3.0).timeout.connect(func():
+			if is_instance_valid(borrar) and borrar.has_meta("confirmar"):
+				borrar.remove_meta("confirmar")
+				borrar.text = "Borrar partida guardada")
+		return
+	Guardado.borrar()
+	continuar.queue_free()
+	borrar.queue_free()
 
 
 func _on_continuar() -> void:

@@ -15,6 +15,8 @@ const PERSONAJE := {
 	"infanteria": "caballero", "tanque": "caballeria", "artilleria": "catapulta",
 	"antiaerea": "arquero", "helicoptero": "dragon", "torreta": "torre",
 }
+## Ajuste de tamaño de algunos modelos (el caballero se veía grande).
+const AJUSTE_TAMANO := {"infanteria": 0.78}
 const COLOR_EDIFICIO := {"azul": "blue", "rojo": "red", "neutral": "yellow", "verde": "green"}
 
 static var _tiles := {}
@@ -45,12 +47,18 @@ static func deco_de(terreno: String, celda: Vector2i, dueno: String) -> Texture2
 
 
 ## Cuadros de una animación de una unidad: Array[Texture2D].
-static func cuadros(tipo: String, equipo: String, anim: String) -> Array:
+## Si "atras" es true se usa la vista de espaldas (solo existe para idle, walk y attack).
+static func cuadros(tipo: String, equipo: String, anim: String, atras := false) -> Array:
 	var personaje: String = PERSONAJE.get(tipo, "caballero")
-	var clave := "%s_%s_%s" % [personaje, equipo, anim]
+	var sufijo := "_b" if atras and anim in ["idle", "walk", "attack"] else ""
+	var clave := "%s_%s_%s%s" % [personaje, equipo, anim, sufijo]
 	if not _frames.has(clave):
 		var lista := []
 		for i in ANIMACIONES[anim][0]:
 			lista.append(load("res://arte/unidades/%s_%d.png" % [clave, i]))
 		_frames[clave] = lista
 	return _frames[clave]
+
+
+static func escala_de(tipo: String) -> float:
+	return ESC * AJUSTE_TAMANO.get(tipo, 1.0)

@@ -27,7 +27,6 @@ static func cargar() -> void:
 	volumen = clampf(float(cfg.get_value("ajustes", "volumen", volumen)), 0.0, 1.0)
 	vibracion = bool(cfg.get_value("ajustes", "vibracion", vibracion))
 	Sonido.activado = bool(cfg.get_value("ajustes", "sonido", Sonido.activado))
-	Cinematica.activadas = bool(cfg.get_value("ajustes", "cinematicas", Cinematica.activadas))
 	var d := str(cfg.get_value("partida", "dificultad", dificultad))
 	if Datos.DIFICULTADES.has(d):
 		dificultad = d
@@ -39,7 +38,6 @@ static func guardar() -> void:
 	cfg.set_value("ajustes", "volumen", volumen)
 	cfg.set_value("ajustes", "vibracion", vibracion)
 	cfg.set_value("ajustes", "sonido", Sonido.activado)
-	cfg.set_value("ajustes", "cinematicas", Cinematica.activadas)
 	cfg.set_value("partida", "dificultad", dificultad)
 	cfg.set_value("partida", "niebla", niebla)
 	cfg.save(ARCHIVO)

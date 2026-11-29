@@ -36,6 +36,7 @@ func textos_menu() -> Array:
 
 
 func _initialize() -> void:
+	Reglas.edad_inicial = 3
 	Config.tutorial = false
 	main = load("res://scenes/main.tscn").instantiate()
 	main.modo_prueba = true
@@ -71,8 +72,8 @@ func _initialize() -> void:
 	main._menu_unidades()
 	main._detalle_unidad("antiaerea")
 	t = " ".join(textos_menu())
-	revisar("Fuerte contra" in t and "Helicóptero" in t and "Débil contra" in t, "la ficha dice contra quién es fuerte y débil")
-	revisar("Helicóptero 12 (18)" in t, "muestra el daño y el crítico contra cada unidad")
+	revisar("Fuerte contra" in t and "Dragón" in t and "Débil contra" in t, "la ficha dice contra quién es fuerte y débil")
+	revisar("Dragón 12 (18)" in t, "muestra el daño y el crítico contra cada unidad")
 	revisar(mapa.unidades_de("azul").size() == 2, "ver la ficha no compra nada")
 	main._detalle_habilidad("nuclear")
 	t = " ".join(textos_menu())

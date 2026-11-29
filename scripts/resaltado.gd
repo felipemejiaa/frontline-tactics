@@ -2,11 +2,11 @@ class_name Resaltado
 extends Node2D
 ## Dibuja las casillas resaltadas (a dónde se puede mover) y el cursor de selección.
 
-const COLOR_MOVER := Color(0.25, 0.55, 1.0, 0.45)
-const COLOR_ENEMIGO := Color(1.0, 0.25, 0.25, 0.4)
+const COLOR_MOVER := Color(0.3, 0.6, 1.0, 0.13)
+const COLOR_ENEMIGO := Color(1.0, 0.25, 0.25, 0.16)
 ## Unidades enemigas: naranja = a dónde se mueve, rojo = hasta dónde puede atacar.
-const COLOR_MOV_ENEMIGO := Color(1.0, 0.65, 0.2, 0.38)
-const COLOR_ZONA_ATAQUE := Color(1.0, 0.15, 0.15, 0.32)
+const COLOR_MOV_ENEMIGO := Color(1.0, 0.65, 0.2, 0.14)
+const COLOR_ZONA_ATAQUE := Color(1.0, 0.15, 0.15, 0.12)
 const TILE_CURSOR := Vector2i(7, 3)
 
 var celdas: Array[Vector2i] = []
@@ -41,12 +41,13 @@ func limpiar() -> void:
 func _draw() -> void:
 	for c in celdas:
 		draw_colored_polygon(Hex.poligono(c, 0.95), color)
-		_borde(c, 0.95, Color(color.r, color.g, color.b, 0.9), 1.5)
+		_borde(c, 0.95, Color(color.r, color.g, color.b, 0.95), 2.0)
+		_borde(c, 0.82, Color(color.r, color.g, color.b, 0.35), 1.0)
 	for c in zona_ataque:
 		draw_colored_polygon(Hex.poligono(c, 0.95), COLOR_ZONA_ATAQUE)
 		_borde(c, 0.9, Color(1, 0.2, 0.2, 0.6), 1.5)
 	for c in ataque:
-		draw_colored_polygon(Hex.poligono(c, 0.95), Color(1, 0.2, 0.2, 0.35))
+		draw_colored_polygon(Hex.poligono(c, 0.95), Color(1, 0.2, 0.2, 0.16))
 		_borde(c, 0.92, Color(1, 0.25, 0.25), 2.5)
 	var fuente := ThemeDB.fallback_font
 	for c in etiquetas:

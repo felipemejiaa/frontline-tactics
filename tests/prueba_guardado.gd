@@ -34,10 +34,11 @@ func foto(m: Node) -> Dictionary:
 	return {"unidades": unidades, "duenos": duenos, "creditos": m.reglas.creditos.duplicate(),
 		"vida_centro": m.reglas.vida_centro.duplicate(), "turno": m.numero_turno,
 		"usos": m.reglas.usos_habilidad.duplicate(true), "captura": m.reglas._captura.duplicate(),
-		"semilla": m.semilla, "estadisticas": m.reglas.estadisticas.duplicate(true)}
+		"edad": m.reglas.edad.duplicate(), "semilla": m.semilla, "estadisticas": m.reglas.estadisticas.duplicate(true)}
 
 
 func _initialize() -> void:
+	Reglas.edad_inicial = 3
 	Guardado.borrar()
 
 	print("Empezar una partida la guarda")
@@ -52,6 +53,8 @@ func _initialize() -> void:
 	r.creditos["azul"] = 1234
 	r.creditos["rojo"] = 777
 	r.vida_centro["rojo"] = 18
+	r.edad["azul"] = 2
+	r.edad["rojo"] = 3
 	r.usos_habilidad["azul"]["bombardeo"] = 2
 	r.estadisticas["azul"]["destruidas"] = 3
 	m.numero_turno = 7
@@ -89,6 +92,7 @@ func _initialize() -> void:
 	revisar(despues["unidades"] == antes["unidades"], "mismas unidades, posiciones, vida y rango (%d)" % despues["unidades"].size())
 	revisar(despues["duenos"] == antes["duenos"], "mismos dueños de edificios")
 	revisar(despues["usos"] == antes["usos"], "mismo precio de habilidades")
+	revisar(despues["edad"] == antes["edad"] and despues["edad"]["azul"] == 2, "misma edad del Centro Urbano")
 	revisar(despues["estadisticas"] == antes["estadisticas"], "mismas estadísticas")
 	revisar(despues["captura"] == antes["captura"], "misma captura a medias")
 	revisar(m2.mapa.progreso_captura.has(ciudad), "la barra de captura se vuelve a ver")
