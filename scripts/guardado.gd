@@ -49,7 +49,8 @@ static func capturar(main: Node) -> Dictionary:
 		"turnos_maravilla": reglas.turnos_maravilla.duplicate(),
 	}
 	for c in reglas.reliquias:
-		datos["reliquias"].append([c.x, c.y, reglas.reliquias[c]])
+		datos["reliquias"].append([c.x, c.y, reglas.reliquias[c],
+			reglas.reliquia_vista("azul", c), reglas.reliquia_vista("rojo", c)])
 	# El truco del dinero infinito no se guarda: se guarda el dinero de verdad.
 	if Reglas._creditos_antes_del_truco >= 0:
 		datos["creditos"]["azul"] = Reglas._creditos_antes_del_truco
@@ -120,9 +121,17 @@ static func aplicar(main: Node, datos: Dictionary) -> void:
 	reglas.modo_maravilla = bool(datos.get("modo_maravilla", false))
 	reglas.modo_reliquias = bool(datos.get("modo_reliquias", false))
 	reglas.reliquias = {}
+	reglas.reliquias_vistas = {"azul": {}, "rojo": {}}
 	for r in datos.get("reliquias", []):
-		reglas.reliquias[Vector2i(int(r[0]), int(r[1]))] = str(r[2])
+		var c := Vector2i(int(r[0]), int(r[1]))
+		reglas.reliquias[c] = str(r[2])
+		if r.size() > 4:
+			if r[3]:
+				reglas.reliquias_vistas["azul"][c] = true
+			if r[4]:
+				reglas.reliquias_vistas["rojo"][c] = true
 	mapa.reliquias = reglas.reliquias
+	mapa.reliquias_vistas = reglas.reliquias_vistas["azul"]
 	for e in Reglas.EQUIPOS:
 		reglas.turnos_reliquias[e] = int(datos.get("turnos_reliquias", {}).get(e, 0))
 		reglas.turnos_maravilla[e] = int(datos.get("turnos_maravilla", {}).get(e, 0))

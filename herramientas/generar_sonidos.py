@@ -437,7 +437,6 @@ def musica():
 if __name__ == "__main__":
     import os
     efectos()
-    musica()  # la música va antes de los efectos nuevos para que no cambie
-    os.makedirs(f"{dest}/nuevos", exist_ok=True)
-    efectos_b(f"{dest}/nuevos")
+    musica()  # la música va antes de los efectos "foley" para que no cambie
+    efectos_b(dest)  # los efectos foley reemplazan a los primeros (son los que se quedaron)
     print("listo")

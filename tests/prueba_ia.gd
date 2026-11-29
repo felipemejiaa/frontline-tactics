@@ -69,6 +69,11 @@ func _initialize() -> void:
 			celda_victima = c
 			break
 	var victima := mapa.crear_unidad("infanteria", "azul", celda_victima)
+	# que solo el tanque la tenga al alcance (si no, la catapulta la puede rematar antes)
+	for otra in mapa.unidades_de("rojo"):
+		if otra != tanque_rojo and mapa.distancia(otra.celda, celda_victima) <= 6:
+			mapa.eliminar_unidad(otra)
+	await process_frame
 	ataques.clear()
 	main.terminar_turno()
 	while main.turno_ia:

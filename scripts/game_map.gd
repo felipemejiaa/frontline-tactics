@@ -47,6 +47,12 @@ var reliquias := {}:
 		if is_instance_valid(_capa_reliquias):
 			_capa_reliquias.queue_redraw()
 var _capa_reliquias := CapaReliquias.new()
+## Reliquias que ya encontró el jugador (las demás no se dibujan: están escondidas).
+var reliquias_vistas := {}:
+	set(v):
+		reliquias_vistas = v
+		if is_instance_valid(_capa_reliquias):
+			_capa_reliquias.queue_redraw()
 ## Zona de peligro: casillas que el enemigo puede atacar el próximo turno.
 var zona_peligro := {}
 var _capa_peligro := CapaPeligro.new()
@@ -230,9 +236,23 @@ func crear_unidad(tipo: String, equipo: String, celda: Vector2i) -> Unidad:
 	u.equipo = equipo
 	u.celda = celda
 	u.position = celda_a_pos(celda)
+	if tipo == "muro":
+		u.variante = "_o%d" % orientacion_muro(celda, equipo)
 	add_child(u)
 	unidades[celda] = u
 	return u
+
+
+## Orientación (0 a 5, de a 30 grados) para que el muro quede de lado frente a su Centro Urbano:
+## así los muros que rodean el castillo se unen y forman una muralla.
+func orientacion_muro(celda: Vector2i, equipo: String) -> int:
+	var centro := buscar_edificio("cuartel", equipo)
+	if not en_mapa(centro) or centro == celda:
+		return 0
+	var d := celda_a_pos(celda) - celda_a_pos(centro)
+	var radial := atan2(d.y / Hex.ESC_Y, d.x)   # ángulo en el suelo (la cámara aplasta el eje vertical)
+	var tangente := rad_to_deg(radial) + 90.0
+	return posmod(int(round(tangente / 30.0)), 6)
 
 
 ## Actualiza el registro de posiciones (no anima; la animación la hace Unidad.recorrer).
@@ -501,36 +521,40 @@ class CapaNiebla extends Node2D:
 
 
 
-## Dibuja las reliquias: altar de piedra con un relicario dorado que flota y brilla,
-## y un anillo del color del reino que la controla.
+## Dibuja las reliquias que el jugador ya encontró: altar de piedra con un cáliz dorado
+## (modelos KayKit) que flota y brilla, y un anillo del color del reino que la controla.
 class CapaReliquias extends Node2D:
 	const COLORES := {"azul": Color(0.35, 0.65, 1.0), "rojo": Color(1.0, 0.35, 0.3), "": Color(1, 0.85, 0.35)}
+	## Punto de apoyo en el dibujo (píxeles de la imagen de 192 x 400) y alto del altar.
+	const ANCLA := Vector2(96, 248)
+	const ALTO_ALTAR := 30.0
 	var mapa: GameMap
+	var _base: Texture2D = load("res://arte/tiles/reliquia_base.png")
+	var _caliz: Texture2D = load("res://arte/tiles/reliquia_caliz.png")
 
 	func _process(_delta: float) -> void:
-		if not mapa.reliquias.is_empty():
+		if not mapa.reliquias_vistas.is_empty():
 			queue_redraw()
 
 	func _draw() -> void:
 		var t := Time.get_ticks_msec() / 1000.0
 		for c in mapa.reliquias:
+			if not mapa.reliquias_vistas.has(c):
+				continue
 			var p := Hex.centro(c)
 			var dueno: String = mapa.reliquias[c]
 			var col: Color = COLORES.get(dueno, Color.WHITE)
 			# anillo en el suelo
-			draw_set_transform(p + Vector2(0, 6), 0.0, Vector2(1.0, 0.5))
+			draw_set_transform(p + Vector2(0, 4), 0.0, Vector2(1.0, 0.5))
 			draw_arc(Vector2.ZERO, 22.0, 0, TAU, 32, Color(col, 0.85), 3.0)
-			draw_circle(Vector2.ZERO, 20.0, Color(col, 0.18 + 0.08 * sin(t * 3.0)))
+			draw_circle(Vector2.ZERO, 20.0, Color(col, 0.15 + 0.08 * sin(t * 3.0)))
+			# altar y cáliz (el cáliz flota y tiene un brillo detrás)
+			var esc := Arte.ESC
+			var flota := -2.0 - sin(t * 2.0 + c.x) * 2.0
+			draw_set_transform(p, 0.0, Vector2(esc, esc))
+			draw_texture(_base, -ANCLA)
+			draw_set_transform(p + Vector2(0, flota - ALTO_ALTAR * esc), 0.0, Vector2.ONE)
+			draw_circle(Vector2(0, -6), 9.0 + sin(t * 3.0), Color(1, 0.9, 0.5, 0.22))
+			draw_set_transform(p + Vector2(0, flota - ALTO_ALTAR * esc), 0.0, Vector2(esc, esc))
+			draw_texture(_caliz, -ANCLA)
 			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-			# altar
-			draw_rect(Rect2(p + Vector2(-9, -2), Vector2(18, 9)), Color(0.55, 0.53, 0.5))
-			draw_rect(Rect2(p + Vector2(-11, -4), Vector2(22, 3)), Color(0.7, 0.68, 0.64))
-			# relicario dorado que flota
-			var y := -16.0 + sin(t * 2.0 + c.x) * 2.0
-			draw_circle(p + Vector2(0, y), 9.0, Color(1, 0.9, 0.5, 0.25))
-			var caja := Rect2(p + Vector2(-6, y - 4), Vector2(12, 9))
-			draw_rect(caja, Color(0.95, 0.75, 0.25))
-			draw_colored_polygon(PackedVector2Array([p + Vector2(-7, y - 4), p + Vector2(0, y - 10), p + Vector2(7, y - 4)]), Color(1, 0.85, 0.35))
-			draw_line(p + Vector2(0, y - 13), p + Vector2(0, y - 7), Color(1, 0.95, 0.6), 1.5)
-			draw_line(p + Vector2(-2, y - 11), p + Vector2(2, y - 11), Color(1, 0.95, 0.6), 1.5)
-			draw_rect(Rect2(p + Vector2(-2, y - 1), Vector2(4, 3)), col)

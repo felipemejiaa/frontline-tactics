@@ -49,8 +49,16 @@ const VIDA_CENTRO_POR_EDAD := 20
 
 ## Maravilla (forma de ganar opcional): si tu Maravilla resiste esta cantidad de turnos, ganas.
 const TURNOS_MARAVILLA := 8
+## La Maravilla se construye en tu mitad del mapa, en estas columnas junto a la línea del medio
+## (lejos de tu castillo: fácil de atacar, difícil de defender).
+const COLUMNAS_MARAVILLA := 3
 ## Reliquias (forma de ganar opcional): quien controle todas las reliquias esta cantidad de turnos seguidos, gana.
 const TURNOS_RELIQUIAS := 5
+## Las reliquias están escondidas en la franja del medio: un reino las ve cuando
+## alguna de sus unidades llega a esta distancia.
+const DISTANCIA_DESCUBRIR_RELIQUIA := 2
+## Ancho (en columnas, a cada lado de la línea del medio) de la franja donde se esconden.
+const FRANJA_RELIQUIAS := 4
 ## ...y cada unidad sana le quita esto por ataque (menos si está herida). Unos 6 ataques en total.
 const DANO_ESTRUCTURA := {"infanteria": 3, "tanque": 5, "artilleria": 6, "helicoptero": 5,
 	"antiaerea": 3, "torreta": 0, "muro": 0, "maravilla": 0}
@@ -58,6 +66,9 @@ const DANO_ESTRUCTURA := {"infanteria": 3, "tanque": 5, "artilleria": 6, "helico
 const TERRESTRE := {"llanura": 1, "bosque": -1, "montana": -1, "agua": -1, "cuartel": 1, "base": 1, "ciudad": 1}
 
 ## Unidades.
+## Movimiento basado en velocidades históricas de marcha: a pie unos 25-30 km por día,
+## a caballo el doble, y las máquinas de asedio (tiradas por bueyes) la mitad que a pie.
+## Por eso: caballería 6, vikingo y arquero 3, catapulta 2. Las criaturas voladoras, 6.
 ## "costo_terreno": cuántos puntos de movimiento gasta entrar a cada terreno (-1 = no puede).
 ## "aerea": vuela (ignora el terreno y no recibe defensa de él).
 ## "vision": cuántas casillas ve (para la niebla).
@@ -68,12 +79,12 @@ const UNIDADES := {
 		"costo_terreno": {"llanura": 1, "bosque": 2, "montana": 2, "agua": -1, "cuartel": 1, "base": 1, "ciudad": 1},
 	},
 	"tanque": {
-		"nombre": "Caballería", "precio": 3000, "vida_max": 10, "movimiento": 5,
+		"nombre": "Caballería", "precio": 3000, "vida_max": 10, "movimiento": 6,
 		"rango_min": 1, "rango_max": 1, "vision": 2,
 		"costo_terreno": TERRESTRE,
 	},
 	"artilleria": {
-		"nombre": "Catapulta", "precio": 2500, "vida_max": 10, "movimiento": 4,
+		"nombre": "Catapulta", "precio": 2500, "vida_max": 10, "movimiento": 2,
 		"rango_min": 2, "rango_max": 3, "vision": 2,
 		"costo_terreno": TERRESTRE,
 	},
@@ -83,7 +94,7 @@ const UNIDADES := {
 		"costo_terreno": {"llanura": 1, "bosque": 1, "montana": 1, "agua": 1, "cuartel": 1, "base": 1, "ciudad": 1},
 	},
 	"antiaerea": {
-		"nombre": "Arquero", "precio": 2000, "vida_max": 10, "movimiento": 5,
+		"nombre": "Arquero", "precio": 2000, "vida_max": 10, "movimiento": 3,
 		"rango_min": 1, "rango_max": 1, "vision": 2,
 		"costo_terreno": TERRESTRE,
 	},

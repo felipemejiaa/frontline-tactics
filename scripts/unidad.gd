@@ -39,6 +39,8 @@ var halo := false:
 
 var _esc := Arte.ESC
 var _destellando := false
+## Variante de dibujo (el muro tiene 6 orientaciones: "_o0" a "_o5").
+var variante := ""
 
 
 func _ready() -> void:
@@ -49,9 +51,10 @@ func _ready() -> void:
 	_esc = Arte.escala_de(tipo)
 	scale = Vector2.ONE * _esc
 	var sombra := Ambiente.sombra_unidad(0.18 if es_aerea() else 0.38)
-	# la sombra va en el suelo (el sprite está escalado y desplazado: se corrige aquí)
+	# La sombra va en el suelo, justo bajo los pies: el origen del sprite ya es el punto de apoyo
+	# (el "offset" solo mueve el dibujo, no a los hijos). Se compensa la escala del sprite.
 	sombra.scale = sombra.scale / _esc
-	sombra.position = Vector2.ZERO + Vector2(Arte.ANCLA_UNIDAD.x, Arte.ANCLA_UNIDAD.y + (14.0 if es_aerea() else 0.0))
+	sombra.position = Vector2(0, 2.0 / _esc)
 	add_child(sombra)
 	mirar_hacia(Vector2(1, 1) if equipo == "azul" else Vector2(-1, 1))
 	_poner_cuadro()
@@ -69,7 +72,7 @@ const FPS := 11.0
 
 
 func _poner_cuadro() -> void:
-	var lista := Arte.cuadros(tipo, equipo, anim, de_espaldas, edad)
+	var lista := Arte.cuadros(tipo, equipo, anim, de_espaldas, edad, variante)
 	var i := int(_tiempo * FPS)
 	if Arte.ANIMACIONES[anim][1]:
 		i = i % lista.size()
@@ -81,8 +84,8 @@ func _poner_cuadro() -> void:
 ## Gira la unidad hacia una dirección (en píxeles del mapa).
 ## Los dibujos sin espejo miran a la izquierda (de frente) o a la derecha (de espaldas).
 func mirar_hacia(dir: Vector2) -> void:
-	if dir.length() < 1.0:
-		return
+	if dir.length() < 1.0 or tipo == "muro":
+		return  # el muro no se voltea: su orientación ya está pensada para unirse con los otros
 	if dir.y < -5.0:
 		de_espaldas = true
 	elif dir.y > 5.0 or absf(dir.y) <= 5.0:

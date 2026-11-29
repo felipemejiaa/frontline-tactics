@@ -80,8 +80,10 @@ static func _personaje(tipo: String, edad: int) -> String:
 	return PERSONAJE_EDAD[tipo][0]
 
 
-static func cuadros(tipo: String, equipo: String, anim: String, atras := false, edad := 1) -> Array:
+static func cuadros(tipo: String, equipo: String, anim: String, atras := false, edad := 1, variante := "") -> Array:
 	var personaje: String = _personaje(tipo, edad)
+	if variante != "" and ResourceLoader.exists("res://arte/unidades/%s%s_%s_idle_0.png" % [personaje, variante, equipo]):
+		personaje += variante
 	var sufijo := "_b" if atras and anim in ["idle", "walk", "attack"] else ""
 	var clave := "%s_%s_%s%s" % [personaje, equipo, anim, sufijo]
 	if not _frames.has(clave):

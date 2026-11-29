@@ -15,6 +15,7 @@ signal partida_terminada(ganador: String)
 signal centro_danado(equipo: String, dano: int, vida: int)   # alguien golpeó un Centro Urbano
 signal base_temporal_asignada(equipo: String, celda: Vector2i)
 signal reliquia_tomada(celda: Vector2i, equipo: String)
+signal reliquias_descubiertas(equipo: String, celdas: Array)
 
 # ---- Valores que puedes ajustar ----
 const EQUIPOS := ["azul", "rojo"]
@@ -69,6 +70,8 @@ func iniciar(mapa_ref: GameMap) -> void:
 	_base_temporal.clear()
 	reliquias.clear()
 	mapa.reliquias = reliquias
+	reliquias_vistas = {"azul": {}, "rojo": {}}
+	mapa.reliquias_vistas = reliquias_vistas["azul"]
 	turnos_reliquias = {"azul": 0, "rojo": 0}
 	turnos_maravilla = {"azul": 0, "rojo": 0}
 	motivo_victoria = "conquista"
@@ -127,6 +130,7 @@ func al_empezar_turno(equipo: String) -> void:
 			var cura := mini(Datos.CURACION, max_vida - u.vida)
 			u.vida += cura
 			unidad_curada.emit(u, cura)
+	descubrir_reliquias(equipo)
 	_contar_objetivos(equipo)
 
 
@@ -239,12 +243,32 @@ func celdas_construccion(equipo: String, tipo: String) -> Array[Vector2i]:
 	var cuartel := mapa.buscar_edificio("cuartel", equipo)
 	if not mapa.en_mapa(cuartel):
 		return lista
+	if tipo == "maravilla":
+		return celdas_maravilla(equipo)
 	var r := Datos.DISTANCIA_MURO if tipo == "muro" else Datos.DISTANCIA_TORRETA
 	for c in Hex.en_radio(cuartel, r):
 		if c == cuartel or not mapa.en_mapa(c):
 			continue
 		if mapa.unidad_en(c) == null and mapa.dueno_en(c) == "" and mapa.terreno_en(c) in ["llanura", "bosque"]:
 			lista.append(c)
+	return lista
+
+
+## Casillas para la Maravilla: en tu mitad del mapa, en las columnas más cercanas al medio.
+func celdas_maravilla(equipo: String) -> Array[Vector2i]:
+	var lista: Array[Vector2i] = []
+	var cuartel := mapa.buscar_edificio("cuartel", equipo)
+	if not mapa.en_mapa(cuartel):
+		return lista
+	var mitad := mapa.ancho / 2
+	var desde := mitad - Datos.COLUMNAS_MARAVILLA if cuartel.x < mitad else mitad
+	for x in range(desde, desde + Datos.COLUMNAS_MARAVILLA):
+		for y in mapa.alto:
+			var c := Vector2i(x, y)
+			if not mapa.en_mapa(c) or mapa.unidad_en(c) != null or mapa.dueno_en(c) != "" or reliquias.has(c):
+				continue
+			if mapa.terreno_en(c) in ["llanura", "bosque"]:
+				lista.append(c)
 	return lista
 
 
@@ -675,6 +699,8 @@ var modo_maravilla := false
 var modo_reliquias := false
 ## Reliquias del mapa: celda -> dueño ("" = de nadie).
 var reliquias := {}
+## Reliquias que ya encontró cada reino (están escondidas hasta que alguien se acerca).
+var reliquias_vistas := {"azul": {}, "rojo": {}}
 ## Turnos seguidos que cada reino lleva controlando todas las reliquias / con su Maravilla en pie.
 var turnos_reliquias := {"azul": 0, "rojo": 0}
 var turnos_maravilla := {"azul": 0, "rojo": 0}
@@ -710,33 +736,69 @@ func reliquias_de(equipo: String) -> int:
 	return n
 
 
-## Pone 3 reliquias sobre la línea del medio del mapa (arriba, centro y abajo), cada una
-## en la casilla libre que queda a la misma distancia de los dos Centros Urbanos.
+## Esconde 3 reliquias en la franja del medio del mapa (una arriba, una al centro y una abajo),
+## preferiblemente en bosques, cada una casi a la misma distancia de los dos Centros Urbanos.
 func colocar_reliquias() -> void:
 	reliquias.clear()
+	reliquias_vistas = {"azul": {}, "rojo": {}}
 	var azul: Vector2i = _cuarteles.get("azul", Vector2i(-1, -1))
 	var rojo: Vector2i = _cuarteles.get("rojo", Vector2i(-1, -1))
 	if not mapa.en_mapa(azul) or not mapa.en_mapa(rojo):
 		return
-	var medio := (azul.x + rojo.x) / 2
-	for fila in [0.2, 0.5, 0.8]:
-		var y := int(round((mapa.alto - 1) * fila))
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(str(azul) + str(rojo) + str(mapa.terrenos.size()) + str(mapa.terreno_en(Vector2i(mapa.ancho / 2, mapa.alto / 2))))
+	var medio := mapa.ancho / 2
+	var tercio := mapa.alto / 3.0
+	for parte in 3:
 		var mejor := Vector2i(-1, -1)
 		var mejor_puntos := 99999.0
-		for dy in range(-2, 3):
-			for dx in range(-3, 4):
-				var c := Vector2i(medio + dx, y + dy)
-				if not mapa.en_mapa(c) or reliquias.has(c) or mapa.unidad_en(c) != null:
+		var y0 := int(parte * tercio)
+		var y1 := int((parte + 1) * tercio)
+		if y1 - y0 > 3:  # en mapas grandes, sin pegarse al borde del tercio
+			y0 += 1
+			y1 -= 1
+		for y in range(y0, maxi(y1, y0 + 1)):
+			for x in range(medio - Datos.FRANJA_RELIQUIAS, medio + Datos.FRANJA_RELIQUIAS):
+				var c := Vector2i(x, y)
+				if not mapa.en_mapa(c) or reliquias.has(c) or mapa.unidad_en(c) != null or mapa.dueno_en(c) != "":
 					continue
-				if not mapa.terreno_en(c) in ["llanura", "bosque"]:
+				var terreno := mapa.terreno_en(c)
+				if not terreno in ["llanura", "bosque"]:
 					continue
-				var puntos := absf(mapa.distancia(c, azul) - mapa.distancia(c, rojo)) * 3.0 + absi(dx) + absi(dy) * 0.5
+				var puntos := absf(mapa.distancia(c, azul) - mapa.distancia(c, rojo)) * 3.0
+				puntos += 0.0 if terreno == "bosque" else 2.5   # escondida entre los árboles
+				puntos += rng.randf() * 2.0
 				if puntos < mejor_puntos:
 					mejor_puntos = puntos
 					mejor = c
 		if mapa.en_mapa(mejor):
 			reliquias[mejor] = ""
 	mapa.reliquias = reliquias
+	mapa.reliquias_vistas = reliquias_vistas["azul"]
+
+
+## ¿Ya encontró este reino la reliquia de esa casilla?
+func reliquia_vista(equipo: String, c: Vector2i) -> bool:
+	return reliquias_vistas.get(equipo, {}).has(c)
+
+
+## Las unidades de un reino descubren las reliquias que tienen cerca. Devuelve las nuevas.
+func descubrir_reliquias(equipo: String) -> Array[Vector2i]:
+	var nuevas: Array[Vector2i] = []
+	if not modo_reliquias:
+		return nuevas
+	for c in reliquias:
+		if reliquia_vista(equipo, c):
+			continue
+		for u in mapa.unidades_de(equipo):
+			if mapa.distancia(u.celda, c) <= Datos.DISTANCIA_DESCUBRIR_RELIQUIA:
+				reliquias_vistas[equipo][c] = true
+				nuevas.append(c)
+				break
+	if not nuevas.is_empty():
+		mapa.reliquias_vistas = reliquias_vistas["azul"]
+		reliquias_descubiertas.emit(equipo, nuevas)
+	return nuevas
 
 
 ## Una unidad (no construcciones) que se para en una reliquia la toma para su reino.
@@ -747,6 +809,9 @@ func tomar_reliquia(u: Unidad) -> void:
 		return
 	var antes: String = reliquias[u.celda]
 	reliquias[u.celda] = u.equipo
+	for e in EQUIPOS:
+		reliquias_vistas[e][u.celda] = true
+	mapa.reliquias_vistas = reliquias_vistas["azul"]
 	if antes != "":
 		turnos_reliquias[antes] = 0
 	mapa.reliquias = reliquias

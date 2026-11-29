@@ -35,7 +35,7 @@ func _initialize() -> void:
 	revisar(d_ventaja > d_desventaja, "el tanque le pega más a la infantería (%d) que al revés (%d)" % [d_ventaja, d_desventaja])
 	reglas.atacar(tanque, inf)
 	revisar(inf.vida < 10, "la infantería recibió daño")
-	revisar(tanque.vida < 10, "hubo contraataque")
+	revisar(tanque.vida < 10 or inf.vida <= 0, "hubo contraataque (salvo que un crítico la haya matado)")
 	revisar(tanque.ya_ataco, "el tanque queda usado")
 	tanque.reiniciar_turno()
 	reglas.atacar(tanque, inf)

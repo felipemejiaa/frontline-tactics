@@ -142,11 +142,26 @@ func _mejor_acercamiento(u: Unidad, destinos: Array[Vector2i]) -> Vector2i:
 	if reglas_r.modo_reliquias and (u.tipo in ["tanque", "helicoptero"] or u.celda.y % 2 == 0):
 		var libres: Array[Vector2i] = []
 		for c in reglas_r.reliquias:
+			if not reglas_r.reliquia_vista(equipo, c):
+				continue  # la IA tampoco sabe dónde están las que no ha encontrado
 			var ocupante := mapa.unidad_en(c)
 			if reglas_r.reliquias[c] != equipo and (ocupante == null or ocupante == u or ocupante.equipo != equipo):
 				libres.append(c)
 		if not libres.is_empty():
 			return _mas_cercano_a(u, destinos, libres)
+		# si faltan por encontrar, explora la franja del medio (arriba, centro y abajo)
+		if reglas_r.reliquias_vistas[equipo].size() < reglas_r.reliquias.size() and u.tipo in ["tanque", "helicoptero"]:
+			var zonas: Array[Vector2i] = []
+			for parte in 3:
+				var c := Vector2i(mapa.ancho / 2 + (u.celda.y % 3) - 1, int(mapa.alto * (parte + 0.5) / 3.0))
+				var ya_visto := false
+				for v in reglas_r.reliquias_vistas[equipo]:
+					if absi(v.y - c.y) < mapa.alto / 6:
+						ya_visto = true
+				if mapa.en_mapa(c) and not ya_visto and mapa.distancia(u.celda, c) > 1:
+					zonas.append(c)
+			if not zonas.is_empty():
+				return _mas_cercano_a(u, destinos, zonas)
 	if u.tipo == "infanteria":
 		for c in mapa.duenos:
 			if mapa.dueno_en(c) != equipo:

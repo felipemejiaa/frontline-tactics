@@ -91,6 +91,7 @@ func _ready() -> void:
 	reglas.centro_danado.connect(_mostrar_dano_centro)
 	reglas.base_temporal_asignada.connect(_avisar_base_temporal)
 	reglas.reliquia_tomada.connect(_celebrar_reliquia)
+	reglas.reliquias_descubiertas.connect(_avisar_reliquia_encontrada)
 	hud.tienda_pedida.connect(_on_tienda)
 	hud.truco_dinero.connect(_alternar_dinero_infinito)
 	hud.guardar_y_salir_pedido.connect(_guardar_y_salir)
@@ -193,6 +194,8 @@ func _configurar_objetivos() -> void:
 	reglas.turno = numero_turno
 	if reglas.modo_reliquias:
 		reglas.colocar_reliquias()
+		if not modo_prueba:
+			hud.mostrar_aviso.call_deferred("Hay 3 reliquias escondidas en la franja del medio del mapa. ¡Explora para encontrarlas!", 5.0)
 
 
 ## Texto corto de los objetivos para la barra de arriba.
@@ -203,7 +206,9 @@ func _texto_objetivos() -> String:
 	if reglas.en_tregua():
 		partes.append("Tregua %d" % reglas.turnos_tregua_restantes())
 	if reglas.modo_reliquias and not reglas.reliquias.is_empty():
-		partes.append("Reliquias %d/%d" % [reglas.reliquias_de("azul"), reglas.reliquias.size()])
+		var halladas: int = reglas.reliquias_vistas["azul"].size()
+		partes.append("Reliquias %d/%d" % [reglas.reliquias_de("azul"), reglas.reliquias.size()]
+			+ (" (halladas %d)" % halladas if halladas < reglas.reliquias.size() else ""))
 	if reglas.modo_maravilla:
 		for e in ["azul", "rojo"]:
 			if reglas.maravilla_de(e) != null:
@@ -234,6 +239,19 @@ func anunciar_maravilla(equipo: String) -> void:
 		Espectaculo.cartel(self, "¡MARAVILLA CONSTRUIDA!", Color(1, 0.85, 0.4), "Si resiste %d turnos, ganas la partida" % Datos.TURNOS_MARAVILLA)
 	else:
 		Espectaculo.cartel(self, "¡EL ROJO CONSTRUYÓ UNA MARAVILLA!", Color(1, 0.4, 0.3), "Destrúyela antes de %d turnos o perderás" % Datos.TURNOS_MARAVILLA)
+
+
+## El jugador encontró una reliquia escondida.
+func _avisar_reliquia_encontrada(equipo: String, celdas: Array) -> void:
+	_actualizar_hud()
+	if equipo != "azul" or modo_prueba:
+		return
+	for c in celdas:
+		var pos := mapa.celda_a_pos(c)
+		Efectos.onda(mapa, pos, 60.0, Color(1, 0.9, 0.5), 0.7)
+		Efectos.chispas(mapa, pos + Vector2(0, -16), 20, 1.8, Color(1, 0.9, 0.5), true)
+	Sonido.reproducir("coro", -8.0)
+	hud.mostrar_aviso("¡Encontraste una reliquia! Párate encima para tomarla.", 3.5)
 
 
 ## Una unidad tomó una reliquia: destello dorado y aviso.
@@ -751,6 +769,7 @@ func mover(u: Unidad, destino: Vector2i) -> void:
 	mapa.mover_registro(u, final_)
 	await u.recorrer(puntos)
 	if is_instance_valid(u):
+		reglas.descubrir_reliquias(u.equipo)
 		reglas.tomar_reliquia(u)
 	u.ya_se_movio = true
 	if turno_ia:
@@ -1723,7 +1742,9 @@ func _detalle_unidad(tipo: String) -> void:
 		if linea.size() == 2:
 			opciones.append(["   " + "  ·  ".join(linea), null])
 			linea = []
-	if tipo == "muro":
+	if tipo == "maravilla":
+		opciones.append(["Si resiste %d turnos, ganas. Se construye cerca del centro del mapa (en tu mitad)." % Datos.TURNOS_MARAVILLA, null])
+	elif tipo == "muro":
 		opciones.append(["No ataca: bloquea el paso y aguanta mucho. Las catapultas lo rompen rápido.", null])
 		opciones.append(["Hasta %d casillas de tu Centro Urbano. No cuenta para la población." % Datos.DISTANCIA_MURO, null])
 	elif d.get("construccion", false):

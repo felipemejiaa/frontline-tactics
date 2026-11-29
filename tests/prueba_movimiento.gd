@@ -39,16 +39,16 @@ func _initialize() -> void:
 	for c in destinos:
 		if mapa.terreno_en(c) in ["montana", "agua", "bosque"]:
 			montanas_ok = false
-		if mapa.distancia(c, tanque.celda) > 5:
+		if mapa.distancia(c, tanque.celda) > tanque.movimiento():
 			rango_ok = false
 		var camino := mapa.camino_hasta(alc, c)
 		var gasto := 0
 		for paso in camino:
 			gasto += tanque.datos()["costo_terreno"][mapa.terreno_en(paso)]
-		if gasto > 5:
+		if gasto > tanque.movimiento():
 			rango_ok = false
 	revisar(montanas_ok, "el tanque no entra a montaña, bosque ni agua")
-	revisar(rango_ok, "ningún camino gasta más de 5 de movimiento")
+	revisar(rango_ok, "ningún camino gasta más movimiento del que tiene")
 
 	var inf: Unidad = mapa.unidad_en(Vector2i(2, 4))
 	var alc_i := mapa.calcular_alcance(inf)

@@ -163,7 +163,7 @@ func _initialize() -> void:
 	reglas.modo_maravilla = false
 	revisar(reglas.motivo_no_compra("maravilla", "azul") != "", "sin el modo Maravilla no se puede construir")
 	reglas.modo_maravilla = true
-	revisar(reglas.comprar("maravilla", "azul", Vector2i(4, 2)), "con el modo activo se construye junto al Centro Urbano")
+	revisar(reglas.comprar("maravilla", "azul", Vector2i(4, 2)), "con el modo activo se construye cerca del centro del mapa")
 	revisar(reglas.motivo_no_compra("maravilla", "azul") == "Ya tienes una", "solo una Maravilla por reino")
 	for k in Datos.TURNOS_MARAVILLA - 1:
 		reglas.al_empezar_turno("azul")
@@ -178,6 +178,11 @@ func _initialize() -> void:
 	reglas.modo_reliquias = true
 	reglas.colocar_reliquias()
 	revisar(reglas.reliquias.size() == 3, "hay 3 reliquias en el mapa")
+	var primera: Vector2i = reglas.reliquias.keys()[0]
+	revisar(not reglas.reliquia_vista("azul", primera), "las reliquias empiezan escondidas")
+	var buscador := mapa.crear_unidad("tanque", "azul", Vector2i(primera.x - 2, primera.y))
+	revisar(reglas.descubrir_reliquias("azul").has(primera) and not reglas.reliquia_vista("rojo", primera), "al acercarse el azul la encuentra (el rojo todavía no)")
+	mapa.eliminar_unidad(buscador)
 	var parejas := true
 	for c in reglas.reliquias:
 		if absi(mapa.distancia(c, Vector2i(0, 0)) - mapa.distancia(c, Vector2i(13, 0))) > 1:
@@ -218,7 +223,7 @@ func _initialize() -> void:
 	mapa.crear_unidad("tanque", "rojo", Vector2i(8, 1))
 	mapa.crear_unidad("infanteria", "azul", Vector2i(0, 2))
 	var zona: Dictionary = main.calcular_peligro("azul")
-	revisar(zona.has(Vector2i(3, 1)) and not zona.has(Vector2i(1, 1)), "marca hasta donde llega el tanque (mov 5 + 1)")
+	revisar(zona.has(Vector2i(1, 1)) and not zona.has(Vector2i(0, 1)), "marca hasta donde llega la caballería (mov 6 + 1)")
 
 	print("Victoria por cuartel")
 	await preparar(["H.......h", "F.......f"])
@@ -267,7 +272,7 @@ func _initialize() -> void:
 	await _tocar(main.get_canvas_transform() * mapa.celda_a_pos(una.celda))
 	revisar(main.seleccionada == una, "un toque corto sigue seleccionando")
 	main.deseleccionar()
-	revisar(mapa.ancho == 30 and mapa.alto == 18, "el mapa es de 30x18")
+	revisar(mapa.ancho == 32 and mapa.alto == 26, "el mapa es de 32x26")
 
 	print("Ataque en dos toques y zona de ataque enemiga")
 	await preparar(["H..........h", "F..........f", "............", "............"])

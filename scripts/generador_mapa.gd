@@ -10,12 +10,12 @@ extends RefCounted
 ## Al final revisa que haya camino entre las bases, los cuarteles y todas las ciudades;
 ## si no lo hay, vuelve a intentar.
 
-const ANCHO := 30   # debe ser par para que el espejo quede exacto
-const ALTO := 18
+const ANCHO := 32   # debe ser par para que el espejo quede exacto
+const ALTO := 26
 const MITAD := ANCHO / 2
 ## Zonas de la mitad izquierda (columnas x filas). La primera columna de zonas empieza en X_ZONAS.
 const ZONAS_X := 3
-const ZONAS_Y := 4
+const ZONAS_Y := 6
 const X_ZONAS := 3
 
 ## Unidades con las que arranca cada bando (se ubican cerca de su base).
@@ -85,7 +85,7 @@ func _intentar() -> Dictionary:
 	var celdas_azul := _casillas_libres_cerca(base, EJERCITO_INICIAL.size())
 	if celdas_azul.size() < EJERCITO_INICIAL.size():
 		return {}
-	if edificios.size() < 6:  # al menos 4 ciudades por lado
+	if edificios.size() < 7:  # al menos 5 aldeas por lado
 		return {}
 
 	_espejar()

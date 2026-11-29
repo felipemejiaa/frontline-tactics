@@ -36,7 +36,7 @@ El número es cuántos puntos de movimiento gasta entrar a esa casilla.
 ## Estrategia
 
 - **Nueva partida:** se elige dificultad (Fácil, Normal, Difícil) y niebla de guerra (Sí/No).
-- **Mapa de 30×18:** se arrastra con el dedo para moverlo.
+- **Mapa de 32×26:** se arrastra con el dedo para moverlo.
 - **Unidades:** Infantería, Tanque, Artillería, Helicóptero (vuela), Antiaérea y Torreta (solo junto a tu cuartel, no se mueve).
 - **Quién le gana a quién:** tabla de daño de Advanced Wars en `Datos.DANO_BASE`.
 - **Población:** máximo 3 unidades + 1 por cada edificio tuyo.
@@ -49,11 +49,11 @@ El número es cuántos puntos de movimiento gasta entrar a esa casilla.
 - **Críticos:** 10 % (+5 % por estrella) de hacer x1.5 de daño. Tres sonidos: golpe, crítico y unidad destruida.
 - **Ataques:** los cuerpo a cuerpo dan un espadazo; arquero (flecha en arco), ballestero (virote), mago (bola de fuego), catapulta (roca, de fuego en la Arcana), torre (flecha o rayo arcano) y dragón (aliento de fuego) lanzan su proyectil.
 - **Habilidades con animación grande:** primero sale el cartel y después la acción: flechas y bola de fuego que salen del Centro Urbano (la cámara las sigue), círculo mágico de la Curación, lluvia real de flechas que se clavan, haces de luz de la Bendición, el general que grita en la Marcha forzada, cielo oscuro y meteoros, y el Cataclismo.
-- **Movimiento:** cada unidad camina casilla por casilla con un rebote y polvo en cada paso (a pie más lento, a caballo más rápido).
-- **Sonido medieval:** música de laúd, flauta, tambor y zanfona, y efectos de espadas, arcos, cuernos y fuego, todos sintetizados con `herramientas/generar_sonidos.py` (sin muestras ajenas). Hay dos juegos de efectos (Ajustes → Efectos: Clásicos o Nuevos).
+- **Movimiento:** cada unidad camina casilla por casilla con un rebote y polvo en cada paso (a pie más lento, a caballo más rápido). Alcance por turno según velocidades históricas de marcha: caballería 6, vikingo y arquero 3, catapulta 2, voladores 6.
+- **Sonido medieval:** música de laúd, flauta, tambor y zanfona, y efectos de espadas, arcos, cuernos y fuego, todos sintetizados con `herramientas/generar_sonidos.py` (sin muestras ajenas).
 - **Edades del Centro Urbano** (Tienda → Subir de edad: Imperial 6000 de oro, Arcana 14000). Se empieza con 1000 de oro y cada edificio da 200 por turno. Cada edad desbloquea unidades y **cada unidad conserva la edad en que se compró**: la Imperial pega x1.4 y recibe x0.75, la Arcana pega x1.9 y recibe x0.55, y cuestan 1.5x y 2.2x. **Medieval:** vikingo, jinete, arquero. **Imperial:** caballero, caballería pesada, ballestero, catapulta, torre y grifo. **Arcana:** caballero dorado, caballería real, mago, catapulta de fuego (negra con herrajes de oro y bola encendida), torre arcana y dragón ancestral (obsidiana con cuernos de oro y ojos de fuego). Los edificios cambian de aspecto con la edad: el Centro Urbano es una torre blanca que crece en 3 fases (Ultimate Fantasy RTS). La moneda es el oro.
-- **Formas de ganar** (se eligen en Nueva partida): conquistar o destruir el Centro Urbano enemigo (60 de vida, +20 por edad; capturarlo toma 5 turnos), **Maravilla** (en la Edad Arcana; si resiste 8 turnos, ganas) y **Reliquias** (3 reliquias en la línea del medio del mapa; quien las controle todas 5 turnos seguidos, gana). Los primeros 6 turnos son de **tregua**: nadie puede atacar ni capturar Centros Urbanos.
-- **Muro** (Tienda, desde la Edad Medieval): empalizada, muro de piedra o muralla arcana según la edad. No se mueve ni ataca, tiene 20 de vida, bloquea el paso y no cuenta para la población. Se construye hasta 3 casillas del Centro Urbano. Las catapultas lo rompen rápido; pon torres detrás para castigar al que lo golpea. La IA (normal y difícil) levanta muros cuando su Centro Urbano está en peligro.
+- **Formas de ganar** (se eligen en Nueva partida): conquistar o destruir el Centro Urbano enemigo (60 de vida, +20 por edad; capturarlo toma 5 turnos), **Maravilla** (en la Edad Arcana, se construye en tu mitad junto a la línea del medio; si resiste 8 turnos, ganas) y **Reliquias** (3 reliquias escondidas en la franja del medio del mapa: cada reino las ve cuando una de sus unidades llega a 2 casillas; quien las controle todas 5 turnos seguidos, gana). Los primeros 6 turnos son de **tregua**: nadie puede atacar ni capturar Centros Urbanos.
+- **Muro** (Tienda, desde la Edad Medieval): empalizada, muro de piedra o muralla arcana según la edad. No se mueve ni ataca, tiene 20 de vida, se orienta de frente a tu Centro Urbano para unirse con los otros muros y formar una muralla, bloquea el paso y no cuenta para la población. Se construye hasta 3 casillas del Centro Urbano. Las catapultas lo rompen rápido; pon torres detrás para castigar al que lo golpea. La IA (normal y difícil) levanta muros cuando su Centro Urbano está en peligro.
 - **Habilidades** (Tienda): 2 comunes (Curación, Marcha forzada) + 2 por edad. **Medieval:** Lluvia de flechas, Grito de guerra. **Imperial:** Fuego de asedio, Bendición, Ojo del halcón. **Arcana:** Lluvia de meteoros, Cataclismo.
 - **Fichas:** tocar una unidad muestra una ficha corta; mantenerla presionada muestra la completa.
 - **Niebla:** negro = sin explorar, gris = explorado sin vista. Pasar por donde hay un enemigo escondido es una emboscada.
@@ -84,7 +84,7 @@ scripts/datos.gd        Datos de terrenos, unidades, ventajas, habilidades y dif
 scripts/config.gd       Opciones de la partida (dificultad, niebla, tutorial)
 scripts/tutorial.gd     Tutorial interactivo de "Cómo jugar"
 scripts/game_map.gd     Mapa, edificios y dueños, posiciones de las unidades y cálculo de movimiento
-scripts/generador_mapa.gd  Mapas aleatorios simétricos (26×15) con ciudades
+scripts/generador_mapa.gd  Mapas aleatorios simétricos (32×26) con aldeas
 scripts/unidad.gd       Una unidad: tipo, equipo, vida, si ya se movió
 scripts/resaltado.gd    Dibuja las casillas resaltadas y el cursor
 scripts/main.gd         Toques en pantalla, selección y movimiento
