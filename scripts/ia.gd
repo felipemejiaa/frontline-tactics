@@ -45,7 +45,7 @@ func jugar_turno() -> void:
 func _jugar_unidad(u: Unidad) -> void:
 	var alcance := mapa.calcular_alcance(u)
 	var destinos: Array[Vector2i] = alcance["destinos"]
-	var herida: bool = u.vida <= VIDA_PARA_RETIRARSE and u.datos()["movimiento"] > 0
+	var herida: bool = u.vida <= maxi(VIDA_PARA_RETIRARSE, u.datos()["vida_max"] / 3) and u.datos()["movimiento"] > 0
 
 	# 1. ¿Le conviene atacar a alguien este turno?
 	var ataque := _elegir_ataque(u, destinos)
@@ -178,7 +178,7 @@ func _mejor_acercamiento(u: Unidad, destinos: Array[Vector2i]) -> Vector2i:
 		for e in _enemigos_de(u):
 			objetivos.append(e.celda)
 		var centro: Vector2i = main.reglas.centro_rival(equipo)
-		if mapa.en_mapa(centro) and Datos.DANO_ESTRUCTURA.get(u.tipo, 0) > 0:
+		if mapa.en_mapa(centro) and main.reglas.dano_estructura(u) > 0:
 			objetivos.append(centro)
 	return _mas_cercano_a(u, destinos, objetivos)
 
@@ -309,7 +309,7 @@ func _comprar_unidades() -> void:
 	var preferidos: Array = []
 	if infanteria_propia < 2:
 		preferidos.append("infanteria")
-	for t in Datos.pierde_contra(mas_comun):
+	for t in Datos.pierde_contra(mas_comun, reglas.edad[equipo]):
 		if not Datos.UNIDADES[t].get("construccion", false):
 			preferidos.append(t)
 	preferidos.append_array(["caballeria", "infanteria"])

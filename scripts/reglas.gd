@@ -5,7 +5,10 @@ extends Node
 ## Los turnos los sigue manejando main.gd; este nodo solo avisa y calcula.
 
 signal creditos_cambiados(equipo: String, cantidad: int)
-signal unidad_atacada(atacante: Unidad, objetivo: Unidad, dano: int, critico: bool)
+## "especial": el golpe llevó una habilidad que se nota (Carga, Furia o Arrollar).
+signal unidad_atacada(atacante: Unidad, objetivo: Unidad, dano: int, especial: bool)
+## Una unidad que arde (habilidad Fuego) pierde vida al empezar su turno.
+signal unidad_quemada(u: Unidad, dano: int)
 signal unidad_danada(objetivo: Unidad, dano: int)      # daño que no viene de un ataque (bombardeo)
 signal unidad_curada(unidad: Unidad, cantidad: int)
 signal ciudad_capturada(celda: Vector2i, equipo: String)
@@ -20,13 +23,9 @@ signal reliquias_descubiertas(equipo: String, celdas: Array)
 # ---- Valores que puedes ajustar ----
 const EQUIPOS := ["azul", "rojo"]
 const CREDITOS_INICIALES := 1000
-const DEFENSA_POR_NIVEL := 0.1  # cada nivel de defensa del terreno quita 10 %
 const BONO_FLANQUEO := 0.15     # +15 % por cada aliado pegado al objetivo
 const BONO_RANGO := 0.1         # +10 % por cada estrella de veteranía
-const SUERTE := 1               # el daño real varía entre -1 y +1 del estimado
-const PROB_CRITICO := 0.10      # 10 % de probabilidad de golpe crítico...
-const CRITICO_POR_RANGO := 0.05 # ...+5 % por cada estrella de veteranía
-const MULT_CRITICO := 1.5       # un crítico hace 50 % más de daño
+## No hay azar: el daño que muestra la vista previa es exactamente el que se hace.
 const TIPOS_EDIFICIO := ["centro", "cuartel", "aldea"]
 
 var mapa: GameMap
@@ -121,6 +120,13 @@ func al_empezar_turno(equipo: String) -> void:
 	mapa.furia[equipo] = false
 	_sumar_creditos(equipo, ingreso_de(equipo))
 	for u in mapa.unidades_de(equipo):
+		u.celda_inicio = u.celda   # para la Carga
+		if u.ardiendo > 0:
+			# Fuego: pierde 1 de vida (nunca lo mata) y se va apagando
+			u.ardiendo -= 1
+			if u.vida > 1:
+				u.vida -= 1
+				unidad_quemada.emit(u, 1)
 		u.bono_def = 0   # Muralla y Blindaje duran hasta el próximo turno de su dueño
 		if u.paralizada:
 			u.paralizada = false
@@ -298,6 +304,9 @@ func comprar(tipo: String, equipo: String, celda := Vector2i(-1, -1)) -> bool:
 
 
 # ---------------- COMBATE ----------------
+## El daño sale de la ficha de cada unidad (Datos.ficha): ataque, defensa y habilidades.
+## daño = ataque × (vida que le queda ÷ vida máxima) × bonos × (1 − 8 % por punto de defensa)
+## Sin azar: lo que dice la vista previa es lo que pasa.
 func puede_atacar(atacante: Unidad, objetivo: Unidad) -> bool:
 	return puede_atacar_desde(atacante, atacante.celda, objetivo)
 
@@ -307,8 +316,10 @@ func puede_atacar_desde(atacante: Unidad, desde: Vector2i, objetivo: Unidad) -> 
 	if atacante.equipo == objetivo.equipo:
 		return false
 	var datos := atacante.datos()
-	if Datos.dano_base(atacante.tipo, objetivo.tipo) <= 0:
-		return false  # según la tabla de daño, no lo puede atacar (ej. asedio contra dragón)
+	if datos["ataque"] <= 0:
+		return false   # muros y Maravilla no atacan
+	if objetivo.es_aerea() and not (atacante.tiene("volar") or atacante.tiene("alcance")):
+		return false   # a lo que vuela solo le llegan las voladoras y las que tienen Alcance
 	var d: int = mapa.distancia(desde, objetivo.celda)
 	return d >= datos["rango_min"] and d <= datos["rango_max"]
 
@@ -325,28 +336,66 @@ func objetivos_de(u: Unidad) -> Array[Unidad]:
 
 
 func calcular_dano(atacante: Unidad, objetivo: Unidad) -> int:
-	return _dano(atacante, atacante.vida, atacante.celda, objetivo, objetivo.celda)
+	return _golpe(atacante, atacante.vida, atacante.celda, objetivo, objetivo.celda)["dano"]
+
+
+## Ataque de la unidad con sus habilidades (Furia, Carga, Inspirar, Cuerpo a cuerpo débil).
+## "contra": es un contraataque (la Carga solo vale en tu turno).
+func _ataque_de(u: Unidad, vida_u: int, celda_u: Vector2i, distancia: int, contra := false) -> Dictionary:
+	var atk: float = u.datos()["ataque"]
+	var especial := false
+	if u.tiene("furia") and vida_u < u.datos()["vida_max"]:
+		atk += Datos.BONO_FURIA
+		especial = true
+	if u.tiene("carga") and not contra and mapa.en_mapa(u.celda_inicio) \
+			and mapa.distancia(u.celda_inicio, celda_u) >= Datos.CASILLAS_CARGA:
+		atk += Datos.BONO_CARGA
+		especial = true
+	for c in Hex.vecinos(celda_u):
+		var v := mapa.unidad_en(c)
+		if v != null and v != u and v.equipo == u.equipo and v.tiene("inspirar"):
+			atk += Datos.BONO_INSPIRAR
+			break
+	if distancia == 1 and u.tiene("cuerpo_debil"):
+		atk *= 0.5
+	return {"ataque": atk, "especial": especial}
+
+
+## ¿Este golpe es de flechas, virotes o magia? (el Escudo lo para a la mitad)
+func _es_proyectil(atacante: Unidad, distancia: int) -> bool:
+	if atacante.tipo == "torre":
+		return true
+	if atacante.tipo == "arquero":
+		return distancia >= 2 or not atacante.tiene("cuerpo_debil")   # el mago siempre usa magia
+	return false
 
 
 ## Fórmula del daño. Se separa la vida y la casilla del atacante para poder
-## estimar "qué pasaría si me muevo allá" sin mover nada.
-func _dano(atacante: Unidad, vida_atacante: int, celda_atacante: Vector2i,
-		objetivo: Unidad, celda_objetivo: Vector2i) -> int:
-	var vida_max_obj: float = objetivo.datos()["vida_max"]
-	var fuerza: float = float(vida_atacante) / float(atacante.datos()["vida_max"])
-	# Daño base de la tabla de Advanced Wars (ver Datos.DANO_BASE).
-	var mult := Datos.dano_base(atacante.tipo, objetivo.tipo) / 100.0
-	mult *= 1.0 + BONO_RANGO * atacante.rango
-	mult *= 1.0 + bono_dano.get(atacante.equipo, 0.0)
-	mult *= 1.0 + BONO_FLANQUEO * aliados_flanqueando(atacante.equipo, celda_objetivo, celda_atacante, atacante)
-	var defensa := nivel_defensa(objetivo, celda_objetivo) * DEFENSA_POR_NIVEL
-	mult *= Datos.TIER_DANO[atacante.edad - 1] * Datos.TIER_RECIBIDO[objetivo.edad - 1]
-	var dano: float = vida_max_obj * mult * fuerza * (1.0 - defensa)
-	return maxi(1, int(round(dano)))
+## estimar "qué pasaría si me muevo allá" sin mover nada. Devuelve {dano, especial}.
+func _golpe(atacante: Unidad, vida_atacante: int, celda_atacante: Vector2i,
+		objetivo: Unidad, celda_objetivo: Vector2i, contra := false) -> Dictionary:
+	var distancia: int = mapa.distancia(celda_atacante, celda_objetivo)
+	var a := _ataque_de(atacante, vida_atacante, celda_atacante, distancia, contra)
+	var dano: float = a["ataque"] * float(vida_atacante) / float(atacante.datos()["vida_max"])
+	if atacante.tiene("asedio") and objetivo.datos().get("construccion", false):
+		dano *= 2.0
+	if atacante.tiene("antiaereo") and objetivo.es_aerea():
+		dano *= 2.0
+	dano *= 1.0 + BONO_RANGO * atacante.rango
+	dano *= 1.0 + bono_dano.get(atacante.equipo, 0.0)
+	dano *= 1.0 + BONO_FLANQUEO * aliados_flanqueando(atacante.equipo, celda_objetivo, celda_atacante, atacante)
+	var puntos := nivel_defensa(objetivo, celda_objetivo)
+	if not atacante.tiene("perforante"):
+		puntos += objetivo.datos()["defensa"]
+	dano *= 1.0 - minf(puntos * Datos.DEFENSA_POR_PUNTO, Datos.DEFENSA_MAXIMA)
+	if objetivo.tiene("escudo") and _es_proyectil(atacante, distancia):
+		dano *= 0.5
+	return {"dano": maxi(1, int(round(dano))), "especial": a["especial"]}
 
 
-## Niveles de defensa de una unidad en una casilla: los del terreno, más un bono
-## si está dentro de un edificio de su propio equipo (ver Datos.BONO_DEFENSA_PROPIO).
+## Puntos de defensa que da el lugar: los del terreno, más un bono si está dentro de un
+## edificio de su propio equipo (ver Datos.BONO_DEFENSA_PROPIO), más Muralla/Blindaje.
+## (La Defensa propia de la unidad se suma aparte, en _golpe.)
 func nivel_defensa(u: Unidad, celda: Vector2i) -> int:
 	if u.es_aerea():
 		return u.bono_def
@@ -369,17 +418,34 @@ func aliados_flanqueando(equipo: String, celda_objetivo: Vector2i, celda_atacant
 	return n
 
 
+## ¿El defensor pega primero? (tiene Arrollar y el atacante no)
+func _defensor_primero(atacante: Unidad, objetivo: Unidad) -> bool:
+	return objetivo.tiene("arrollar") and not atacante.tiene("arrollar")
+
+
 ## Vista previa: qué pasaría si "atacante" ataca a "objetivo" desde la casilla "desde".
-## Devuelve {dano, contra, destruye, muere, flanqueo}.
+## Devuelve {dano, contra, destruye, muere, flanqueo, especial, primero} ("primero": el
+## enemigo pega antes por Arrollar).
 func estimar(atacante: Unidad, objetivo: Unidad, desde: Vector2i) -> Dictionary:
-	var dano := _dano(atacante, atacante.vida, desde, objetivo, objetivo.celda)
-	var vida_restante := objetivo.vida - dano
+	var fantasma := _fantasma(atacante, desde)
+	var puede_contestar := puede_atacar_desde(objetivo, objetivo.celda, fantasma)
+	var flanqueo := aliados_flanqueando(atacante.equipo, objetivo.celda, desde, atacante)
+	if puede_contestar and _defensor_primero(atacante, objetivo):
+		var contra_primero: int = _golpe(objetivo, objetivo.vida, objetivo.celda, atacante, desde, true)["dano"]
+		var vida_que_queda := atacante.vida - contra_primero
+		if vida_que_queda <= 0:
+			return {"dano": 0, "contra": contra_primero, "destruye": false, "muere": true,
+				"flanqueo": flanqueo, "especial": false, "primero": true}
+		var g2 := _golpe(atacante, vida_que_queda, desde, objetivo, objetivo.celda)
+		return {"dano": g2["dano"], "contra": contra_primero, "destruye": objetivo.vida - g2["dano"] <= 0,
+			"muere": false, "flanqueo": flanqueo, "especial": g2["especial"], "primero": true}
+	var g := _golpe(atacante, atacante.vida, desde, objetivo, objetivo.celda)
+	var vida_restante: int = objetivo.vida - g["dano"]
 	var contra := 0
-	if vida_restante > 0 and puede_atacar_desde(objetivo, objetivo.celda, _fantasma(atacante, desde)):
-		contra = _dano(objetivo, vida_restante, objetivo.celda, atacante, desde)
-	return {"dano": dano, "contra": contra, "destruye": vida_restante <= 0, "critico": prob_critico(atacante),
-		"destruye_critico": objetivo.vida - int(ceil(dano * MULT_CRITICO)) <= 0,
-		"muere": contra >= atacante.vida, "flanqueo": aliados_flanqueando(atacante.equipo, objetivo.celda, desde, atacante)}
+	if vida_restante > 0 and puede_contestar:
+		contra = _golpe(objetivo, vida_restante, objetivo.celda, atacante, desde, true)["dano"]
+	return {"dano": g["dano"], "contra": contra, "destruye": vida_restante <= 0,
+		"muere": contra >= atacante.vida, "flanqueo": flanqueo, "especial": g["especial"], "primero": false}
 
 
 ## Copia temporal de una unidad en otra casilla (solo para calcular distancias).
@@ -387,6 +453,7 @@ func _fantasma(u: Unidad, celda: Vector2i) -> Unidad:
 	var f := Unidad.new()
 	f.tipo = u.tipo
 	f.equipo = u.equipo
+	f.edad = u.edad
 	f.celda = celda
 	f.queue_free()
 	return f
@@ -395,39 +462,53 @@ func _fantasma(u: Unidad, celda: Vector2i) -> Unidad:
 func atacar(atacante: Unidad, objetivo: Unidad) -> void:
 	if terminada or atacante.ya_ataco or not puede_atacar(atacante, objetivo):
 		return
-	var golpe := _tirar_dados(atacante, calcular_dano(atacante, objetivo))
-	objetivo.vida -= golpe["dano"]
-	unidad_atacada.emit(atacante, objetivo, golpe["dano"], golpe["critico"])
-	if objetivo.vida <= 0:
-		_destruir(objetivo, atacante)
-	elif puede_atacar(objetivo, atacante):  # contraataque
-		var contra := _tirar_dados(objetivo, calcular_dano(objetivo, atacante))
-		atacante.vida -= contra["dano"]
-		unidad_atacada.emit(objetivo, atacante, contra["dano"], contra["critico"])
-		if atacante.vida <= 0:
-			_destruir(atacante, objetivo)
+	# Arrollar: si el defensor lo tiene (y el atacante no), pega él primero.
+	if _defensor_primero(atacante, objetivo) and puede_atacar(objetivo, atacante):
+		_pegar(objetivo, atacante, true)
+		if not is_instance_valid(atacante) or atacante.vida <= 0:
+			revisar_victoria()
+			return
+		_pegar(atacante, objetivo)
+	else:
+		_pegar(atacante, objetivo)
+		if is_instance_valid(objetivo) and objetivo.vida > 0 and puede_atacar(objetivo, atacante):
+			_pegar(objetivo, atacante, true)   # contraataque
 	if is_instance_valid(atacante) and atacante.vida > 0:
 		marcar_lista(atacante)
 	revisar_victoria()
 
 
-## Un poco de azar para que no todos los ataques sean idénticos (nunca menos de 1).
-func _con_suerte(dano: int) -> int:
-	return maxi(1, dano + randi_range(-SUERTE, SUERTE))
+## Un golpe: quita la vida, prende fuego si tiene Fuego y destruye si llega a 0.
+func _pegar(quien: Unidad, a_quien: Unidad, contra := false) -> void:
+	var g := _golpe(quien, quien.vida, quien.celda, a_quien, a_quien.celda, contra)
+	a_quien.vida -= g["dano"]
+	var especial: bool = g["especial"] or (contra and quien.tiene("arrollar"))
+	unidad_atacada.emit(quien, a_quien, g["dano"], especial)
+	if a_quien.vida <= 0:
+		_destruir(a_quien, quien)
+	elif quien.tiene("fuego"):
+		a_quien.ardiendo = Datos.TURNOS_FUEGO
 
 
-func prob_critico(u: Unidad) -> float:
-	return PROB_CRITICO + CRITICO_POR_RANGO * u.rango
-
-
-## El "factor apuesta": suerte de ±1 y, a veces, un golpe crítico.
-## Devuelve {dano, critico}.
-func _tirar_dados(atacante: Unidad, dano_estimado: int) -> Dictionary:
-	var dano := _con_suerte(dano_estimado)
-	var critico := randf() < prob_critico(atacante)
-	if critico:
-		dano = int(ceil(dano * MULT_CRITICO))
-	return {"dano": dano, "critico": critico}
+## Torres automáticas: al terminar el turno, cada torre que no disparó elige a quién pegarle:
+## primero a quien pueda destruir; si no, a quien más daño le haga; si empatan, al más cercano.
+## Devuelve una lista de [torre, objetivo] (main.gd hace la animación y llama a atacar).
+func disparos_automaticos(equipo: String) -> Array:
+	var lista := []
+	for t in mapa.unidades_de(equipo):
+		if not t.tiene("automatica") or t.ya_ataco or t.paralizada:
+			continue
+		var mejor: Unidad = null
+		var mejor_puntos := -1.0
+		for e in objetivos_de(t):
+			var est := estimar(t, e, t.celda)
+			var puntos: float = (1000.0 if est["destruye"] else 0.0) + est["dano"] * 10.0 - mapa.distancia(t.celda, e.celda)
+			if puntos > mejor_puntos:
+				mejor_puntos = puntos
+				mejor = e
+		if mejor != null:
+			lista.append([t, mejor])
+	return lista
 
 
 func _destruir(victima: Unidad, verdugo: Unidad) -> void:
@@ -455,10 +536,15 @@ func puntos_para_capturar(celda: Vector2i) -> int:
 	return Datos.PUNTOS_CAPTURA.get(mapa.terreno_en(celda), 20)
 
 
+## Cuánto captura por turno: 10 con la vida completa (menos si está herida), sea cual sea su vida máxima.
+func puntos_de_captura(u: Unidad) -> int:
+	return maxi(1, int(round(10.0 * u.vida / u.datos()["vida_max"])))
+
+
 func capturar(u: Unidad) -> void:
 	if terminada or not puede_capturar(u):
 		return
-	_captura[u.celda] = _captura.get(u.celda, 0) + u.vida
+	_captura[u.celda] = _captura.get(u.celda, 0) + puntos_de_captura(u)
 	var necesarios: int = puntos_para_capturar(u.celda)
 	mapa.mostrar_progreso(u.celda, float(_captura[u.celda]) / necesarios, u.equipo)
 	if _captura[u.celda] >= necesarios:
@@ -672,10 +758,13 @@ func centro_rival(equipo: String) -> Vector2i:
 
 
 func dano_estructura(u: Unidad) -> int:
-	var base: int = Datos.DANO_ESTRUCTURA.get(u.tipo, 0)
-	if base <= 0:
+	var atk: float = u.datos()["ataque"]
+	if atk <= 0 or u.datos().get("construccion", false):
 		return 0
-	return maxi(1, int(round(base * float(u.vida) / u.datos()["vida_max"] * (1.0 + BONO_RANGO * u.rango))))
+	if u.tiene("asedio"):
+		atk *= 2.0
+	var dano: float = atk * Datos.FACTOR_ESTRUCTURA * float(u.vida) / u.datos()["vida_max"] * (1.0 + BONO_RANGO * u.rango)
+	return maxi(1, int(round(dano)))
 
 
 func puede_atacar_centro_desde(u: Unidad, desde: Vector2i) -> bool:
@@ -888,7 +977,7 @@ func esta_derrotado(equipo: String) -> bool:
 	var mas_barata := 999999
 	for t in Datos.UNIDADES:
 		if not Datos.UNIDADES[t].get("construccion", false):
-			mas_barata = mini(mas_barata, Datos.UNIDADES[t]["precio"])
+			mas_barata = mini(mas_barata, Datos.precio_unidad(t, 1))
 	return creditos[equipo] + ingreso_de(equipo) < mas_barata
 
 

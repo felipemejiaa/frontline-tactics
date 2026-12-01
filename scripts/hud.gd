@@ -63,7 +63,7 @@ func _ready() -> void:
 	_crear_ajustes()
 	_actualizar_opciones()
 	%BotonContinuar.pressed.connect(cerrar_pausa)
-	%BotonNuevoMapa.pressed.connect(_pedir_nuevo_mapa)
+	%BotonSalirSinGuardar.pressed.connect(_on_salir_sin_guardar)
 	%BotonMenuPrincipal.pressed.connect(_on_boton_salir)
 	%BotonJugarOtraVez.pressed.connect(_pedir_nuevo_mapa)
 	%BotonSalirAlMenu.pressed.connect(ir_al_menu_principal)
@@ -197,7 +197,7 @@ func _actualizar_opciones() -> void:
 
 
 func hay_menu_abierto() -> bool:
-	return %MenuPausa.visible or %PantallaFin.visible or (ajustes != null and ajustes.visible)
+	return is_instance_valid(confirmacion) or %MenuPausa.visible or %PantallaFin.visible or (ajustes != null and ajustes.visible)
 
 
 func abrir_pausa() -> void:
@@ -206,6 +206,10 @@ func abrir_pausa() -> void:
 
 
 func cerrar_pausa() -> void:
+	if is_instance_valid(confirmacion):
+		confirmacion.queue_free()   # el botón "atrás" primero cierra la confirmación
+		confirmacion = null
+		return
 	if ajustes != null and ajustes.visible:
 		ajustes.cerrar()  # el botón "atrás" primero cierra los ajustes
 		return
@@ -310,9 +314,77 @@ func set_guarda_al_salir(guarda: bool) -> void:
 
 func _on_boton_salir() -> void:
 	if _guarda_al_salir:
-		guardar_y_salir_pedido.emit()
+		confirmar("¿Guardar y salir?", "La partida queda guardada tal como está y podrás seguirla con «Continuar».",
+			"Guardar y salir", func(): guardar_y_salir_pedido.emit())
 	else:
-		ir_al_menu_principal()
+		confirmar("¿Salir al menú?", "Vuelves al menú principal.", "Salir", ir_al_menu_principal)
+
+
+## "Salir sin guardar": vuelve al menú y la partida NO queda guardada (se borra también el
+## guardado automático del comienzo del turno). Para guardar está «Guardar y salir».
+func _on_salir_sin_guardar() -> void:
+	if not _guarda_al_salir:
+		confirmar("¿Salir al menú?", "Vuelves al menú principal.", "Sí, salir", ir_al_menu_principal)
+		return
+	confirmar("¿Salir sin guardar?", "La partida no se guarda y no podrás continuarla.", "Sí, salir", func():
+		Guardado.borrar()
+		ir_al_menu_principal())
+
+
+## Ventana para confirmar: título, texto y dos botones ("si" hace la acción, "Cancelar" vuelve).
+## Queda en "confirmacion" mientras está abierta (las pruebas la usan).
+var confirmacion: Control
+
+
+func confirmar(titulo: String, texto: String, si: String, accion: Callable) -> void:
+	if is_instance_valid(confirmacion):
+		confirmacion.queue_free()
+	var fondo := ColorRect.new()
+	fondo.color = Color(0, 0, 0, 0.55)
+	fondo.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fondo.mouse_filter = Control.MOUSE_FILTER_STOP
+	var centro := CenterContainer.new()
+	centro.set_anchors_preset(Control.PRESET_FULL_RECT)
+	fondo.add_child(centro)
+	var panel := PanelContainer.new()
+	centro.add_child(panel)
+	var lista := VBoxContainer.new()
+	lista.add_theme_constant_override("separation", 6)
+	panel.add_child(lista)
+	var t := Label.new()
+	t.text = titulo
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lista.add_child(t)
+	var cuerpo := Label.new()
+	cuerpo.text = texto
+	cuerpo.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	cuerpo.custom_minimum_size = Vector2(220, 0)
+	cuerpo.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cuerpo.add_theme_font_size_override("font_size", 10)
+	lista.add_child(cuerpo)
+	var botones := HBoxContainer.new()
+	botones.alignment = BoxContainer.ALIGNMENT_CENTER
+	botones.add_theme_constant_override("separation", 8)
+	lista.add_child(botones)
+	var cancelar := Button.new()
+	cancelar.name = "Cancelar"
+	cancelar.text = "Cancelar"
+	cancelar.custom_minimum_size = Vector2(90, 24)
+	botones.add_child(cancelar)
+	var boton_si := Button.new()
+	boton_si.name = "Si"
+	boton_si.text = si
+	boton_si.custom_minimum_size = Vector2(110, 24)
+	botones.add_child(boton_si)
+	add_child(fondo)
+	confirmacion = fondo
+	cancelar.pressed.connect(func():
+		fondo.queue_free()
+		confirmacion = null)
+	boton_si.pressed.connect(func():
+		fondo.queue_free()
+		confirmacion = null
+		accion.call())
 
 
 func ir_al_menu_principal() -> void:

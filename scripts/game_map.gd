@@ -316,7 +316,7 @@ func eliminar_unidad(u: Unidad) -> void:
 ## "ignorar": casillas con enemigos escondidos en la niebla, que se tratan como vacías
 ## (si la unidad intenta pasar por ahí, cae en una emboscada).
 func calcular_alcance(u: Unidad, ignorar := {}) -> Dictionary:
-	var datos: Dictionary = Datos.UNIDADES[u.tipo]
+	var datos: Dictionary = u.datos()
 	var movimiento := u.movimiento()
 	var costos := {u.celda: 0}
 	var anterior := {u.celda: u.celda}
@@ -460,13 +460,26 @@ func mostrar_peligro(celdas: Dictionary) -> void:
 
 ## Calcula qué ve un equipo: alrededor de sus unidades (según su visión) y de sus edificios.
 ## Devuelve true si cambió algo.
+## Mientras vuela el águila del Ojo del halcón, la niebla se borra solo detrás de ella:
+## [x en el mundo hasta donde llegó, lado (1 = va hacia la derecha, -1 = hacia la izquierda)].
+var barrido_halcon := []
+
+
 func actualizar_vision(equipo: String, revelar_todo := false) -> bool:
 	var nuevo := {}
-	if revelar_todo or not niebla_activa:
+	if not niebla_activa or (revelar_todo and barrido_halcon.is_empty()):
 		for y in alto:
 			for x in ancho:
 				nuevo[Vector2i(x, y)] = true
 	else:
+		if revelar_todo:
+			var hasta: float = barrido_halcon[0]
+			var lado: float = barrido_halcon[1]
+			for y in alto:
+				for x in ancho:
+					var c := Vector2i(x, y)
+					if (celda_a_pos(c).x - hasta) * lado <= 0.0:
+						nuevo[c] = true
 		for u in unidades_de(equipo):
 			_marcar_radio(nuevo, u.celda, u.datos()["vision"])
 		for c in edificios_de(equipo):

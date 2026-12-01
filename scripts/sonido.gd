@@ -8,7 +8,9 @@ extends Node
 const CARPETA := "res://assets/sonidos/"
 const EFECTOS := ["clic", "disparo", "canon", "explosion", "golpe", "paso", "seleccion",
 	"compra", "captura", "turno", "victoria", "derrota", "critico", "destruccion", "cuerno", "cataclismo",
-	"espada", "flecha", "fuego", "lluvia_flechas", "coro", "tambores", "grito", "meteoro", "trueno", "curacion"]
+	"espada", "flecha", "fuego", "lluvia_flechas", "coro", "tambores", "grito", "meteoro", "trueno", "curacion",
+	"ballesta", "choque", "aguila", "relincho", "resoplido", "asedio_lanzar", "asedio_vuelo", "asedio_impacto",
+	"aliento", "rugido", "rugido_ancestral", "voz", "arco_tensar", "ballesta_cargar", "madera", "magia", "piedra"]
 ## Volumen de la música respecto a los efectos.
 const VOLUMEN_MUSICA := -11.0
 ## La música descargada (más suave y ambiental) suena un poco más fuerte.

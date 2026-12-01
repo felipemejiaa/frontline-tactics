@@ -89,10 +89,9 @@ func _initialize() -> void:
 	revisar(not reglas.puede_atacar_desde(art, art.celda, heli), "la catapulta no puede atacar dragóns")
 	var aa := mapa.crear_unidad("arquero", "rojo", Vector2i(4, 0))
 	var caballeria_r := mapa.crear_unidad("caballeria", "rojo", Vector2i(3, 1))
-	var a_heli: int = reglas.estimar(aa, heli, aa.celda)["dano"]
-	var caballeria_heli: int = reglas.estimar(caballeria_r, heli, caballeria_r.celda)["dano"]
-	revisar(a_heli > caballeria_heli * 2, "la arquera destroza al dragón (%d vs %d del caballería)" % [a_heli, caballeria_heli])
-	revisar(reglas.estimar(heli, caballeria_r, heli.celda)["dano"] >= 5 and reglas.estimar(caballeria_r, heli, caballeria_r.celda)["dano"] <= 1, "el dragón le hace mucho al caballería y el caballería casi nada al dragón")
+	revisar(reglas.puede_atacar(aa, heli) and not reglas.puede_atacar(caballeria_r, heli), "al dragón le llega la arquera (Alcance) y no la caballería")
+	var e_dc := reglas.estimar(heli, caballeria_r, heli.celda)
+	revisar(e_dc["dano"] >= 3 and e_dc["contra"] == 0, "el dragón le pega a la caballería y ella no le contesta")
 
 	print("Torreta")
 	await preparar(["....H....h", "F........f", ".........."])
@@ -126,7 +125,7 @@ func _initialize() -> void:
 	var antes_pob := reglas.poblacion("azul")
 	revisar(reglas.comprar("muro", "azul", Vector2i(5, 2)), "se construye un muro")
 	var muro := mapa.unidad_en(Vector2i(5, 2))
-	revisar(muro.vida == 20 and reglas.poblacion("azul") == antes_pob, "el muro tiene 20 de vida y no cuenta para la población")
+	revisar(muro.vida == Datos.ficha("muro", 1)["vida_max"] and reglas.poblacion("azul") == antes_pob, "la empalizada tiene su vida y no cuenta para la población")
 	var vikingo := mapa.crear_unidad("infanteria", "rojo", Vector2i(6, 2))
 	var catapulta := mapa.crear_unidad("catapulta", "rojo", Vector2i(7, 2))
 	revisar(not reglas.puede_atacar(muro, vikingo), "el muro no ataca")
@@ -242,7 +241,7 @@ func _initialize() -> void:
 	e1.vida = 2
 	reglas.edad["azul"] = 2   # la lluvia de meteoros es de la Edad Imperial
 	revisar(reglas.usar_meteoros("azul", Vector2i(5, 2)), "la lluvia de meteoros se puede usar")
-	revisar(e1.vida == 1 and e2.vida == 7 and mia.vida == 8, "lluvia de meteoros: 3 de daño, no destruye y no le pega a lo tuyo")
+	revisar(e1.vida == 1 and e2.vida == e2.datos()["vida_max"] - 3 and mia.vida == 8, "lluvia de meteoros: 3 de daño, no destruye y no le pega a lo tuyo")
 	var mov_antes := mia.movimiento()
 	reglas.usar_marcha("azul")
 	revisar(mia.movimiento() == mov_antes + 2, "marcha forzada: +2 de movimiento")
@@ -362,8 +361,8 @@ func _initialize() -> void:
 			vida_al_ver_avion = victima.vida
 		await process_frame
 	revisar(vio_avion[0], "en la lluvia de meteoros caen meteoros")
-	revisar(vida_al_ver_avion == 10, "el daño no llega antes de que caigan los meteoros")
-	revisar(victima.vida == 7, "después de los meteoros, 3 de daño")
+	revisar(vida_al_ver_avion == victima.datos()["vida_max"], "el daño no llega antes de que caigan los meteoros")
+	revisar(victima.vida == victima.datos()["vida_max"] - 3, "después de los meteoros, 3 de daño")
 	revisar((Time.get_ticks_msec() - inicio) > 1000, "la animación dura más de un segundo")
 	await main._reparar(propia.celda)
 	revisar(propia.vida == 9, "reparar con animación da +5")
@@ -376,12 +375,12 @@ func _initialize() -> void:
 	await main._efecto_en_unidad(victima.celda, "rayo")
 	revisar(victima.vida == 2 and main.estado == main.Estado.LIBRE, "rayo celestial con animación: 8 de daño")
 
-	print("Quién le gana a quién (Advanced Wars)")
-	revisar(Datos.le_gana("caballeria", "infanteria") and not Datos.le_gana("infanteria", "caballeria"), "el caballería aplasta a la infantería")
-	revisar(Datos.dano_base("catapulta", "dragon") == 0, "la catapulta no le dispara al aire")
-	revisar(Datos.le_gana("arquero", "dragon") and Datos.le_gana("arquero", "infanteria"), "la arquera destroza dragóns e infantería")
-	revisar(Datos.le_gana("dragon", "catapulta") and not Datos.le_gana("caballeria", "dragon"), "el dragón caza catapulta y el caballería casi no le hace nada")
-	revisar(Datos.le_gana("catapulta", "caballeria"), "la catapulta castiga a los caballería")
+	print("Quién le gana a quién (fichas)")
+	revisar(Datos.le_gana("caballeria", "arquero"), "el jinete arrolla al arquero")
+	revisar(Datos.dano_estimado("catapulta", 2, "dragon", 2) == 0, "la catapulta no le dispara al aire")
+	revisar(Datos.dano_estimado("arquero", 1, "dragon", 1, 2) > 0 and Datos.dano_estimado("infanteria", 1, "dragon", 1) == 0, "al dragón solo le llegan las que tienen Alcance o Volar")
+	revisar(Datos.le_gana("dragon", "catapulta", 2, 2), "el hipogrifo caza catapultas")
+	revisar(Datos.dano_estimado("catapulta", 2, "muro", 2, 2) > Datos.dano_estimado("caballeria", 2, "muro", 2), "Asedio: la catapulta rompe muros mejor que la caballería")
 
 	print("Cataclismo")
 	await preparar(["H..........h", "F..........f", "............", "............", "............", "............"])
@@ -409,13 +408,13 @@ func _initialize() -> void:
 					vida_en_destello = n2.vida if is_instance_valid(n2) else 0
 		await process_frame
 	revisar(vio_destello[0], "hay destello blanco")
-	revisar(vida_en_destello == 10, "el daño llega después de la animación")
+	revisar(vida_en_destello == Datos.ficha("caballeria", 1)["vida_max"], "el daño llega después de la animación")
 	await process_frame
 	revisar(not is_instance_valid(n1) or n1.vida <= 0, "en el centro destruye")
-	revisar(is_instance_valid(n2) and n2.vida == 2, "a 2 casillas hace 8 de daño")
-	revisar(is_instance_valid(n3) and n3.vida == 5, "en el borde hace 5 de daño")
-	revisar(is_instance_valid(mia_n) and mia_n.vida == 5, "también le pega a tus unidades")
-	revisar(is_instance_valid(lejos_n) and lejos_n.vida == 10, "fuera del área no pasa nada")
+	revisar(is_instance_valid(n2) and n2.vida == n2.datos()["vida_max"] - 8, "a 2 casillas hace 8 de daño")
+	revisar(is_instance_valid(n3) and n3.vida == n3.datos()["vida_max"] - 5, "en el borde hace 5 de daño")
+	revisar(is_instance_valid(mia_n) and mia_n.vida == mia_n.datos()["vida_max"] - 5, "también le pega a tus unidades")
+	revisar(is_instance_valid(lejos_n) and lejos_n.vida == lejos_n.datos()["vida_max"], "fuera del área no pasa nada")
 	revisar(reglas.creditos["azul"] == 5000, "cuesta $15000")
 
 	print("Truco secreto: dinero infinito")

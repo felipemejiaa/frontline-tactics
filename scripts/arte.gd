@@ -9,6 +9,8 @@ const ANCLA_UNIDAD := Vector2(128, 151)
 ## Cuántos cuadros tiene cada animación y si se repite.
 const ANIMACIONES := {
 	"idle": [6, true], "walk": [6, true], "attack": [8, false], "hit": [4, false], "death": [6, false],
+	# pelea cuerpo a cuerpo con el arma corta de la espalda (arquero y ballestero)
+	"melee": [8, false],
 }
 ## Qué modelo dibuja cada unidad según su edad (si falta el dibujo de una edad se usa la anterior).
 const PERSONAJE_EDAD := {
@@ -16,7 +18,7 @@ const PERSONAJE_EDAD := {
 	"caballeria": ["jinete", "jinete2", "jinete3"],
 	"catapulta": ["catapulta", "catapulta", "catapulta2"],
 	"arquero": ["arquero", "ballestero", "mago"],
-	"dragon": ["dragon", "grifo", "dragon2"],
+	"dragon": ["dragon", "hipogrifo", "dragon2"],
 	"torre": ["torre", "torre", "torre3"],
 	"muro": ["muro", "muro2", "muro3"],
 	"maravilla": ["maravilla", "maravilla", "maravilla"],
@@ -87,7 +89,9 @@ static func cuadros(tipo: String, equipo: String, anim: String, atras := false, 
 	var personaje: String = _personaje(tipo, edad)
 	if variante != "" and ResourceLoader.exists("res://arte/unidades/%s%s_%s_idle_0.png" % [personaje, variante, equipo]):
 		personaje += variante
-	var sufijo := "_b" if atras and anim in ["idle", "walk", "attack"] else ""
+	if anim == "melee" and not ResourceLoader.exists("res://arte/unidades/%s_%s_melee_0.png" % [personaje, equipo]):
+		anim = "attack"   # las que no tienen arma corta usan su ataque normal
+	var sufijo := "_b" if atras and anim in ["idle", "walk", "attack", "melee"] else ""
 	var clave := "%s_%s_%s%s" % [personaje, equipo, anim, sufijo]
 	if not _frames.has(clave):
 		var lista := []

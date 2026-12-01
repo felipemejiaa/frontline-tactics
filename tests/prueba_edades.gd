@@ -47,7 +47,7 @@ func _initialize() -> void:
 	await preparar(["H.......h", "F.......f", "........."])
 	reglas.creditos["azul"] = 30000
 	revisar(reglas.edad["azul"] == 1, "se empieza en la Edad I")
-	revisar(reglas.motivo_no_compra("catapulta", "azul") != "" and reglas.motivo_no_compra("dragon", "azul") != "", "catapulta y grifo bloqueados en la Edad I")
+	revisar(reglas.motivo_no_compra("catapulta", "azul") != "" and reglas.motivo_no_compra("dragon", "azul") == "", "catapulta bloqueada en la Edad I; el Dragón joven sí se compra")
 	revisar(reglas.motivo_no_compra("infanteria", "azul") == "", "el caballero se puede comprar")
 	revisar(not reglas.puede_pagar_habilidad("meteoros", "azul") and not reglas.puede_pagar_habilidad("cataclismo", "azul"), "sin lluvia de meteoros ni bomba en la Edad I")
 	revisar(not reglas.usar_meteoros("azul", Vector2i(5, 1)), "usar lluvia de meteoros en la Edad I falla")
@@ -59,7 +59,7 @@ func _initialize() -> void:
 	revisar(reglas.mejorar_centro("azul") and reglas.edad["azul"] == 2, "sube a la Edad II")
 	revisar(reglas.creditos["azul"] == 20000 - Datos.COSTO_EDAD[2], "cuesta $%d" % Datos.COSTO_EDAD[2])
 	revisar(reglas.motivo_no_compra("catapulta", "azul") == "", "la catapulta se desbloquea en la Edad II")
-	revisar(reglas.motivo_no_compra("dragon", "azul") == "", "el grifo se desbloquea en la Edad II")
+	revisar(reglas.motivo_no_compra("dragon", "azul") == "", "el hipogrifo se desbloquea en la Edad II")
 	revisar(reglas.edad["rojo"] == 1, "el otro equipo no cambia")
 
 	print("Edad II: Fuego de asedio y Lluvia de meteoros")
@@ -68,7 +68,7 @@ func _initialize() -> void:
 	var enemigo := mapa.crear_unidad("caballeria", "rojo", Vector2i(6, 2))
 	reglas.creditos["azul"] = 30000
 	revisar(not reglas.puede_pagar_habilidad("flechas", "azul"), "las flechas (Edad I) no se pueden en la Edad II")
-	revisar(reglas.usar_asedio("azul", enemigo) and enemigo.vida == 5, "asedio: 5 de daño")
+	revisar(reglas.usar_asedio("azul", enemigo) and enemigo.vida == enemigo.datos()["vida_max"] - 5, "asedio: 5 de daño")
 	revisar(reglas.usar_asedio("azul", enemigo) and enemigo.vida == 1, "asedio nunca destruye")
 	revisar(reglas.puede_pagar_habilidad("meteoros", "azul") and not reglas.puede_pagar_habilidad("rayo", "azul"),
 		"los meteoros son de la Edad II y el rayo no")
@@ -86,7 +86,7 @@ func _initialize() -> void:
 	e1.vida = 2
 	var e2 := mapa.crear_unidad("infanteria", "rojo", Vector2i(6, 2))
 	revisar(reglas.usar_meteoros("azul", Vector2i(5, 2), "flechas"), "lluvia de flechas")
-	revisar(e1.vida == 1 and e2.vida == 8, "flechas: 2 de daño, no destruye")
+	revisar(e1.vida == 1 and e2.vida == e2.datos()["vida_max"] - 2, "flechas: 2 de daño, no destruye")
 	mia.rango = 0
 	e2.vida = 10
 	var d0 := reglas.calcular_dano(mia, e2)
@@ -114,7 +114,7 @@ func _initialize() -> void:
 	var p1 := reglas.precio_de("infanteria", "azul")
 	reglas.edad["azul"] = 3
 	revisar(reglas.precio_de("infanteria", "azul") > p1 * 2 - 100, "una unidad de la Edad III cuesta el doble")
-	revisar(Datos.nombre_unidad("dragon", 2) == "Grifo" and Datos.nombre_unidad("dragon", 3) == "Dragón ancestral", "la unidad voladora es Grifo y luego Dragón ancestral")
+	revisar(Datos.nombre_unidad("dragon", 2) == "Hipogrifo" and Datos.nombre_unidad("dragon", 3) == "Dragón ancestral", "la unidad voladora es Hipogrifo y luego Dragón ancestral")
 	reglas.edad["azul"] = 1
 	var viejo := mapa.crear_unidad("infanteria", "azul", Vector2i(2, 1))
 	var medio := mapa.crear_unidad("infanteria", "azul", Vector2i(3, 1))
@@ -129,15 +129,20 @@ func _initialize() -> void:
 	rival1.edad = 1
 	rival2.edad = 2
 	rival3.edad = 3
-	var d_vv := reglas._dano(viejo, 10, Vector2i(7, 2), rojo_viejo, Vector2i(8, 2))
-	var d_mv := reglas._dano(medio, 10, Vector2i(7, 2), rojo_viejo, Vector2i(8, 2))
-	var d_nv := reglas._dano(nuevo, 10, Vector2i(7, 2), rojo_viejo, Vector2i(8, 2))
+	var golpe := func(a: Unidad, b: Unidad) -> int:
+		return reglas._golpe(a, a.datos()["vida_max"], Vector2i(7, 2), b, Vector2i(8, 2))["dano"]
+	var d_vv: int = golpe.call(viejo, rojo_viejo)
+	var d_mv: int = golpe.call(medio, rojo_viejo)
+	var d_nv: int = golpe.call(nuevo, rojo_viejo)
 	revisar(d_vv < d_mv and d_mv < d_nv, "más edad pega más (%d, %d, %d)" % [d_vv, d_mv, d_nv])
-	var r_v := reglas._dano(rojo_viejo, 10, Vector2i(7, 2), viejo, Vector2i(8, 2))
-	var r_m := reglas._dano(rojo_viejo, 10, Vector2i(7, 2), medio, Vector2i(8, 2))
-	var r_n := reglas._dano(rojo_viejo, 10, Vector2i(7, 2), nuevo, Vector2i(8, 2))
-	revisar(r_v > r_m and r_m > r_n, "más edad recibe menos (%d, %d, %d)" % [r_v, r_m, r_n])
-	revisar(d_nv >= 3 * r_n, "un caballero dorado vence con mucha ventaja a un vikingo")
+	var r_v: int = golpe.call(rojo_viejo, viejo)
+	var r_m: int = golpe.call(rojo_viejo, medio)
+	var r_n: int = golpe.call(rojo_viejo, nuevo)
+	var aguanta := func(u: Unidad, dano: int) -> float:
+		return float(u.datos()["vida_max"]) / dano
+	revisar(r_v >= r_m and r_m >= r_n and aguanta.call(viejo, r_v) < aguanta.call(medio, r_m) and aguanta.call(medio, r_m) < aguanta.call(nuevo, r_n),
+		"más edad aguanta más golpes (recibe %d, %d, %d)" % [r_v, r_m, r_n])
+	revisar(aguanta.call(nuevo, r_n) >= 3.0 * aguanta.call(rojo_viejo, d_nv), "un caballero dorado vence con mucha ventaja a un vikingo")
 
 	print("Aspecto por edad")
 	var tex1: Texture2D = Arte.deco_de("centro", Vector2i(0, 0), "azul", 1)

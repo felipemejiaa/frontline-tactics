@@ -23,9 +23,19 @@ var bono_mov := 0
 ## Edad en la que se compró (1 a 3): decide su aspecto, su fuerza y su resistencia.
 var edad := 1:
 	set(valor):
+		var llena: bool = vida >= datos()["vida_max"]
 		edad = clampi(valor, 1, Datos.EDAD_MAX)
+		if llena:
+			vida = datos()["vida_max"]   # cada edad tiene su propia vida máxima
 		if is_node_ready():
 			_poner_cuadro()
+## Dónde empezó su turno (para la Carga: cuántas casillas avanzó antes de atacar).
+var celda_inicio := Vector2i(-1, -1)
+## Turnos que le quedan ardiendo (habilidad Fuego): pierde 1 de vida al empezar cada uno.
+var ardiendo := 0:
+	set(valor):
+		ardiendo = maxi(0, valor)
+		queue_redraw()
 ## Defensa extra temporal (Muralla, Blindaje) y parálisis (Parálisis).
 var bono_def := 0
 var paralizada := false
@@ -51,8 +61,9 @@ var conexiones: Array[int] = []:
 
 
 func _ready() -> void:
-	var datos: Dictionary = Datos.UNIDADES[tipo]
-	vida = datos["vida_max"]
+	vida = datos()["vida_max"]
+	if celda_inicio == Vector2i(-1, -1):
+		celda_inicio = celda
 	centered = false
 	offset = -Arte.ANCLA_UNIDAD
 	_esc = Arte.escala_de(tipo)
@@ -122,7 +133,12 @@ func animar(nombre: String) -> void:
 
 
 func datos() -> Dictionary:
-	return Datos.UNIDADES[tipo]
+	return Datos.ficha(tipo, edad)
+
+
+## ¿Tiene esta habilidad (volar, carga, escudo...)? Ver Datos.HABILIDADES_UNIDAD.
+func tiene(habilidad: String) -> bool:
+	return habilidad in datos()["habilidades"]
 
 
 func movimiento() -> int:
@@ -189,6 +205,8 @@ func _process(delta: float) -> void:
 	if tipo == "muro" and anim in ["hit", "death"]:
 		queue_redraw()
 	var con_furia := _con_furia()
+	if ardiendo > 0:
+		queue_redraw()
 	if con_furia or _furia_dibujada:
 		_furia_dibujada = con_furia
 		queue_redraw()
@@ -232,18 +250,22 @@ func _con_furia() -> bool:
 
 ## Aura roja del Grito de guerra: un resplandor que late en los pies y llamitas que suben.
 func _dibujar_furia() -> void:
+	# resplandor rojo en el suelo y llamas rojas (Kenney Particle Pack) que suben alrededor
 	var t := Time.get_ticks_msec() / 1000.0
 	var latido := 0.5 + 0.5 * sin(t * 6.0)
+	var brillo := Espectaculo.textura("circle5")
+	var llama := Espectaculo.textura("flame6")
 	draw_set_transform(Vector2(0, 2) / _esc, 0.0, Vector2(1.0, 0.45) / _esc)
-	for k in 4:
-		draw_circle(Vector2.ZERO, 20.0 - k * 4.0 + latido * 2.0, Color(1, 0.12, 0.05, 0.08 + 0.05 * k))
-	draw_arc(Vector2.ZERO, 17.0 + latido * 2.0, 0, TAU, 32, Color(1, 0.3, 0.15, 0.55 + 0.35 * latido), 2.0)
+	var r := 26.0 + latido * 3.0
+	draw_texture_rect(brillo, Rect2(-r, -r, r * 2, r * 2), false, Color(1, 0.15, 0.05, 0.55))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE / _esc)
-	for k in 7:
-		var fase := fmod(t * 0.9 + k * 0.143, 1.0)
-		var ang := k * TAU / 7.0 + t * 0.8
-		var pos := Vector2(cos(ang) * 13.0, sin(ang) * 5.0 + 2.0 - fase * 30.0)
-		draw_circle(pos, 2.2 * (1.0 - fase) + 0.6, Color(1, 0.35 + 0.4 * (1.0 - fase), 0.1, (1.0 - fase) * 0.85))
+	for k in 6:
+		var fase := fmod(t * 0.9 + k * 0.167, 1.0)
+		var ang := k * TAU / 6.0 + t * 0.8
+		var pos := Vector2(cos(ang) * 13.0, sin(ang) * 5.0 + 2.0 - fase * 26.0)
+		var tam := 14.0 * (1.0 - fase * 0.6)
+		draw_texture_rect(llama, Rect2(pos.x - tam * 0.5, pos.y - tam, tam, tam * 1.3), false,
+			Color(1, 0.3 + 0.3 * (1.0 - fase), 0.1, (1.0 - fase) * 0.8))
 
 
 func _draw() -> void:
@@ -253,6 +275,11 @@ func _draw() -> void:
 	if _con_furia():
 		_dibujar_furia()
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE / _esc)
+	if ardiendo > 0:
+		# llamita encima de la cabeza mientras arde (habilidad Fuego)
+		var t := Time.get_ticks_msec() / 1000.0
+		var tam := 12.0 + 2.0 * sin(t * 9.0)
+		draw_texture_rect(Espectaculo.textura("flame6"), Rect2(-tam * 0.5 + 10, -58 - tam, tam, tam * 1.3), false, Color(1, 0.55, 0.15, 0.95))
 	if halo:
 		var latido := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 220.0)
 		var p := Hex.poligono(Vector2i.ZERO, 0.8 + 0.1 * latido)
