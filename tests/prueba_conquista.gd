@@ -103,6 +103,41 @@ func _initialize() -> void:
 	main.paralelo_en_prueba = false
 	Unidad.animar_pasos = pasos_antes
 
+	print("Ficha del Centro Urbano")
+	await preparar(["H.......h", "F.......f", "........."])
+	main.tocar_celda(Vector2i(0, 0))
+	var textos := []
+	var barras := 0
+	for h in main.caja_menu.get_children():
+		if h is Button or h is Label:
+			textos.append(h.text)
+		elif h is HBoxContainer:
+			barras += 1
+	revisar(main.estado == main.Estado.MENU and barras >= 3, "tocar tu Centro abre su ficha con barras (%d)" % barras)
+	revisar(" ".join(textos).contains("Milicia"), "la ficha habla de la Milicia")
+	main._cerrar_menu()
+	reglas.milicia_activa["azul"] = true
+	reglas.creditos["azul"] = 1000
+	main.abrir_centro(Vector2i(0, 0))
+	var reclutar: Button = null
+	for h in main.caja_menu.get_children():
+		if h is Button and h.text.begins_with("Reclutar Milicia"):
+			reclutar = h
+	revisar(reclutar != null and not reclutar.disabled, "con la Milicia activa aparece el botón para reclutarla")
+	reclutar.pressed.emit()
+	revisar(reglas.cuantas_milicias("azul") == 1, "se recluta desde el Centro Urbano")
+	main._cerrar_menu()
+	main._menu_unidades()
+	var en_tienda := false
+	for h in main.caja_menu.get_children():
+		if h is Button and h.text.begins_with("Milicia"):
+			en_tienda = true
+	revisar(not en_tienda, "la Milicia ya no sale en la Tienda")
+	main._cerrar_menu()
+	main.tocar_celda(centro)
+	revisar(main.estado == main.Estado.MENU, "tocar el Centro enemigo también muestra su ficha")
+	main._cerrar_menu()
+
 	print("")
 	print("TODO BIEN" if fallos == 0 else "HAY %d FALLOS" % fallos)
 	quit(0 if fallos == 0 else 1)

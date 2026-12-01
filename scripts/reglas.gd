@@ -21,6 +21,8 @@ signal reliquia_tomada(celda: Vector2i, equipo: String)
 signal reliquias_descubiertas(equipo: String, celdas: Array)
 ## Se habilitó la compra de Milicia para ese reino (queda así toda la partida).
 signal milicia_activada(equipo: String)
+## Una unidad con Escudo o Cúpula se cubrió de la Lluvia de flechas (para la animación).
+signal unidad_se_cubre(u: Unidad)
 
 # ---- Valores que puedes ajustar ----
 const EQUIPOS := ["azul", "rojo"]
@@ -738,7 +740,10 @@ func usar_meteoros(equipo: String, centro: Vector2i, nombre := "meteoros") -> bo
 	for c in Hex.en_radio(centro, 1):
 		var u := mapa.unidad_en(c)
 		if u != null and u.equipo != equipo:
+			var cubre := nombre == "flechas" and se_cubre(u)
 			_herir_con_habilidad(nombre, equipo, u, dano_habilidad(nombre, u), nombre == "meteoros")
+			if cubre and is_instance_valid(u) and u.vida > 0:
+				unidad_se_cubre.emit(u)
 	return true
 
 

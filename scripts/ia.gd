@@ -340,19 +340,26 @@ func _comprar_unidades() -> void:
 		if conteo[t] > cantidad:
 			cantidad = conteo[t]
 			mas_comun = t
-	var infanteria_propia := 0
+	# Ejército variado: cada tipo vale más si le gana a lo que más tiene el jugador y menos
+	# entre más de ese tipo ya tenga la máquina (así no compra solo caballeros).
+	var propias := {}
 	for u in mapa.unidades_de(equipo):
-		if u.tipo == "infanteria":
-			infanteria_propia += 1
-	var preferidos: Array = []
-	if infanteria_propia < 2:
-		preferidos.append("infanteria")
-	for t in Datos.pierde_contra(mas_comun, reglas.edad[equipo]):
-		if not Datos.UNIDADES[t].get("construccion", false):
-			preferidos.append(t)
-	preferidos.append_array(["caballeria", "infanteria"])
-	for t in preferidos:
-		if reglas.comprar(t, equipo):
+		propias[u.tipo] = propias.get(u.tipo, 0) + 1
+	var contras: Array = Datos.pierde_contra(mas_comun, reglas.edad[equipo]) if mas_comun != "" else []
+	var candidatos: Array = []
+	for t in Datos.UNIDADES:
+		var d: Dictionary = Datos.UNIDADES[t]
+		if d.get("construccion", false) or d.get("milicia", false) or reglas.motivo_no_compra(t, equipo) != "":
+			continue
+		var puntos := 3.0 if t in contras else 1.0
+		puntos -= 1.2 * propias.get(t, 0)
+		if t == "infanteria" and propias.get(t, 0) < 2:
+			puntos += 2.0   # siempre quiere un par de soldados para capturar aldeas
+		puntos += randf() * 0.8
+		candidatos.append([puntos, t])
+	candidatos.sort_custom(func(x, y): return x[0] > y[0])
+	for c in candidatos:
+		if reglas.comprar(c[1], equipo):
 			return
 
 

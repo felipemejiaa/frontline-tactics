@@ -31,7 +31,10 @@ func preparar(lineas: Array) -> void:
 func textos_menu() -> Array:
 	var t := []
 	for h in main.caja_menu.get_children():
-		t.append(h.text)
+		if h is HBoxContainer:   # fila con barra: "Ataque 5"
+			t.append(h.get_child(0).text + " " + h.get_child(1).texto)
+		else:
+			t.append(h.text)
 	return t
 
 
@@ -74,7 +77,7 @@ func _initialize() -> void:
 	main._detalle_unidad("arquero")
 	t = " ".join(textos_menu())
 	revisar("Fuerte contra" in t and "Dragón" in t and "Débil contra" in t, "la ficha dice contra quién es fuerte y débil")
-	revisar("Atq" in t and "Alcance:" in t, "muestra ataque, defensa y qué hace cada habilidad")
+	revisar("Ataque" in t and "Defensa" in t and "Alcance:" in t, "muestra ataque, defensa y qué hace cada habilidad")
 	revisar(mapa.unidades_de("azul").size() == 2, "ver la ficha no compra nada")
 	main._detalle_habilidad("cataclismo")
 	t = " ".join(textos_menu())

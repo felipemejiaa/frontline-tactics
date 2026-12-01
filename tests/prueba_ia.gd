@@ -69,9 +69,12 @@ func _initialize() -> void:
 			celda_victima = c
 			break
 	var victima := mapa.crear_unidad("infanteria", "azul", celda_victima)
-	# que solo el caballería la tenga al alcance (si no, la catapulta la puede rematar antes)
+	# que solo el caballería la tenga al alcance (si no, la catapulta o un dragón la pueden rematar antes)
 	for otra in mapa.unidades_de("rojo"):
-		if otra != caballeria_rojo and mapa.distancia(otra.celda, celda_victima) <= 6:
+		if otra != caballeria_rojo and (mapa.distancia(otra.celda, celda_victima) <= 6 or otra.datos()["movimiento"] >= 5):
+			mapa.eliminar_unidad(otra)
+	for otra in mapa.unidades_de("azul"):   # y que no haya otro blanco más jugoso
+		if otra != victima and not otra.datos().get("construccion", false):
 			mapa.eliminar_unidad(otra)
 	await process_frame
 	ataques.clear()

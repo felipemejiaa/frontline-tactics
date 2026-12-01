@@ -106,6 +106,8 @@ func _ready() -> void:
 	reglas.centro_danado.connect(_mostrar_dano_centro)
 	reglas.base_temporal_asignada.connect(_avisar_base_temporal)
 	reglas.milicia_activada.connect(_avisar_milicia)
+	reglas.unidad_se_cubre.connect(cubrirse)
+	reglas.edad_subida.connect(_avisar_edad)
 	reglas.reliquia_tomada.connect(_celebrar_reliquia)
 	reglas.reliquias_descubiertas.connect(_avisar_reliquia_encontrada)
 	hud.tienda_pedida.connect(_on_tienda)
@@ -510,11 +512,18 @@ func _toque_largo(pos: Vector2) -> void:
 		_mostrar_prevision(seleccionada, mapa.unidad_en(celda), ataques_posibles[celda])
 	elif estado == Estado.OBJETIVO and _unidad_visible(celda) in objetivos_actuales:
 		_mostrar_prevision(unidad_menu, mapa.unidad_en(celda), unidad_menu.celda)
+	elif _es_centro(celda) and estado in [Estado.LIBRE, Estado.SELECCIONADA]:
+		abrir_centro(celda)   # mantener presionado el Centro (aunque haya alguien encima) abre su ficha
+		return
 	else:
 		var u := _unidad_visible(celda)
 		if u != null:
 			hud.mostrar_info(_texto_info(u, true), _en_pantalla(celda).x < get_viewport_rect().size.x / 2.0)
 	Sonido.reproducir("seleccion", -8.0)
+
+
+func _es_centro(celda: Vector2i) -> bool:
+	return mapa.en_mapa(celda) and mapa.terreno_en(celda) == "centro" and mapa.dueno_en(celda) != ""
 
 
 ## Unidad que el jugador puede ver en esa casilla (con niebla, las enemigas escondidas no cuentan).
@@ -559,7 +568,9 @@ func tocar_celda(celda: Vector2i) -> void:
 				_accion_esperar()
 		Estado.LIBRE:
 			var u := _unidad_visible(celda)
-			if u != null and _pendiente_de_ordenes(u):
+			if u == null and _es_centro(celda):
+				abrir_centro(celda)
+			elif u != null and _pendiente_de_ordenes(u):
 				_abrir_menu_unidad(u)   # ya caminó pero todavía puede atacar o capturar
 			elif u != null:
 				seleccionar(u)
@@ -582,7 +593,9 @@ func tocar_celda(celda: Vector2i) -> void:
 				var anterior := seleccionada
 				deseleccionar()
 				var otra := _unidad_visible(celda)
-				if otra != null and otra != anterior and _pendiente_de_ordenes(otra):
+				if otra == null and _es_centro(celda):
+					abrir_centro(celda)
+				elif otra != null and otra != anterior and _pendiente_de_ordenes(otra):
 					_abrir_menu_unidad(otra)
 				elif otra != null and otra != anterior:
 					seleccionar(otra)
@@ -1027,12 +1040,24 @@ func _avisar_base_temporal(equipo: String, celda: Vector2i) -> void:
 	Efectos.chispas(mapa, mapa.celda_a_pos(celda), 16, 1.2, Color(1, 0.9, 0.35))
 
 
-## El enemigo llegó al Centro Urbano: se puede comprar Milicia (en la Tienda) hasta el final.
+## El rival subió de edad: cartel y aviso (para que el jugador sepa que viene algo más fuerte).
+func _avisar_edad(equipo: String, edad_nueva: int) -> void:
+	if modo_prueba or equipo == "azul":
+		return
+	var nombre: String = Datos.EDADES[edad_nueva - 1]["nombre"]
+	Sonido.reproducir("cuerno", -4.0)
+	hud.mostrar_aviso("¡El reino rojo avanzó a la %s! Ahora tiene unidades y habilidades nuevas." % nombre, 5.0)
+	var centro := mapa.buscar_edificio("centro", "rojo")
+	if mapa.en_mapa(centro) and mapa.se_ve(centro):
+		Efectos.chispas(mapa, mapa.celda_a_pos(centro), 28, 3.0, Color(1, 0.5, 0.35), true)
+
+
+## El enemigo llegó al Centro Urbano: se puede reclutar Milicia (tocando el Centro) hasta el final.
 func _avisar_milicia(equipo: String) -> void:
 	if modo_prueba:
 		return
 	if equipo == "azul":
-		hud.mostrar_aviso("¡El enemigo llegó a tu Centro Urbano! Ya puedes reclutar Milicia en la Tienda (barata y débil, para estorbar).", 5.0)
+		hud.mostrar_aviso("¡El enemigo llegó a tu Centro Urbano! Toca tu Centro Urbano para reclutar Milicia (barata y débil, para estorbar).", 5.0)
 		Sonido.reproducir("cuerno", -4.0)
 	else:
 		hud.mostrar_aviso("El rojo llama a su Milicia para defender su Centro Urbano.", 3.0)
@@ -1760,6 +1785,21 @@ func _armar_menu(opciones: Array, fuente: int) -> void:
 	var pequeno := fuente < FUENTE_MENU
 	caja_menu.add_theme_constant_override("separation", 1 if pequeno else 3)
 	for o in opciones:
+		if o[1] is Dictionary:
+			# fila con barra: [nombre, {"barra": valor, "max": tope, "color": Color, "texto": ""}]
+			var fila := HBoxContainer.new()
+			fila.add_theme_constant_override("separation", 6)
+			var nombre := Label.new()
+			nombre.text = o[0]
+			nombre.custom_minimum_size.x = 62
+			nombre.add_theme_font_size_override("font_size", mini(9, fuente))
+			fila.add_child(nombre)
+			var barra := Barra.new()
+			barra.configurar(float(o[1]["barra"]), float(o[1]["max"]), o[1].get("color", Color(0.4, 0.8, 0.4)),
+				str(o[1].get("texto", "")), 9.0 if pequeno else 11.0, 150.0)
+			fila.add_child(barra)
+			caja_menu.add_child(fila)
+			continue
 		if o[1] == null:
 			var titulo := Label.new()
 			titulo.text = o[0]
@@ -1910,8 +1950,8 @@ func _menu_unidades() -> void:
 	for tipo in Datos.UNIDADES:
 		var d: Dictionary = Datos.UNIDADES[tipo]
 		var motivo := reglas.motivo_no_compra(tipo, equipo_actual)
-		if motivo in ["Obsoleta", "Inactiva"]:
-			continue
+		if motivo in ["Obsoleta", "Inactiva"] or d.get("milicia", false):
+			continue   # la Milicia se recluta tocando el Centro Urbano
 		var texto := "%s  · %d oro" % [_nombre_tienda(tipo), reglas.precio_de(tipo, equipo_actual)] + ("  (%s)" % motivo if motivo != "" else "")
 		opciones.append([texto, _detalle_unidad.bind(tipo)])
 	opciones.append(["Volver", _abrir_compra])
@@ -1933,6 +1973,69 @@ func _menu_habilidades() -> void:
 	_mostrar_menu(opciones)
 
 
+## Filas con barras para la ficha de una unidad (vida, ataque, defensa, movimiento).
+static func filas_ficha(d: Dictionary, vida := -1) -> Array:
+	var v: int = d["vida_max"] if vida < 0 else vida
+	var filas := [["Vida", {"barra": v, "max": d["vida_max"] if vida >= 0 else 40, "color": color_vida(float(v) / d["vida_max"]),
+		"texto": "%d / %d" % [v, d["vida_max"]] if vida >= 0 else str(v)}]]
+	if d["ataque"] > 0:
+		filas.append(["Ataque", {"barra": d["ataque"], "max": 13, "color": Color(0.9, 0.35, 0.25), "texto": str(d["ataque"])}])
+	filas.append(["Defensa", {"barra": d["defensa"], "max": 6, "color": Color(0.45, 0.65, 0.95), "texto": str(d["defensa"])}])
+	if d["movimiento"] > 0:
+		filas.append(["Movimiento", {"barra": d["movimiento"], "max": 7, "color": Color(0.95, 0.8, 0.3), "texto": str(d["movimiento"])}])
+	return filas
+
+
+## Verde con la vida llena, amarillo a la mitad, rojo casi sin vida.
+static func color_vida(fraccion: float) -> Color:
+	if fraccion > 0.5:
+		return Color(0.35, 0.8, 0.35).lerp(Color(0.9, 0.8, 0.2), (1.0 - fraccion) * 2.0)
+	return Color(0.9, 0.8, 0.2).lerp(Color(0.85, 0.2, 0.15), (0.5 - fraccion) * 2.0)
+
+
+## Ficha del Centro Urbano (al tocarlo): vida, edad y, si es tuyo, dinero, población y la Milicia.
+func abrir_centro(celda: Vector2i) -> void:
+	var dueno := mapa.dueno_en(celda)
+	if dueno == "":
+		return
+	deseleccionar()
+	estado = Estado.MENU
+	var propio := dueno == equipo_actual
+	var e: int = reglas.edad[dueno]
+	var vida: int = reglas.vida_centro.get(dueno, 0)
+	var vida_max: int = reglas.vida_centro_max(dueno)
+	var opciones: Array = [["Centro Urbano %s · %s" % ["tuyo" if propio else ("rojo" if dueno == "rojo" else "azul"), Datos.EDADES[e - 1]["nombre"]], null]]
+	opciones.append(["Vida", {"barra": vida, "max": vida_max, "color": color_vida(float(vida) / vida_max)}])
+	opciones.append(["Edad", {"barra": e, "max": Datos.EDAD_MAX, "color": Color(0.85, 0.65, 0.25),
+		"texto": "%s (%d de %d)" % [Datos.EDADES[e - 1]["romano"], e, Datos.EDAD_MAX]}])
+	var encima := mapa.unidad_en(celda)
+	if encima != null and (propio or mapa.se_ve(celda)):
+		opciones.append(["Encima: %s ♥%d/%d (mientras esté, no se le puede pegar)" % [encima.nombre_con_rango(), encima.vida, encima.datos()["vida_max"]], null])
+	else:
+		opciones.append(["Solo se destruye a golpes desde afuera. Las catapultas pegan doble.", null])
+	if propio:
+		opciones.append(["Población", {"barra": reglas.poblacion(dueno), "max": reglas.limite_poblacion(dueno), "color": Color(0.55, 0.75, 0.95)}])
+		opciones.append(["%d oro · +%d por turno" % [reglas.creditos[dueno], reglas.ingreso_de(dueno)], null])
+		opciones.append([_texto_mejora(), _mejorar_centro, reglas.motivo_no_mejora(equipo_actual) != ""])
+		if reglas.milicia_activa.get(dueno, false):
+			var motivo := reglas.motivo_no_compra("milicia", dueno)
+			opciones.append(["Reclutar Milicia · %d oro  (%d/%d)" % [reglas.precio_de("milicia", dueno), reglas.cuantas_milicias(dueno), Datos.MAX_MILICIA]
+				+ ("  (%s)" % motivo if motivo != "" else ""), _reclutar_milicia.bind(celda), motivo != ""])
+		else:
+			opciones.append(["Milicia: se habilita cuando el enemigo llegue a tu Centro", null])
+	opciones.append(["Cerrar", _cerrar_menu])
+	_mostrar_menu(opciones, celda)
+	Sonido.reproducir("piedra", -6.0)
+
+
+func _reclutar_milicia(celda: Vector2i) -> void:
+	if reglas.comprar("milicia", equipo_actual):
+		Sonido.reproducir("compra")
+		Sonido.reproducir("voz", -4.0)
+		evento.emit("compra", "milicia")
+	abrir_centro(celda)   # sigue abierto para reclutar otra
+
+
 ## Ficha de una unidad en la tienda: para decidir si vale la pena comprarla.
 func _detalle_unidad(tipo: String) -> void:
 	var edad_t: int = reglas.edad[equipo_actual]
@@ -1941,10 +2044,11 @@ func _detalle_unidad(tipo: String) -> void:
 	var opciones: Array = [
 		["%s  ·  %d oro" % [_nombre_tienda(tipo), reglas.precio_de(tipo, equipo_actual)], null],
 	]
+	opciones.append_array(filas_ficha(d))
 	if d["ataque"] > 0:
-		opciones.append(["♥%d · Atq %d · Def %d · Mov %d · Alcance %s" % [d["vida_max"], d["ataque"], d["defensa"], d["movimiento"], rango], null])
+		opciones.append(["Alcance %s" % rango, null])
 	else:
-		opciones.append(["♥%d · Def %d · No ataca" % [d["vida_max"], d["defensa"]], null])
+		opciones.append(["No ataca", null])
 	for h in d["habilidades"]:
 		opciones.append(["%s: %s" % Datos.HABILIDADES_UNIDAD[h], null])
 	if d["ataque"] > 0:
@@ -2158,15 +2262,7 @@ func _bombardear(centro: Vector2i, nombre := "meteoros") -> void:
 		await animar_flechas(centro)
 	else:
 		await animar_meteoros(centro, equipo_actual)
-	var cubiertos: Array[Unidad] = []
-	if nombre == "flechas":
-		for c in Hex.en_radio(centro, 1):
-			var u := mapa.unidad_en(c)
-			if u != null and u.equipo != equipo_actual and reglas.se_cubre(u):
-				cubiertos.append(u)
-	if reglas.usar_meteoros(equipo_actual, centro, nombre):
-		for u in cubiertos:
-			cubrirse(u)
+	reglas.usar_meteoros(equipo_actual, centro, nombre)
 	estado = Estado.LIBRE
 
 
