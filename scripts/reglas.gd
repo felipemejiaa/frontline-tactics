@@ -19,6 +19,8 @@ signal centro_danado(equipo: String, dano: int, vida: int)   # alguien golpeó u
 signal base_temporal_asignada(equipo: String, celda: Vector2i)
 signal reliquia_tomada(celda: Vector2i, equipo: String)
 signal reliquias_descubiertas(equipo: String, celdas: Array)
+## Se habilitó la compra de Milicia para ese reino (queda así toda la partida).
+signal milicia_activada(equipo: String)
 
 # ---- Valores que puedes ajustar ----
 const EQUIPOS := ["azul", "rojo"]
@@ -59,6 +61,8 @@ var usos_turno := {"azul": {}, "rojo": {}}
 var _base_temporal := {}
 var _captura := {}    # celda -> puntos acumulados
 var _centros_urbanos := {}  # equipo -> celda de su cuartel general
+## Reinos que ya pueden comprar Milicia.
+var milicia_activa := {}
 
 
 func iniciar(mapa_ref: GameMap) -> void:
@@ -69,6 +73,7 @@ func iniciar(mapa_ref: GameMap) -> void:
 	_centros_urbanos.clear()
 	halcon_activo.clear()
 	_base_temporal.clear()
+	milicia_activa.clear()
 	reliquias.clear()
 	mapa.reliquias = reliquias
 	reliquias_vistas = {"azul": {}, "rojo": {}}
@@ -144,6 +149,8 @@ func al_empezar_turno(equipo: String) -> void:
 			unidad_curada.emit(u, cura)
 	descubrir_reliquias(equipo)
 	_contar_objetivos(equipo)
+	for e in EQUIPOS:
+		revisar_milicia(e)
 
 
 func ingreso_de(equipo: String) -> int:
@@ -171,10 +178,6 @@ func celda_compra(equipo: String) -> Vector2i:
 	for c in mapa.edificios_de(equipo):
 		if mapa.terreno_en(c) != "centro" and mapa.unidad_en(c) == null:
 			opciones.append(c)
-	if opciones.is_empty():  # sin ciudades libres: el propio Centro Urbano
-		var centro_urbano := mapa.buscar_edificio("centro", equipo)
-		if mapa.en_mapa(centro_urbano) and mapa.unidad_en(centro_urbano) == null:
-			opciones.append(centro_urbano)
 	if opciones.is_empty():
 		_base_temporal.erase(equipo)
 		return Vector2i(-1, -1)
@@ -225,6 +228,14 @@ func motivo_no_compra(tipo: String, equipo: String) -> String:
 		return "Pide Edad " + Datos.EDADES[edad_pedida - 1]["romano"]
 	if Datos.EDAD_MAX_UNIDAD.has(tipo) and edad[equipo] > Datos.EDAD_MAX_UNIDAD[tipo]:
 		return "Obsoleta"
+	if Datos.UNIDADES[tipo].get("milicia", false):
+		if not milicia_activa.get(equipo, false):
+			return "Inactiva"
+		if creditos[equipo] < precio_de(tipo, equipo):
+			return "Sin oro"
+		if cuantas_milicias(equipo) >= Datos.MAX_MILICIA:
+			return "Máximo %d" % Datos.MAX_MILICIA
+		return "" if mapa.en_mapa(celda_milicia(equipo)) else "Sin espacio junto al Centro Urbano"
 	if tipo == "maravilla":
 		if not modo_maravilla:
 			return "Desactivada en esta partida"
@@ -242,6 +253,57 @@ func motivo_no_compra(tipo: String, equipo: String) -> String:
 	if mapa.unidad_en(base) != null:
 		return "Cuartel ocupado"
 	return ""
+
+
+# ---------------- MILICIA ----------------
+## Revisa si el enemigo llegó al Centro Urbano de "equipo" y, si es así, habilita la Milicia.
+## Devuelve true si se acaba de activar.
+func revisar_milicia(equipo: String) -> bool:
+	if milicia_activa.get(equipo, false) or terminada:
+		return false
+	var centro: Vector2i = _centros_urbanos.get(equipo, Vector2i(-1, -1))
+	if not mapa.en_mapa(centro):
+		return false
+	var mas_cerca := 9999
+	for e in mapa.unidades_de(otro_equipo(equipo)):
+		if not e.datos().get("construccion", false):
+			mas_cerca = mini(mas_cerca, mapa.distancia(e.celda, centro))
+	if mas_cerca > Datos.MILICIA_ALERTA:
+		return false
+	var defensores := 0
+	for u in mapa.unidades_de(equipo):
+		if not u.datos().get("construccion", false) and not u.datos().get("milicia", false) \
+				and mapa.distancia(u.celda, centro) <= Datos.MILICIA_DEFENSA:
+			defensores += 1
+	if mas_cerca <= Datos.MILICIA_PELIGRO or defensores == 0:
+		milicia_activa[equipo] = true
+		milicia_activada.emit(equipo)
+		return true
+	return false
+
+
+func cuantas_milicias(equipo: String) -> int:
+	var n := 0
+	for u in mapa.unidades_de(equipo):
+		if u.datos().get("milicia", false):
+			n += 1
+	return n
+
+
+## Dónde aparece la Milicia: encima del Centro Urbano si está libre; si no, en una casilla
+## libre lo más cerca posible, hasta RADIO_MILICIA (o -1,-1 si no hay).
+func celda_milicia(equipo: String) -> Vector2i:
+	var centro: Vector2i = _centros_urbanos.get(equipo, Vector2i(-1, -1))
+	if not mapa.en_mapa(centro) or _dueno_en(centro) != equipo:
+		return Vector2i(-1, -1)
+	if mapa.unidad_en(centro) == null:
+		return centro
+	for r in range(1, Datos.RADIO_MILICIA + 1):   # lo más pegado posible
+		for c in Hex.en_radio(centro, r):
+			if mapa.en_mapa(c) and mapa.distancia(c, centro) == r and mapa.unidad_en(c) == null \
+					and Datos.UNIDADES["milicia"]["costo_terreno"].get(mapa.terreno_en(c), -1) >= 0:
+				return c
+	return Vector2i(-1, -1)
 
 
 ## Casillas libres cerca del cuartel general donde se puede construir una torre.
@@ -297,6 +359,8 @@ func comprar(tipo: String, equipo: String, celda := Vector2i(-1, -1)) -> bool:
 		if not celda in celdas_construccion(equipo, tipo):
 			return false
 		destino = celda
+	if Datos.UNIDADES[tipo].get("milicia", false):
+		destino = celda_milicia(equipo)
 	var precio := precio_de(tipo, equipo)
 	var nueva := mapa.crear_unidad(tipo, equipo, destino)
 	nueva.edad = edad[equipo]

@@ -47,6 +47,11 @@ func _jugar_unidad(u: Unidad) -> void:
 	var destinos: Array[Vector2i] = alcance["destinos"]
 	var herida: bool = u.vida <= maxi(VIDA_PARA_RETIRARSE, u.datos()["vida_max"] / 3) and u.datos()["movimiento"] > 0
 
+	# Milicia parada en el Centro Urbano: no se mueve (lo tapa), solo pega desde ahí.
+	var en_centro: bool = u.datos().get("milicia", false) and u.celda == mapa.buscar_edificio("centro", equipo)
+	if en_centro:
+		destinos = [u.celda] as Array[Vector2i]
+
 	# 1. ¿Le conviene atacar a alguien este turno?
 	var ataque := _elegir_ataque(u, destinos)
 	var retirarse: bool = config()["retirada"] and herida and (ataque.is_empty() or not ataque["destruye"])
@@ -62,7 +67,13 @@ func _jugar_unidad(u: Unidad) -> void:
 		return
 
 	# 2. Si no, avanzar (o retirarse a curarse si está muy herida en difícil).
+	if en_centro:
+		main.reglas.marcar_lista(u)
+		return
 	var destino := _mejor_retirada(u, destinos) if retirarse else _mejor_acercamiento(u, destinos)
+	if u.datos().get("milicia", false):
+		var centro := mapa.buscar_edificio("centro", equipo)
+		destino = centro if centro in destinos else _mas_cercano_a(u, destinos, _celdas_enemigas())
 	await main.mover(u, destino)
 	# 3. Si terminó sobre un edificio que no es suyo, lo captura.
 	if is_instance_valid(u) and main.reglas.puede_capturar(u):
@@ -293,6 +304,11 @@ func _construir_maravilla() -> void:
 
 func _comprar_unidades() -> void:
 	var reglas: Reglas = main.reglas
+	# Milicia: si el enemigo está en la puerta, recluta campesinos para estorbar (son baratos).
+	if reglas.milicia_activa.get(equipo, false) and _centro_urbano_amenazado():
+		var quiere: int = {"facil": 1, "normal": 2, "dificil": 3}.get(dificultad, 2)
+		while reglas.cuantas_milicias(equipo) < quiere and reglas.comprar("milicia", equipo):
+			pass
 	var mias := mapa.unidades_de(equipo).size()
 	var del_jugador := mapa.unidades_de(_equipo_rival()).size()
 	var margen := 3 if dificultad == "dificil" else 1  # para que sea justo
@@ -338,6 +354,13 @@ func _comprar_unidades() -> void:
 	for t in preferidos:
 		if reglas.comprar(t, equipo):
 			return
+
+
+func _celdas_enemigas() -> Array[Vector2i]:
+	var lista: Array[Vector2i] = []
+	for e in mapa.unidades_de(_equipo_rival()):
+		lista.append(e.celda)
+	return lista
 
 
 func _centro_urbano_amenazado() -> bool:

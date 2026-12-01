@@ -24,6 +24,7 @@ const PERSONAJE_EDAD := {
 	"torre": ["torre", "torre", "torre3"],
 	"muro": ["muro", "muro2", "muro3"],
 	"maravilla": ["maravilla", "maravilla", "maravilla"],
+	"milicia": ["milicia", "milicia", "milicia"],
 }
 ## Ajuste de tamaño de algunos modelos (el caballero se veía grande).
 const AJUSTE_TAMANO := {}

@@ -45,6 +45,7 @@ static func capturar(main: Node) -> Dictionary:
 		"explorado": [],
 		"modo_maravilla": reglas.modo_maravilla,
 		"modo_reliquias": reglas.modo_reliquias,
+		"milicia": reglas.milicia_activa.keys(),
 		"reliquias": [],
 		"turnos_reliquias": reglas.turnos_reliquias.duplicate(),
 		"turnos_maravilla": reglas.turnos_maravilla.duplicate(),
@@ -132,6 +133,9 @@ static func aplicar(main: Node, datos: Dictionary) -> void:
 	reglas.turno = int(datos.get("turno", 1))
 	reglas.modo_maravilla = bool(datos.get("modo_maravilla", false))
 	reglas.modo_reliquias = bool(datos.get("modo_reliquias", false))
+	reglas.milicia_activa = {}
+	for e in datos.get("milicia", []):
+		reglas.milicia_activa[str(e)] = true
 	reglas.reliquias = {}
 	reglas.reliquias_vistas = {"azul": {}, "rojo": {}}
 	for r in datos.get("reliquias", []):

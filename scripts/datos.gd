@@ -32,7 +32,7 @@ const CURACION := 2
 ## Defensa extra (niveles, cada uno quita 10 % de daño) de una unidad dentro de un edificio PROPIO.
 ## Se suma a la defensa normal del terreno. La infantería es la que mejor se atrinchera.
 const BONO_DEFENSA_PROPIO := {"infanteria": 2, "caballeria": 1, "catapulta": 1, "arquero": 1,
-	"dragon": 0, "torre": 0, "muro": 0, "maravilla": 0}
+	"dragon": 0, "torre": 0, "muro": 0, "maravilla": 0, "milicia": 1}
 
 ## Puntos para capturar cada edificio (la infantería suma su vida por turno: 10 con vida completa).
 ## Aldea y cuartel: 2 turnos. Centro Urbano: 5 turnos.
@@ -83,7 +83,22 @@ const UNIDADES := {
 	# Maravilla: solo en la Edad Arcana y si la partida tiene activada la victoria por Maravilla.
 	# Una por reino. Si resiste TURNOS_MARAVILLA turnos, su dueño gana.
 	"maravilla": {"nombre": "Maravilla", "vision": 2, "construccion": true, "sin_poblacion": true, "costo_terreno": TERRESTRE},
+	# Milicia: la última línea de defensa. Campesinos armados, baratísimos y débiles, que solo
+	# se pueden comprar cuando el enemigo llega a tu Centro Urbano (ver MILICIA_* abajo).
+	# No se alejan del Centro y son las únicas que se pueden parar encima de él.
+	"milicia": {"nombre": "Milicia", "vision": 2, "milicia": true, "sin_poblacion": true, "costo_terreno": TERRESTRE},
 }
+
+## Milicia: se activa cuando un enemigo llega a MILICIA_ALERTA casillas de tu Centro Urbano y no
+## tienes unidades a MILICIA_DEFENSA casillas de él, o cuando el enemigo ya está a MILICIA_PELIGRO
+## casillas. Una vez activa queda así toda la partida.
+const MILICIA_ALERTA := 4
+const MILICIA_DEFENSA := 2
+const MILICIA_PELIGRO := 2
+## Hasta cuántas casillas del Centro Urbano se puede mover la milicia.
+const RADIO_MILICIA := 2
+## Cuántas milicias puede tener un reino al mismo tiempo.
+const MAX_MILICIA := 4
 
 ## El muro se puede construir hasta esta distancia del Centro Urbano.
 const DISTANCIA_MURO := 4
@@ -133,6 +148,11 @@ const _F := {
 		[22, 0, 4, 0, 1, 0, 800, []],                               # Muro de piedra
 		[30, 0, 6, 0, 1, 0, 1500, []],                              # Muralla arcana
 	],
+	"milicia": [
+		[6, 2, 1, 2, 1, 1, 150, ["milicia"]],                       # Milicia
+		[7, 3, 1, 2, 1, 1, 200, ["milicia"]],                       # Milicia
+		[8, 3, 2, 2, 1, 1, 250, ["milicia"]],                       # Milicia
+	],
 	"maravilla": [
 		[40, 0, 4, 0, 1, 0, 9000, []],
 		[40, 0, 4, 0, 1, 0, 9000, []],
@@ -142,6 +162,7 @@ const _F := {
 
 ## Qué hace cada habilidad (para las fichas y la tienda).
 const HABILIDADES_UNIDAD := {
+	"milicia": ["Milicia", "Última defensa: no se aleja más de 2 casillas de tu Centro Urbano y puede pararse encima de él."],
 	"volar": ["Volar", "Ignora el terreno. Solo le pegan y le contestan unidades con Volar o Alcance."],
 	"alcance": ["Alcance", "Puede atacar y contestar a unidades que vuelan."],
 	"arrollar": ["Arrollar", "Siempre pega primero, también cuando lo atacan. Si mata, no recibe daño."],
@@ -235,7 +256,7 @@ static func le_gana(tipo: String, contra: String, edad := 1, edad_contra := 1) -
 static func gana_a(tipo: String, edad := 1) -> Array:
 	var lista := []
 	for t in UNIDADES:
-		if t != tipo and le_gana(tipo, t, edad, edad):
+		if t != tipo and not UNIDADES[t].get("milicia", false) and le_gana(tipo, t, edad, edad):
 			lista.append(t)
 	return lista
 
@@ -251,7 +272,7 @@ static func nombres(tipos: Array, edad := 1) -> String:
 static func pierde_contra(tipo: String, edad := 1) -> Array:
 	var lista := []
 	for t in UNIDADES:
-		if t != tipo and ficha(t, edad)["ataque"] > 0 and le_gana(t, tipo, edad, edad):
+		if t != tipo and not UNIDADES[t].get("milicia", false) and ficha(t, edad)["ataque"] > 0 and le_gana(t, tipo, edad, edad):
 			lista.append(t)
 	return lista
 
@@ -259,9 +280,9 @@ static func pierde_contra(tipo: String, edad := 1) -> Array:
 ## Edades del Centro Urbano. Cada edad tiene sus propias unidades y habilidades.
 ## Las habilidades con "edad": 0 son comunes y se pueden comprar en todas las edades.
 const EDADES := [
-	{"nombre": "Edad Medieval", "romano": "I", "unidades": ["infanteria", "arquero", "caballeria", "dragon", "muro"]},
-	{"nombre": "Edad Imperial", "romano": "II", "unidades": ["infanteria", "arquero", "caballeria", "catapulta", "torre", "dragon", "muro"]},
-	{"nombre": "Edad Arcana", "romano": "III", "unidades": ["infanteria", "arquero", "caballeria", "catapulta", "torre", "dragon", "muro", "maravilla"]},
+	{"nombre": "Edad Medieval", "romano": "I", "unidades": ["infanteria", "arquero", "caballeria", "dragon", "muro", "milicia"]},
+	{"nombre": "Edad Imperial", "romano": "II", "unidades": ["infanteria", "arquero", "caballeria", "catapulta", "torre", "dragon", "muro", "milicia"]},
+	{"nombre": "Edad Arcana", "romano": "III", "unidades": ["infanteria", "arquero", "caballeria", "catapulta", "torre", "dragon", "muro", "maravilla", "milicia"]},
 ]
 
 ## Cada unidad es de la edad en que se compró y no cambia después (lo viejo no se actualiza solo).
@@ -277,6 +298,7 @@ const NOMBRES_POR_EDAD := {
 	"torre": ["Torre", "Torre", "Torre arcana"],
 	"muro": ["Empalizada", "Muro de piedra", "Muralla arcana"],
 	"maravilla": ["Maravilla", "Maravilla", "Maravilla"],
+	"milicia": ["Milicia", "Milicia", "Milicia"],
 }
 
 

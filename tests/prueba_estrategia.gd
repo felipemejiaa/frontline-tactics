@@ -184,6 +184,34 @@ func _initialize() -> void:
 	revisar(reglas.terminada, "solo se pierde si destruyen el Centro Urbano")
 	reglas.terminada = false
 
+	print("Milicia")
+	await preparar(["H........h", "F........f", "..........", ".........."])
+	reglas.edad = {"azul": 1, "rojo": 1}
+	reglas.creditos["azul"] = 5000
+	var cu_mil: Vector2i = reglas._centros_urbanos["azul"]
+	revisar(reglas.motivo_no_compra("milicia", "azul") == "Inactiva", "al principio no se puede comprar Milicia")
+	var lejos := mapa.crear_unidad("caballeria", "rojo", Vector2i(6, 2))
+	revisar(not reglas.revisar_milicia("azul"), "con el enemigo lejos no se activa")
+	mapa.mover_registro(lejos, Vector2i(3, 2))
+	revisar(reglas.revisar_milicia("azul") and reglas.milicia_activa["azul"], "enemigo cerca y nadie defendiendo: se activa")
+	revisar(Datos.precio_unidad("milicia", 1) <= 200 and reglas.comprar("milicia", "azul"), "se compra barata")
+	var mil := mapa.unidad_en(cu_mil)
+	revisar(mil != null and mil.tipo == "milicia", "aparece encima del Centro Urbano")
+	mil.reiniciar_turno()
+	var lejanas: Array = mapa.calcular_alcance(mil)["destinos"].filter(func(c): return mapa.distancia(c, cu_mil) > Datos.RADIO_MILICIA)
+	revisar(lejanas.is_empty(), "la Milicia no se aleja más de %d casillas del Centro" % Datos.RADIO_MILICIA)
+	for i in 5:
+		reglas.comprar("milicia", "azul")
+	revisar(reglas.cuantas_milicias("azul") == Datos.MAX_MILICIA, "máximo %d milicias" % Datos.MAX_MILICIA)
+	mapa.eliminar_unidad(lejos)
+	reglas.al_empezar_turno("azul")
+	revisar(reglas.milicia_activa["azul"], "una vez activa, queda activa")
+	for u in mapa.unidades_de("azul"):
+		mapa.eliminar_unidad(u)
+	var soldado := mapa.crear_unidad("infanteria", "azul", Vector2i(1, 0))
+	revisar(not cu_mil in mapa.calcular_alcance(soldado)["destinos"], "las demás unidades no se paran en el Centro propio")
+	revisar(not reglas.milicia_activa.get("rojo", false), "el rojo sigue sin Milicia")
+
 	print("Maravilla")
 	await preparar(["....H....h", "F........f", ".........."])
 	reglas.edad["azul"] = 3

@@ -9,7 +9,7 @@ Las imágenes de la carpeta `arte/` son renders (hechos con Godot) de modelos 3D
 | Armas de los personajes (KayKit Adventurers) | KayKit | CC0 |
 | Reliquias (cáliz y altar) y postes de piedra de los muros (KayKit Dungeon Pack) | KayKit | CC0 |
 | Animaciones de los personajes (Character Animations) | KayKit | CC0 |
-| Vikingo, caballero, caballero dorado, arquera, ballestero y mago (Modular/Characters pack), dragón y caballo (Animated Monster Pack, Farm Animals), alas del hipogrifo y águila del Ojo del halcón (Animal Pack Vol.2), flechas y virotes (KayKit Adventurers) | [Quaternius](https://quaternius.com) | CC0 |
+| Vikingo, caballero, caballero dorado, arquera, ballestero, mago y milicia (Modular/Characters pack), dragón y caballo (Animated Monster Pack, Farm Animals), alas del hipogrifo y águila del Ojo del halcón (Animal Pack Vol.2), flechas y virotes (KayKit Adventurers) | [Quaternius](https://quaternius.com) | CC0 |
 | Catapulta (Castle Kit) | [Kenney](https://kenney.nl) | CC0 |
 | Centro Urbano en 3 fases y muros (Ultimate Fantasy RTS) | [Quaternius](https://quaternius.com) | CC0 |
 

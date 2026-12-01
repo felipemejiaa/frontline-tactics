@@ -321,6 +321,9 @@ func calcular_alcance(u: Unidad, ignorar := {}) -> Dictionary:
 	var costos := {u.celda: 0}
 	var anterior := {u.celda: u.celda}
 	var pendientes: Array[Vector2i] = [u.celda]
+	# La Milicia no se aleja de su Centro Urbano; las demás no pueden quedarse encima del propio.
+	var es_milicia: bool = datos.get("milicia", false)
+	var centro_propio := buscar_edificio("centro", u.equipo)
 
 	while not pendientes.is_empty():
 		# Sacar la casilla pendiente más barata (el mapa es pequeño, basta buscar).
@@ -341,6 +344,8 @@ func calcular_alcance(u: Unidad, ignorar := {}) -> Dictionary:
 				continue  # los enemigos bloquean el paso
 			if terreno_en(vecino) == "centro" and dueno_en(vecino) not in ["", u.equipo]:
 				continue  # al Centro Urbano enemigo no se entra: se le pega desde afuera
+			if es_milicia and en_mapa(centro_propio) and distancia(vecino, centro_propio) > Datos.RADIO_MILICIA:
+				continue
 			var nuevo: int = costos[actual] + paso
 			if nuevo > movimiento:
 				continue
@@ -354,6 +359,8 @@ func calcular_alcance(u: Unidad, ignorar := {}) -> Dictionary:
 	var destinos: Array[Vector2i] = []
 	for celda in anterior:
 		var ocupante := unidad_en(celda)
+		if celda == centro_propio and not es_milicia and celda != u.celda:
+			continue   # en el Centro Urbano propio solo se para la Milicia
 		if ocupante == null or ocupante == u or ignorar.has(celda):
 			destinos.append(celda)
 	return {"destinos": destinos, "anterior": anterior}

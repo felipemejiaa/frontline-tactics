@@ -105,6 +105,7 @@ func _ready() -> void:
 	reglas.ciudad_capturada.connect(_celebrar_captura)
 	reglas.centro_danado.connect(_mostrar_dano_centro)
 	reglas.base_temporal_asignada.connect(_avisar_base_temporal)
+	reglas.milicia_activada.connect(_avisar_milicia)
 	reglas.reliquia_tomada.connect(_celebrar_reliquia)
 	reglas.reliquias_descubiertas.connect(_avisar_reliquia_encontrada)
 	hud.tienda_pedida.connect(_on_tienda)
@@ -847,6 +848,8 @@ func mover(u: Unidad, destino: Vector2i) -> void:
 		return
 	reglas.descubrir_reliquias(u.equipo)
 	reglas.tomar_reliquia(u)
+	for e in Reglas.EQUIPOS:
+		reglas.revisar_milicia(e)
 	if turno_ia:
 		u.marcar_usada(true)  # la IA no usa el menú
 	if not libre:
@@ -1022,6 +1025,17 @@ func _avisar_base_temporal(equipo: String, celda: Vector2i) -> void:
 		return
 	hud.mostrar_aviso("Tu cuartel no está disponible: ahora reclutas en este edificio", 3.0)
 	Efectos.chispas(mapa, mapa.celda_a_pos(celda), 16, 1.2, Color(1, 0.9, 0.35))
+
+
+## El enemigo llegó al Centro Urbano: se puede comprar Milicia (en la Tienda) hasta el final.
+func _avisar_milicia(equipo: String) -> void:
+	if modo_prueba:
+		return
+	if equipo == "azul":
+		hud.mostrar_aviso("¡El enemigo llegó a tu Centro Urbano! Ya puedes reclutar Milicia en la Tienda (barata y débil, para estorbar).", 5.0)
+		Sonido.reproducir("cuerno", -4.0)
+	else:
+		hud.mostrar_aviso("El rojo llama a su Milicia para defender su Centro Urbano.", 3.0)
 
 
 ## Al terminar una captura: sonido, chispas del color del equipo y un letrerito.
@@ -1499,7 +1513,7 @@ func cubrirse(u: Unidad) -> void:
 ## resopla, el dragón ruge...
 static func sonido_seleccion(u: Unidad) -> String:
 	match u.tipo:
-		"infanteria":
+		"infanteria", "milicia":
 			return "voz"
 		"arquero":
 			return ["arco_tensar", "ballesta_cargar", "magia"][clampi(u.edad, 1, 3) - 1]
@@ -1896,7 +1910,7 @@ func _menu_unidades() -> void:
 	for tipo in Datos.UNIDADES:
 		var d: Dictionary = Datos.UNIDADES[tipo]
 		var motivo := reglas.motivo_no_compra(tipo, equipo_actual)
-		if motivo == "Obsoleta":
+		if motivo in ["Obsoleta", "Inactiva"]:
 			continue
 		var texto := "%s  · %d oro" % [_nombre_tienda(tipo), reglas.precio_de(tipo, equipo_actual)] + ("  (%s)" % motivo if motivo != "" else "")
 		opciones.append([texto, _detalle_unidad.bind(tipo)])
@@ -1943,6 +1957,8 @@ func _detalle_unidad(tipo: String) -> void:
 		opciones.append(["Hasta %d casillas de tu Centro Urbano. No cuenta para la población." % Datos.DISTANCIA_MURO, null])
 	elif d.get("construccion", false):
 		opciones.append(["Solo junto a tu Centro Urbano. No se mueve.", null])
+	elif tipo == "milicia":
+		opciones.append(["Aparece en tu Centro Urbano. Máximo %d a la vez. No cuenta para la población." % Datos.MAX_MILICIA, null])
 	var motivo := reglas.motivo_no_compra(tipo, equipo_actual)
 	opciones.append(["Comprar · %d oro" % reglas.precio_de(tipo, equipo_actual) + ("  (%s)" % motivo if motivo != "" else ""), _comprar.bind(tipo), motivo != ""])
 	opciones.append(["Volver", _menu_unidades])
