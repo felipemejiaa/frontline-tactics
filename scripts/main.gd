@@ -611,8 +611,10 @@ func seleccionar(u: Unidad) -> void:
 	hud.mostrar_info(_texto_info(u), _en_pantalla(u.celda).x < get_viewport_rect().size.x / 2.0)
 	estado = Estado.SELECCIONADA
 	Sonido.reproducir("seleccion", -4.0)
-	if u.tipo == "dragon" and u.edad == 2 and u.equipo == equipo_actual:
-		Sonido.reproducir("resoplido", -6.0)   # el hipogrifo resopla al elegirlo
+	if u.equipo == equipo_actual:
+		var voz := sonido_seleccion(u)
+		if voz != "":
+			Sonido.reproducir(voz, -5.0)
 	evento.emit("seleccion", u)
 
 
@@ -1178,12 +1180,18 @@ func animar_cataclismo(centro: Vector2i) -> void:
 		Efectos.onda(mapa, pos, 210.0 + k * 45, Color(1, 0.65 - k * 0.15, 0.2), 0.9 + k * 0.2)
 	Efectos.explosion(mapa, pos, 9.0)
 	Efectos.hongo(mapa, pos)
+	Espectaculo.estallido(mapa, pos, 4.5, 27)
+	for k in 6:
+		get_tree().create_timer(0.15 * k).timeout.connect(Espectaculo.efimero.bind(mapa, "nube_%d" % (k % 4),
+			pos + Vector2(randf_range(-60, 60), -40 - k * 30), 1.2, 2.4, Color(0.35, 0.3, 0.3, 0.85), 2.6, 26, 0.6, false))
 	Espectaculo.crater(mapa, pos, 90.0, 4.0)
 	var celdas: Array = reglas.area_cataclismo(centro).keys()
 	celdas.shuffle()
 	for i in mini(14, celdas.size()):
 		get_tree().create_timer(0.05 * i).timeout.connect(
 			Efectos.explosion.bind(mapa, mapa.celda_a_pos(celdas[i]), 3.0))
+		get_tree().create_timer(0.05 * i).timeout.connect(
+			Espectaculo.estallido.bind(mapa, mapa.celda_a_pos(celdas[i]), 1.4, 23))
 		if i % 4 == 2:
 			# explosiones secundarias que se oyen por encima del estruendo
 			get_tree().create_timer(0.25 + 0.12 * i).timeout.connect(Sonido.reproducir.bind("explosion", -3.0))
@@ -1228,8 +1236,10 @@ func animar_curacion(u: Unidad, aplicar := Callable()) -> void:
 	espiral.orbit_velocity_max = 0.8
 	espiral.initial_velocity_min = 0.0
 	espiral.initial_velocity_max = 5.0
-	espiral.scale_amount_min = 2.0
-	espiral.scale_amount_max = 3.5
+	espiral.texture = Espectaculo.textura("star6")
+	espiral.scale_amount_min = 0.15
+	espiral.scale_amount_max = 0.3
+	espiral.material = Espectaculo._aditivo()
 	var rampa := Gradient.new()
 	rampa.set_color(0, Color(0.6, 1, 0.6))
 	rampa.add_point(0.6, Color(1, 0.95, 0.5))
@@ -1243,19 +1253,17 @@ func animar_curacion(u: Unidad, aplicar := Callable()) -> void:
 	Efectos.chispas(mapa, u.position + Vector2(0, -12), 26, 2.6, Color(0.6, 1, 0.6), true)
 	if not modo_prueba:
 		Espectaculo.destello(self, Color(0.6, 1, 0.7, 0.25), 0.5)
-		var corazon := Polygon2D.new()
-		var pts := PackedVector2Array()
-		for k in 24:
-			var a := TAU * k / 24.0
-			pts.append(Vector2(16.0 * pow(sin(a), 3), -(13.0 * cos(a) - 5.0 * cos(2 * a) - 2.0 * cos(3 * a) - cos(4 * a))) * 0.8)
-		corazon.polygon = pts
-		corazon.color = Color(0.95, 0.25, 0.35)
+		var corazon := Sprite2D.new()
+		corazon.texture = Espectaculo.textura("symbol1")
+		corazon.modulate = Color(1, 0.35, 0.45)
+		Espectaculo.efimero(mapa, "light3", base + Vector2(0, -20), 0.2, 0.9, Color(0.6, 1, 0.6), 0.7, 22)
 		corazon.position = u.position + Vector2(0, -40)
 		corazon.z_index = 23
 		mapa.add_child(corazon)
 		var tc := corazon.create_tween()
-		tc.tween_property(corazon, "scale", Vector2(1.4, 1.4), 0.15)
-		tc.tween_property(corazon, "scale", Vector2.ONE, 0.15)
+		corazon.scale = Vector2.ONE * 0.6
+		tc.tween_property(corazon, "scale", Vector2.ONE * 0.85, 0.15)
+		tc.tween_property(corazon, "scale", Vector2.ONE * 0.6, 0.15)
 		tc.tween_property(corazon, "position:y", corazon.position.y - 30, 0.7)
 		tc.parallel().tween_property(corazon, "modulate:a", 0.0, 0.7).set_delay(0.3)
 		tc.tween_callback(corazon.queue_free)
@@ -1308,7 +1316,8 @@ func animar_marcha(equipo: String) -> void:
 
 ## Ojo del halcón: cartel, chillido y un águila enorme baja en picada desde el cielo, pasa rasante
 ## sobre el campo batiendo las alas (con su sombra en el suelo) y se va subiendo. A su paso
-## se levantan ondas doradas: la niebla se despeja y ves todo el mapa este turno.
+## se levantan ondas doradas y la niebla se va despejando detrás de ella: al terminar ves
+## todo el mapa este turno.
 func animar_halcon(equipo: String) -> void:
 	await _anunciar("OJO DEL HALCÓN", Color(0.95, 0.85, 0.55), "Un halcón vigila todo el mapa este turno", equipo)
 	if modo_prueba:
@@ -1324,6 +1333,8 @@ func animar_halcon(equipo: String) -> void:
 	var p2 := Vector2(c.x + lado * (vista.size.x * 0.5 + 160), vista.position.y - 40)
 	var curva := func(k: float) -> Vector2:
 		return p0.lerp(p1, k).lerp(p1.lerp(p2, k), k)
+	# la niebla se va borrando detrás del águila (la vista se repinta sola cada cuadro)
+	mapa.barrido_halcon = [p0.x, lado]
 	var aguila := Espectaculo.aguila()
 	aguila.z_index = 30
 	mapa.add_child(aguila)
@@ -1345,6 +1356,7 @@ func animar_halcon(equipo: String) -> void:
 		var cerca := 1.0 - sin(clampf(k, 0.0, 1.0) * PI) * 0.55
 		var tam := 1.55 * cerca
 		aguila.position = pos
+		mapa.barrido_halcon = [pos.x, lado]
 		aguila.scale = Vector2(tam * signf(dir.x if dir.x != 0.0 else 1.0), tam)
 		aguila.rotation = (dir * signf(dir.x if dir.x != 0.0 else 1.0)).angle() * 0.6
 		# la sombra va por el suelo, más nítida cuanto más baja vuela
@@ -1360,6 +1372,7 @@ func animar_halcon(equipo: String) -> void:
 		Sonido.reproducir("aguila", -7.0)
 		Espectaculo.destello(self, Color(1, 0.95, 0.75, 0.45), 0.4))
 	await tw.finished
+	mapa.barrido_halcon = []
 	Sonido.reproducir("seleccion", -4.0)
 	Efectos.onda(mapa, c, vista.size.x * 0.7, Color(1, 0.95, 0.7), 0.9)
 	aguila.queue_free()
@@ -1391,7 +1404,10 @@ func _embestida(atacante: Unidad, objetivo: Unidad) -> void:
 	atacante.reproducir("attack")
 	var clase := tipo_de_ataque(atacante)
 	if clase == "espada":
-		Sonido.reproducir("espada", -2.0)
+		if atacante.tipo == "dragon":
+			Sonido.reproducir("rugido", -3.0)   # el dragón joven ruge y muerde
+		else:
+			Sonido.reproducir("espada", -2.0)
 		await get_tree().create_timer(0.3 * espera).timeout
 		if is_instance_valid(objetivo) and not modo_prueba:
 			_corte(objetivo)
@@ -1420,6 +1436,25 @@ func _embestida(atacante: Unidad, objetivo: Unidad) -> void:
 		Efectos.chispas(mapa, objetivo.position + Vector2(0, -22), 12, 2.4)
 
 
+## Lo que suena al elegir una unidad propia: el guerrero contesta, el arco cruje, el caballo
+## resopla, el dragón ruge...
+static func sonido_seleccion(u: Unidad) -> String:
+	match u.tipo:
+		"infanteria":
+			return "voz"
+		"arquero":
+			return ["arco_tensar", "ballesta_cargar", "magia"][clampi(u.edad, 1, 3) - 1]
+		"caballeria":
+			return "resoplido"
+		"dragon":
+			return ["rugido", "relincho", "rugido_ancestral"][clampi(u.edad, 1, 3) - 1]
+		"catapulta":
+			return "madera"
+		"torre", "muro", "maravilla":
+			return "piedra"
+	return ""
+
+
 ## Qué lanza cada unidad según su tipo y su edad.
 static func tipo_de_ataque(u: Unidad) -> String:
 	match u.tipo:
@@ -1434,11 +1469,11 @@ static func tipo_de_ataque(u: Unidad) -> String:
 	return "espada"
 
 
-## Espadazo: media luna blanca sobre el enemigo.
+## Espadazo: el tajo de luz pasa barriendo sobre el enemigo.
 func _corte(objetivo: Unidad) -> void:
 	var c := Espectaculo.corte()
 	c.position = objetivo.position + Vector2(0, -22)
-	c.rotation = randf_range(-0.4, 0.4)
+	c.rotacion_base = randf_range(-0.4, 0.4)
 	c.z_index = 21
 	mapa.add_child(c)
 	var tw := c.create_tween()
@@ -1494,8 +1529,10 @@ func _lanzar_proyectil(atacante: Unidad, objetivo: Unidad, clase := "flecha") ->
 			var fuego := clase == "fuego_mago"
 			Sonido.reproducir("fuego", -1.0)
 			var color := Color(1, 0.45, 0.1) if fuego else Color(0.65, 0.35, 1.0)
-			var o := Espectaculo.orbe(color, 11.0 if fuego else 8.0)
+			var o: Node2D = Espectaculo.meteoro(8.0) if fuego else Espectaculo.orbe(color, 8.0)
 			o.z_index = 21
+			if fuego:
+				o.rotation = (hasta - desde).angle()
 			mapa.add_child(o)
 			var e := Espectaculo.estela(color, 1.8, 60, 0.45)
 			o.add_child(e)
@@ -1511,16 +1548,18 @@ func _lanzar_proyectil(atacante: Unidad, objetivo: Unidad, clase := "flecha") ->
 				Sonido.reproducir("explosion", -6.0)
 			else:
 				Efectos.chispas(mapa, hasta, 22, 2.2, Color(0.75, 0.5, 1.0))
+				Espectaculo.efimero(mapa, "spark2", hasta, 0.2, 0.6, Color(0.8, 0.55, 1.0), 0.35, 22, 1.5)
 				Efectos.onda(mapa, hasta, 34.0, Color(0.75, 0.5, 1.0), 0.4)
 		"roca", "roca_fuego":
 			Sonido.reproducir("canon", -3.0)
 			var r := Node2D.new()
 			r.z_index = 21
-			r.add_child(Espectaculo.roca(6.5, Color(0.5, 0.45, 0.4)))
+			r.add_child(Espectaculo.roca(6.5))
 			var estela_r: CPUParticles2D = null
 			if clase == "roca_fuego":
-				r.add_child(Espectaculo.orbe(Color(1, 0.4, 0.05), 6.0, Color(1, 0.7, 0.2)))
+				r.add_child(Espectaculo.orbe(Color(1, 0.4, 0.05), 5.0, Color(1, 0.7, 0.2)))
 				r.move_child(r.get_child(1), 0)
+				r.get_child(1).modulate = Color(0.55, 0.35, 0.25)
 				estela_r = Espectaculo.estela(Color(1, 0.4, 0.05), 1.2, 50, 0.5)
 				r.add_child(estela_r)
 			mapa.add_child(r)
@@ -1538,7 +1577,7 @@ func _lanzar_proyectil(atacante: Unidad, objetivo: Unidad, clase := "flecha") ->
 			Espectaculo.crater(mapa, objetivo.position, 12.0, 1.2)
 			sacudir_camara(2.0)
 		"aliento":
-			Sonido.reproducir("fuego")
+			Sonido.reproducir("aliento")
 			var llamas := CPUParticles2D.new()
 			llamas.position = desde
 			llamas.z_index = 21
@@ -1549,8 +1588,9 @@ func _lanzar_proyectil(atacante: Unidad, objetivo: Unidad, clase := "flecha") ->
 			llamas.gravity = Vector2(0, -20)
 			llamas.initial_velocity_min = distancia / 0.4 * 0.85
 			llamas.initial_velocity_max = distancia / 0.4 * 1.05
-			llamas.scale_amount_min = 6.0
-			llamas.scale_amount_max = 13.0
+			llamas.texture = Espectaculo.textura("flame5")
+			llamas.scale_amount_min = 0.3
+			llamas.scale_amount_max = 0.6
 			var curva := Curve.new()
 			curva.add_point(Vector2(0, 0.35))
 			curva.add_point(Vector2(1, 1.0))
@@ -2102,6 +2142,8 @@ func animar_grito(equipo: String) -> void:
 			if not is_instance_valid(unidad):
 				return
 			Efectos.onda(mapa, unidad.position + Vector2(0, -10), 48.0, Color(1, 0.3, 0.15), 0.5)
+			Espectaculo.efimero(mapa, "flame6", unidad.position + Vector2(0, -24), 0.5, 1.3, Color(1, 0.25, 0.1), 0.7, 22)
+			Espectaculo.efimero(mapa, "twirl2", unidad.position + Vector2(0, -14), 0.3, 0.7, Color(1, 0.4, 0.15), 0.6, 22, 3.0)
 			Efectos.chispas(mapa, unidad.position + Vector2(0, -10), 16, 2.2, Color(1, 0.35, 0.15), true)
 			unidad.destello(Color(1, 0.4, 0.3))
 			var y := unidad.position.y
@@ -2126,16 +2168,16 @@ func animar_rayo(objetivo: Unidad, aplicar := Callable()) -> void:
 	Sonido.reproducir("trueno", -8.0)
 	# 1. Nubes negras que llegan de los lados y se juntan arriba del enemigo.
 	var nubes: Array[Sprite2D] = []
-	var tex := Ambiente.textura_suave(64, 0.95)
 	for i in 12:
 		var n := Sprite2D.new()
-		n.texture = tex
+		n.texture = Espectaculo.textura("nube_%d" % (i % 4))
+		n.rotation = randf() * TAU
 		n.z_index = 27
 		n.modulate = Color(0.36, 0.38, 0.47, 0.0)
 		var lado := -1.0 if i % 2 == 0 else 1.0
 		var destino := pos + Vector2(randf_range(-70, 70), -150 + randf_range(-22, 22))
 		n.position = destino + Vector2(lado * randf_range(220, 320), randf_range(-40, 40))
-		n.scale = Vector2(randf_range(1.9, 2.8), randf_range(0.9, 1.3))
+		n.scale = Vector2(randf_range(0.9, 1.3), randf_range(0.6, 0.85))
 		mapa.add_child(n)
 		nubes.append(n)
 		var tw := n.create_tween().set_parallel()
@@ -2145,7 +2187,7 @@ func animar_rayo(objetivo: Unidad, aplicar := Callable()) -> void:
 	# 2. Relámpagos dentro de las nubes.
 	for k in 3:
 		for n in nubes:
-			n.modulate = Color(0.8, 0.85, 1.0, 0.95) if randf() < 0.5 else n.modulate
+			n.modulate = Color(0.85, 0.9, 1.0, 0.95) if randf() < 0.5 else n.modulate
 		await _esperar(0.06)
 		for n in nubes:
 			n.modulate = Color(0.36, 0.38, 0.47, 0.92)
@@ -2165,6 +2207,9 @@ func animar_rayo(objetivo: Unidad, aplicar := Callable()) -> void:
 	Efectos.explosion(mapa, pos, 2.2)
 	Efectos.onda(mapa, pos, 110.0, Color(0.6, 0.8, 1.0), 0.6)
 	Efectos.chispas(mapa, pos + Vector2(0, -8), 30, 3.2, Color(0.75, 0.9, 1.0), true)
+	Espectaculo.efimero(mapa, "spark2", pos + Vector2(0, -10), 0.5, 1.6, Color(0.7, 0.85, 1.0), 0.5, 28, 1.0)
+	Espectaculo.efimero(mapa, "light3", pos, 0.6, 2.2, Color(0.6, 0.8, 1.0), 0.6, 27, 0.0, true, 0.45)
+	Espectaculo.estallido(mapa, pos + Vector2(0, 6), 1.2, 24)
 	Espectaculo.crater(mapa, pos + Vector2(0, 3), 20.0, 3.0)
 	# el rayo parpadea unas veces antes de apagarse
 	for k in 4:
@@ -2184,40 +2229,23 @@ func animar_rayo(objetivo: Unidad, aplicar := Callable()) -> void:
 	await _esperar(0.6)
 
 
-## Rayo quebrado de "desde" a "hasta", con ramitas, resplandor azul y centro blanco.
+## Rayo de "desde" a "hasta": dibujo de rayo de verdad (Lightning animation de Calinou)
+## estirado entre los dos puntos, con un resplandor azul; cambia de forma mientras está prendido.
 func _dibujar_rayo(desde: Vector2, hasta: Vector2) -> Node2D:
 	var raiz := Node2D.new()
 	raiz.z_index = 28
 	mapa.add_child(raiz)
-	var puntos := PackedVector2Array([desde])
-	var pasos := 9
-	for i in range(1, pasos):
-		var t := float(i) / pasos
-		var p := desde.lerp(hasta, t)
-		p.x += randf_range(-16, 16) * (1.0 - t * 0.6)
-		puntos.append(p)
-	puntos.append(hasta)
-	for capa in [[18.0, Color(0.45, 0.65, 1.0, 0.25)], [8.0, Color(0.7, 0.85, 1.0, 0.7)], [3.0, Color(1, 1, 1, 1)]]:
-		var l := Line2D.new()
-		l.points = puntos
-		l.width = capa[0]
-		l.default_color = capa[1]
-		l.joint_mode = Line2D.LINE_JOINT_ROUND
-		l.begin_cap_mode = Line2D.LINE_CAP_ROUND
-		l.end_cap_mode = Line2D.LINE_CAP_ROUND
-		raiz.add_child(l)
-	# ramitas
-	for i in 4:
-		var base := puntos[randi_range(2, pasos - 2)]
-		var rama := PackedVector2Array([base])
-		var dir := Vector2(randf_range(-1, 1), randf_range(0.4, 1.0)).normalized()
-		for j in 3:
-			rama.append(rama[-1] + dir * randf_range(10, 18) + Vector2(randf_range(-6, 6), 0))
-		var l := Line2D.new()
-		l.points = rama
-		l.width = 2.0
-		l.default_color = Color(0.8, 0.9, 1.0, 0.85)
-		raiz.add_child(l)
+	var largo := desde.distance_to(hasta)
+	var giro := (hasta - desde).angle() - PI / 2
+	for capa in [[2.2, Color(0.45, 0.65, 1.0, 0.6)], [1.0, Color(1, 1, 1, 1)]]:
+		var r := Espectaculo.animado("rayo", 16.0)
+		r.lista.shuffle()
+		r.position = (desde + hasta) / 2.0
+		r.rotation = giro
+		r.scale = Vector2(capa[0] * 0.9, largo / 400.0)
+		r.modulate = capa[1]
+		r.material = Espectaculo._aditivo()
+		raiz.add_child(r)
 	return raiz
 
 
@@ -2236,21 +2264,32 @@ func _animar_asedio(objetivo: Unidad) -> void:
 		var lado := -1.0 if equipo_actual == "azul" else 1.0
 		desde = hasta + Vector2(lado * 420, -120)
 		await enfocar(objetivo)
+	# roca de verdad envuelta en la bola de fuego animada, con estela de llamas y humo
 	var bola := Node2D.new()
 	bola.z_index = 24
-	bola.add_child(Espectaculo.orbe(Color(1, 0.45, 0.08), 13.0, Color(1, 0.85, 0.4)))
-	bola.add_child(Espectaculo.roca(9.0, Color(0.35, 0.22, 0.15)))
+	var fuego := Espectaculo.meteoro(15.0)
+	bola.add_child(fuego)
+	var roca := Espectaculo.roca(9.0, Color(0.9, 0.72, 0.6))
+	bola.add_child(roca)
 	var e := Espectaculo.estela(Color(1, 0.4, 0.05), 2.0, 80, 0.7)
+	e.texture = Espectaculo.textura("flame5")
+	e.scale_amount_min = 0.25
+	e.scale_amount_max = 0.5
 	bola.add_child(e)
 	if not modo_prueba:
-		Sonido.reproducir("canon")
+		Sonido.reproducir("asedio_lanzar")
 		if desde_castillo:
 			Efectos.explosion(mapa, desde + Vector2(0, 20), 1.2)
 			sacudir_camara(3.0, 5)
 		await _esperar(0.15)
-		Sonido.reproducir("fuego")
+		Sonido.reproducir("asedio_vuelo", -2.0)
 		var distancia := desde.distance_to(hasta)
 		var duracion := clampf(distancia / 420.0, 0.8, 1.7)
+		# la bola apunta hacia donde va (el fuego queda atrás)
+		var tw_f := fuego.create_tween()
+		tw_f.tween_method(func(k: float):
+			var d := (hasta - desde) + Vector2(0, -4.0 * (120.0 + distancia * 0.2) * (1.0 - 2.0 * k))
+			fuego.rotation = d.angle(), 0.0, 1.0, duracion)
 		# la cámara acompaña a la bola en su vuelo
 		var tw_c := create_tween()
 		tw_c.tween_method(func(k: float): camara.position = _limitar_camara(desde.lerp(hasta, k)), 0.0, 1.0, duracion).set_trans(Tween.TRANS_SINE)
@@ -2260,15 +2299,20 @@ func _animar_asedio(objetivo: Unidad) -> void:
 		get_tree().create_timer(0.9).timeout.connect(e.queue_free)
 	bola.queue_free()
 	Efectos.explosion(mapa, hasta, 2.8)
+	Espectaculo.estallido(mapa, hasta + Vector2(0, 12), 2.2, 24)
+	for k in 3:
+		Espectaculo.efimero(mapa, "nube_%d" % k, hasta + Vector2(randf_range(-30, 30), -30 - k * 22), 0.4, 0.9,
+			Color(0.3, 0.27, 0.26, 0.8), 1.8, 23, 0.5, false)
 	Efectos.onda(mapa, hasta, 80.0, Color(1, 0.55, 0.2), 0.6)
 	Espectaculo.crater(mapa, objetivo.position + Vector2(0, 4), 24.0, 2.5)
-	Sonido.reproducir("explosion")
+	Sonido.reproducir("asedio_impacto")
 	sacudir_camara(6.0, 10)
 	await _esperar(0.3)
 
 
-## Lluvia de flechas: cartel, la cámara va al Centro Urbano y de ahí sale la andanada hacia el cielo;
-## después la cámara va al objetivo y las flechas caen en tres oleadas y se quedan clavadas.
+## Lluvia de flechas: cartel, la cámara va al Centro Urbano, las flechas se encienden y salen en
+## tres andanadas; la cámara las sigue por el aire durante todo el trayecto y se ve cómo caen,
+## se clavan y quedan ardiendo. Sin Centro Urbano a la vista llegan desde fuera de la pantalla.
 func animar_flechas(centro: Vector2i, equipo := "") -> void:
 	if equipo == "":
 		equipo = equipo_actual
@@ -2277,54 +2321,52 @@ func animar_flechas(centro: Vector2i, equipo := "") -> void:
 	var centro_urbano := mapa.buscar_edificio("centro", equipo)
 	var desde_castillo := mapa.en_mapa(centro_urbano) and mapa.se_ve(centro_urbano)
 	var sombra := _oscurecer(0.3, 0.4)
-	var lado := -1.0 if equipo == "azul" else 1.0
+	var origen: Vector2
 	if desde_castillo:
-		var origen := mapa.celda_a_pos(centro_urbano) + Vector2(0, -34)
-		lado = -1.0 if destino_pos.x >= origen.x else 1.0
+		origen = mapa.celda_a_pos(centro_urbano) + Vector2(0, -34)
 		await _mover_camara(origen, 0.5)
-		Sonido.reproducir("lluvia_flechas")
-		# 1. La andanada sale del castillo hacia el cielo.
-		if not modo_prueba:
-			for i in 34:
-				var f := Espectaculo.flecha(16.0, "flecha", true)
-				f.z_index = 25
-				var ini := origen + Vector2(randf_range(-26, 26), randf_range(-10, 12))
-				var fin := ini + Vector2(-lado * randf_range(90, 200), -480)
-				get_tree().create_timer(i * 0.018).timeout.connect(func():
-					_volar(f, ini, fin, 0.55, 0.0)
-					get_tree().create_timer(0.56).timeout.connect(f.queue_free))
-		await _esperar(0.9)
-		await _mover_camara(destino_pos, 0.55)
 	else:
-		await enfocar_celda(centro)
-		Sonido.reproducir("lluvia_flechas")
-		await _esperar(0.4)
+		var lado := -1.0 if equipo == "azul" else 1.0
+		origen = destino_pos + Vector2(lado * 650, 120)
+		await _mover_camara(destino_pos.lerp(origen, 0.45), 0.5)
 	var area: Array[Vector2i] = []
 	for c in Hex.en_radio(centro, 1):
 		if mapa.en_mapa(c):
 			area.append(c)
 	var zona := _marcar_area(area, Color(1, 0.2, 0.1, 0.35))
-	# 2. Caen en tres oleadas sobre las 7 casillas.
-	var direccion := Vector2(-lado * 0.35, 1.0).normalized()
-	for ola in 3:
-		if not modo_prueba:
-			for i in 36:
+	Sonido.reproducir("lluvia_flechas")
+	var distancia := origen.distance_to(destino_pos)
+	var vuelo := clampf(distancia / 520.0, 1.0, 1.7)
+	var altura := 140.0 + distancia * 0.3
+	if not modo_prueba:
+		await _esperar(0.25)   # se encienden las puntas
+		# la cámara acompaña a la andanada por el aire hasta donde cae
+		var tw_c := create_tween()
+		tw_c.tween_method(func(k: float):
+			camara.position = _limitar_camara(origen.lerp(destino_pos, k) + Vector2(0, -4.0 * altura * k * (1.0 - k) * 0.6)),
+			0.0, 1.0, vuelo + 0.35).set_trans(Tween.TRANS_SINE)
+		for ola in 3:
+			for i in 28:
 				var c: Vector2i = area[randi() % area.size()]
 				var destino := mapa.celda_a_pos(c) + Vector2(randf_range(-20, 20), randf_range(-11, 11))
+				var ini := origen + Vector2(randf_range(-26, 26), randf_range(-10, 12))
 				var f := Espectaculo.flecha(17.0, "flecha", true)
 				f.z_index = 25
-				var inicio := destino - direccion * randf_range(520, 640)
-				get_tree().create_timer(randf() * 0.35).timeout.connect(_caer_flecha.bind(f, inicio, destino))
-		await _esperar(0.33)
-		sacudir_camara(1.5, 4)
-	await _esperar(0.6)
+				get_tree().create_timer(ola * 0.22 + randf() * 0.18).timeout.connect(
+					_caer_flecha.bind(f, ini, destino, vuelo * randf_range(0.95, 1.05), altura * randf_range(0.9, 1.1)))
+			get_tree().create_timer(ola * 0.22 + vuelo + 0.1).timeout.connect(func():
+				sacudir_camara(1.5, 4)
+				Sonido.reproducir("flecha", -6.0))
+		await _esperar(vuelo + 0.9)
+	await _esperar(0.4)
 	zona.queue_free()
 	_aclarar(sombra, 0.5)
 	await _esperar(0.2)
 
 
-func _caer_flecha(f: Node2D, inicio: Vector2, destino: Vector2) -> void:
-	await _volar(f, inicio, destino, 0.28, 0.0)
+## Una flecha de la andanada: vuela en arco, se clava, se apaga la punta y queda ardiendo.
+func _caer_flecha(f: Node2D, inicio: Vector2, destino: Vector2, duracion := 0.28, altura := 0.0) -> void:
+	await _volar(f, inicio, destino, duracion, altura)
 	# queda clavada (más corta, como si entrara en la tierra) y se desvanece
 	f.scale = Vector2(0.7, 1.0)
 	f.z_index = 8

@@ -82,11 +82,14 @@ func _initialize() -> void:
 	await tocar(centro_de(main.get_node("%BotonContinuar")))
 	revisar(not main.get_node("%MenuPausa").visible, "Continuar cierra la pausa")
 
-	var mapa_antes: int = main.semilla
 	await tocar(centro_de(main.get_node("%BotonMenu")))
-	await tocar(centro_de(main.get_node("%BotonNuevoMapa")))
-	revisar(main.semilla != mapa_antes and not hud.hay_menu_abierto(), "Nuevo mapa cambia el mapa y cierra el menú")
-	await create_timer(1.3).timeout
+	await tocar(centro_de(main.get_node("%BotonSalirSinGuardar")))
+	revisar(is_instance_valid(hud.confirmacion), "Salir sin guardar pide confirmar")
+	await process_frame
+	await tocar(centro_de(hud.confirmacion.find_child("Cancelar", true, false)))
+	revisar(not is_instance_valid(hud.confirmacion) and main.get_node("%MenuPausa").visible, "Cancelar no sale y deja la pausa abierta")
+	await tocar(centro_de(main.get_node("%BotonContinuar")))
+	await create_timer(0.3).timeout
 
 	main.terminar_partida("azul")
 	revisar(main.get_node("%PantallaFin").visible and main.get_node("%TituloFin").text == "¡VICTORIA!", "pantalla de victoria")

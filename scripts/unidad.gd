@@ -232,18 +232,22 @@ func _con_furia() -> bool:
 
 ## Aura roja del Grito de guerra: un resplandor que late en los pies y llamitas que suben.
 func _dibujar_furia() -> void:
+	# resplandor rojo en el suelo y llamas rojas (Kenney Particle Pack) que suben alrededor
 	var t := Time.get_ticks_msec() / 1000.0
 	var latido := 0.5 + 0.5 * sin(t * 6.0)
+	var brillo := Espectaculo.textura("circle5")
+	var llama := Espectaculo.textura("flame6")
 	draw_set_transform(Vector2(0, 2) / _esc, 0.0, Vector2(1.0, 0.45) / _esc)
-	for k in 4:
-		draw_circle(Vector2.ZERO, 20.0 - k * 4.0 + latido * 2.0, Color(1, 0.12, 0.05, 0.08 + 0.05 * k))
-	draw_arc(Vector2.ZERO, 17.0 + latido * 2.0, 0, TAU, 32, Color(1, 0.3, 0.15, 0.55 + 0.35 * latido), 2.0)
+	var r := 26.0 + latido * 3.0
+	draw_texture_rect(brillo, Rect2(-r, -r, r * 2, r * 2), false, Color(1, 0.15, 0.05, 0.55))
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE / _esc)
-	for k in 7:
-		var fase := fmod(t * 0.9 + k * 0.143, 1.0)
-		var ang := k * TAU / 7.0 + t * 0.8
-		var pos := Vector2(cos(ang) * 13.0, sin(ang) * 5.0 + 2.0 - fase * 30.0)
-		draw_circle(pos, 2.2 * (1.0 - fase) + 0.6, Color(1, 0.35 + 0.4 * (1.0 - fase), 0.1, (1.0 - fase) * 0.85))
+	for k in 6:
+		var fase := fmod(t * 0.9 + k * 0.167, 1.0)
+		var ang := k * TAU / 6.0 + t * 0.8
+		var pos := Vector2(cos(ang) * 13.0, sin(ang) * 5.0 + 2.0 - fase * 26.0)
+		var tam := 14.0 * (1.0 - fase * 0.6)
+		draw_texture_rect(llama, Rect2(pos.x - tam * 0.5, pos.y - tam, tam, tam * 1.3), false,
+			Color(1, 0.3 + 0.3 * (1.0 - fase), 0.1, (1.0 - fase) * 0.8))
 
 
 func _draw() -> void:

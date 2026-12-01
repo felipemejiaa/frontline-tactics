@@ -112,7 +112,9 @@ func _initialize() -> void:
 	var boton_salir: Button = m2.hud.get_node("%BotonMenuPrincipal")
 	revisar(boton_salir.text == "Guardar y salir", "el botón de la pausa dice: %s" % boton_salir.text)
 	boton_salir.pressed.emit()
-	revisar(botones.size() == 1, "el botón pide guardar y salir")
+	revisar(botones.is_empty() and is_instance_valid(m2.hud.confirmacion), "primero pide confirmar")
+	m2.hud.confirmacion.find_child("Si", true, false).pressed.emit()
+	revisar(botones.size() == 1, "al confirmar pide guardar y salir")
 	var mios: Array = m2.mapa.unidades_de("azul")
 	mios[0].ya_se_movio = true
 	m2.reglas.marcar_lista(mios[1])

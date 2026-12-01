@@ -39,7 +39,11 @@ Recortados, nivelados y pasados a OGG con `herramientas/preparar_sonidos.py`.
 
 - **Ben Jaszczak y Brian Nelson** — [Medieval sound effects: Weapon Textures](https://opengameart.org/node/146862) (arco, ballesta, flechas que pasan silbando, espadas) y Weapon on Weapon (choque de espadas).
 - **kaydinhamby** — [Eagle Cry](https://freesound.org/s/381200) (Ojo del halcón).
-- **craigsmith** — [Horse Whinnies](https://freesound.org/s/437100) y [Four Horse Snorts](https://freesound.org/s/437111) (hipogrifo).
+- **craigsmith** — [Horse Whinnies](https://freesound.org/s/437100) y [Four Horse Snorts](https://freesound.org/s/437111) (hipogrifo y caballería), [Catapult Launch and Hit Target](https://freesound.org/s/479921) (Fuego de asedio) y [Dragon spits fire](https://freesound.org/s/675519) (aliento del dragón).
+- **LookIMadeAThing** — [Basic Fire whoosh](https://freesound.org/s/260554) (bola del Fuego de asedio en el aire).
+- **jonccox** — [Cyclops Monster](https://freesound.org/s/191809) (rugido del dragón joven).
+- **Resaural** — [Calls Beyond Earth](https://freesound.org/s/466871) (rugido del dragón ancestral).
+- Voces al elegir infantería: Warrior Voice Pack (arriba).
 
 ## Efectos visuales (CC0)
 
@@ -47,7 +51,10 @@ Recortados, nivelados y pasados a OGG con `herramientas/preparar_sonidos.py`.
 |---|---|---|
 | Bola de fuego animada (meteoros y flechas de fuego), `arte/efectos/bola_fuego_*` | Cethiel ([Fireball Effect](https://opengameart.org/content/fireball-effect)) | CC0 |
 | Explosiones y humo (`explosion_*`, `humo_*`) | [Kenney](https://kenney.nl/assets/smoke-particles) — Smoke Particles | CC0 |
-| Llamas de las flechas clavadas (`fire1`) | [Kenney](https://kenney.nl/assets/particle-pack) — Particle Pack | CC0 |
+| Llamas, chispas, runas, luces, tajos, polvo y humo de las partículas (`fire1`, `flame*`, `star*`, `magic*`, `light3`, `slash*`, `twirl2`, `trace6`, `dirt2`, `spark2`, `symbol1`, `circle5`, `smoke4`, `scorch2`) | [Kenney](https://kenney.nl/assets/particle-pack) — Particle Pack | CC0 |
+| Nubes de tormenta del Rayo celestial (`nube_*`) | [Kenney](https://kenney.nl/assets/smoke-particles) — Smoke Particles | CC0 |
+| Rayos (`rayo_*`) | Calinou ([Lightning animation](https://opengameart.org/content/lightning-animation)) | CC0 |
+| Roca de la catapulta y del Fuego de asedio (`roca_*`) | Render del Nature MegaKit de Quaternius | CC0 |
 | Flecha, virote y águila (`flecha`, `virote`, `aguila_*`) | Renders de los modelos de KayKit y Quaternius de arriba | CC0 |
 
 Los cráteres (`arte/naturaleza/crater*.png`) se generaron con código para este juego.

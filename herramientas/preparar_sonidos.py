@@ -3,6 +3,7 @@
 Uso:
     python herramientas/preparar_sonidos.py <carpeta_combat> <carpeta_impact> <carpeta_rpg> <carpeta_jingles> <carpeta_voces> <war_horns.wav>
         <carpeta_medieval> <carpeta_choques> <aguila.wav> <relinchos.wav> <resoplidos.wav>
+        <catapulta.wav> <fuego_whoosh.flac> <dragon_fuego.wav> <ciclope.wav> <calls_beyond_earth.wav>
 
   carpeta_combat: "Combat Sound Effects Pack" (OpenGameArt, 150gameeffectsounds.zip)
   carpeta_impact: Kenney Impact Sounds (kenney_impact-sounds.zip)
@@ -16,6 +17,14 @@ Uso:
   aguila.wav:     "Eagle Cry" de kaydinhamby (Freesound 381200, CC0)
   relinchos.wav:  "G38-07-Horse Whinnies" de craigsmith (Freesound 437100, CC0)
   resoplidos.wav: "G38-16-Four Horse Snorts" de craigsmith (Freesound 437111, CC0)
+  catapulta.wav:  "R01-03-Catapult Launch and Hit Target" de craigsmith (Freesound 479921, CC0)
+  fuego_whoosh:   "Basic Fire whoosh" de LookIMadeAThing (Freesound 260554, CC0)
+  dragon_fuego:   "S42-03 Dragon spits fire; breathy roar" de craigsmith (Freesound 675519, CC0)
+  ciclope.wav:    "Cyclops Monster" de jonccox (Freesound 191809, CC0)
+  calls_beyond_earth.wav: "Calls Beyond Earth" de Resaural (Freesound 466871, CC0)
+
+Ojo: las grabaciones de craigsmith empiezan con la voz del archivista que dice el número de la
+toma; esa parte se salta siempre.
 
 Para cada efecto toma uno o varios archivos (variantes: el juego elige una al azar),
 los pasa a mono, quita los graves que el parlante del celular no puede dar (se distorsionan
@@ -48,6 +57,11 @@ W = "choques"
 A = "aguila"
 RL = "relinchos"
 RS = "resoplidos"
+CA = "catapulta"
+FW = "fuego_whoosh"
+DF = "dragon_fuego"
+CI = "ciclope"
+CB = "calls"
 SELECCION = {
     # Interfaz
     "clic": ([(I, "Audio/impactWood_light_000.ogg", 0), (I, "Audio/impactWood_light_001.ogg", 0)], 0.06, 0.3),
@@ -266,7 +280,9 @@ def mezclas_nuevas(paquetes):
         x = sosfilt(butter(4, 140, "high", fs=SR, output="sos"), recortar(rel, desde, largo, 0.01, 0.15))
         guardar(f"relincho_{i + 1}", nivelar(x, 0.12))
     x = sosfilt(butter(4, 140, "high", fs=SR, output="sos"), cargar(paquetes[RS]))
-    guardar("resoplido", nivelar(recortar(x, 0.0, 1.5, 0.01, 0.3), 0.10))
+    # los primeros 2 segundos son la voz del archivista ("sixteen"): se saltan
+    for i, (desde, largo) in enumerate([(4.35, 0.8), (6.15, 0.9), (8.4, 0.85)]):
+        guardar(f"resoplido_{i + 1}", nivelar(recortar(x, desde, largo, 0.01, 0.25), 0.10))
     # Espadas: el tajo en el aire y el choque de hojas.
     for i, archivo in enumerate(["Sabre Swing.wav", "Katana Swing.wav", "Spear Swing.wav"]):
         guardar(f"espada_{i + 1}", nivelar(toma(m(archivo), 0), 0.11))
@@ -278,6 +294,52 @@ def mezclas_nuevas(paquetes):
         f = min(len(y), int(SR * 0.15))
         y[-f:] *= np.linspace(1, 0, f)
         guardar(f"choque_{i + 1}", nivelar(y, 0.12))
+
+
+def mezclas_seleccion(paquetes):
+    """Fuego de asedio, dragones y lo que suena al elegir cada unidad."""
+    def m(archivo, corte=110):
+        return sosfilt(butter(4, corte, "high", fs=SR, output="sos"), cargar(os.path.join(paquetes[M], archivo)))
+    def hp(x, corte=90):
+        return sosfilt(butter(4, corte, "high", fs=SR, output="sos"), x)
+    def g(paq, archivo, desde=0.0, maximo=4.0, corte=90):
+        return limpiar(cargar(os.path.join(paquetes[paq], archivo)), desde, maximo, corte)
+    # Fuego de asedio: la catapulta suelta (crujido y golpe del brazo), la bola ruge en el aire
+    # y al final el impacto contra el suelo con la explosión.
+    cat = hp(cargar(paquetes[CA]), 70)
+    whoosh = hp(cargar(paquetes[FW]), 80)
+    guardar("asedio_lanzar", nivelar(mezclar(1.6, [(recortar(cat, 0.05, 1.1, 0.005, 0.4), 0.0, 1.0),
+                                                   (recortar(whoosh, 0.0, 1.4, 0.01, 0.5), 0.25, 0.7)]), 0.15))
+    guardar("asedio_vuelo", nivelar(recortar(tono(whoosh, 0.8), 0.0, 1.6, 0.05, 0.6), 0.12))
+    ex = "03_explosions_destruction/"
+    golpe = recortar(cat, 1.95, 1.0, 0.005, 0.3)
+    x = mezclar(2.2, [(golpe, 0.0, 0.9), (g(C, ex + "explosion_crunch_001_48kHz_16bit_1.36s_5803a7f0_s04.wav", corte=60), 0.0, 0.9),
+                      (g(C, "04_magic_spells/Fire Spell Impact 2_s06.wav", 0, 1.5), 0.1, 0.6)])
+    f = int(SR * 0.6)
+    x[-f:] *= np.linspace(1, 0, f)
+    guardar("asedio_impacto", nivelar(np.tanh(x / np.max(np.abs(x)) * 1.6), 0.18))
+    # Aliento del dragón: rugido con chorro de fuego.
+    df = hp(cargar(paquetes[DF]), 80)
+    for i, (desde, largo) in enumerate([(3.9, 1.6), (9.1, 1.6), (25.1, 1.6)]):
+        guardar(f"aliento_{i + 1}", nivelar(recortar(df, desde, largo, 0.02, 0.5), 0.13))
+    # Rugidos: el dragón joven (cíclope) y el ancestral (Calls Beyond Earth).
+    ci = hp(cargar(paquetes[CI]), 70)
+    for i, (a, b) in enumerate([(1.6, 3.95), (6.35, 8.3), (13.3, 16.0)]):
+        guardar(f"rugido_{i + 1}", nivelar(recortar(ci, a, min(b - a + 0.15, 2.2), 0.01, 0.4), 0.13))
+    cb = hp(cargar(paquetes[CB]), 70)
+    for i, (a, b) in enumerate([(0.0, 2.6), (5.45, 8.35), (10.85, 13.7)]):
+        guardar(f"rugido_ancestral_{i + 1}", nivelar(recortar(cb, a, min(b - a + 0.15, 2.4), 0.01, 0.5), 0.13))
+    # Al elegir una unidad: el guerrero contesta, el arco cruje, la ballesta se carga...
+    voces = ["yes1", "yes2", "yes3", "yesconfirm1", "yesconfirm2", "here1", "here2", "hut1"]
+    for i, n in enumerate(voces):
+        guardar(f"voz_{i + 1}", nivelar(g(V, f"Warrior Pack/{n}.wav", 0, 1.0), 0.11))
+    arco = m("English Longbow Draw.wav")
+    for i, desde in enumerate([0.6, 3.2]):
+        guardar(f"arco_tensar_{i + 1}", nivelar(recortar(arco, desde, 0.7, 0.05, 0.25), 0.09))
+    guardar("ballesta_cargar", nivelar(recortar(m("Crossbow Place Bolt.wav"), 0.24, 0.45, 0.005, 0.15), 0.10))
+    guardar("madera", nivelar(recortar(tono(m("Crossbow Set Nut Against Sear.wav"), 0.75), 0.25, 0.9, 0.01, 0.3), 0.10))
+    guardar("magia", nivelar(g(C, "04_magic_spells/Healing Spell Impact 3_s08.wav", 0, 1.2), 0.09))
+    guardar("piedra", nivelar(g(I, "Audio/impactMining_002.ogg", 0, 0.6), 0.09))
 
 
 def mezclas(paquetes):
@@ -340,17 +402,19 @@ def mezclas(paquetes):
 
 
 def main():
-    if len(sys.argv) != 12:
+    if len(sys.argv) != 17:
         print(__doc__)
         sys.exit(1)
     paquetes = {C: sys.argv[1], I: sys.argv[2], R: sys.argv[3], J: sys.argv[4], V: sys.argv[5], H: sys.argv[6],
-                M: sys.argv[7], W: sys.argv[8], A: sys.argv[9], RL: sys.argv[10], RS: sys.argv[11]}
+                M: sys.argv[7], W: sys.argv[8], A: sys.argv[9], RL: sys.argv[10], RS: sys.argv[11],
+                CA: sys.argv[12], FW: sys.argv[13], DF: sys.argv[14], CI: sys.argv[15], CB: sys.argv[16]}
     for nombre, (fuentes, rms, maximo) in SELECCION.items():
         for i, (paq, archivo, desde) in enumerate(fuentes):
             x = nivelar(limpiar(cargar(os.path.join(paquetes[paq], archivo)), desde, maximo), rms)
             guardar(nombre if len(fuentes) == 1 else f"{nombre}_{i + 1}", x)
     mezclas(paquetes)
     mezclas_nuevas(paquetes)
+    mezclas_seleccion(paquetes)
     print("listo")
 
 
