@@ -222,6 +222,15 @@ func distancia(a: Vector2i, b: Vector2i) -> int:
 	return Hex.distancia(a, b)
 
 
+## La casilla "gemela" del otro bando. Los mapas generados son de esquina a esquina (giro de
+## media vuelta); los mapas viejos o de prueba, de izquierda a derecha (espejo horizontal).
+## Devuelve Vector2i(-1, -1) si no tiene pareja.
+func espejo(c: Vector2i) -> Vector2i:
+	if ancho % 2 == 1 and alto % 4 == 1:
+		return GeneradorMapa.espejo_de(c, ancho, alto)
+	return Vector2i(ancho - 1 - c.x, c.y)
+
+
 # ---------------------------------------------------------------- unidades
 
 func unidad_en(celda: Vector2i) -> Unidad:

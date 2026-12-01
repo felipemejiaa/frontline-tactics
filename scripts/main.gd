@@ -138,7 +138,7 @@ func nuevo_mapa(semilla_fija: int = -1) -> void:
 		return
 	deseleccionar()
 	semilla = semilla_fija if semilla_fija >= 0 else randi()
-	var generado := GeneradorMapa.new().generar(semilla)
+	var generado := GeneradorMapa.new().generar(semilla, Config.tamano_mapa)
 	if generado.is_empty():
 		_cargar_mapa_de_prueba()
 		return
@@ -199,7 +199,7 @@ func _configurar_objetivos() -> void:
 	if reglas.modo_reliquias:
 		reglas.colocar_reliquias()
 		if not modo_prueba:
-			hud.mostrar_aviso.call_deferred("Hay 3 reliquias escondidas en la franja del medio del mapa. ¡Explora para encontrarlas!", 5.0)
+			hud.mostrar_aviso.call_deferred("Hay %d reliquias escondidas por el mapa, en lugares parejos para los dos reinos. ¡Explora para encontrarlas!" % Datos.NUM_RELIQUIAS, 5.0)
 
 
 ## Texto corto de los objetivos para la barra de arriba.
@@ -281,9 +281,10 @@ func continuar_partida() -> bool:
 	var datos := Guardado.leer()
 	if datos.is_empty():
 		return false
-	var generado := GeneradorMapa.new().generar(int(datos["semilla"]))
+	var generado := GeneradorMapa.new().generar(int(datos["semilla"]), str(datos.get("tamano", "mediano")))
 	if generado.is_empty():
 		return false
+	Config.tamano_mapa = str(datos.get("tamano", "mediano"))
 	semilla = int(datos["semilla"])
 	Config.dificultad = str(datos["dificultad"])
 	Config.niebla = bool(datos.get("niebla", false))

@@ -149,17 +149,23 @@ func _mejor_acercamiento(u: Unidad, destinos: Array[Vector2i]) -> Vector2i:
 				libres.append(c)
 		if not libres.is_empty():
 			return _mas_cercano_a(u, destinos, libres)
-		# si faltan por encontrar, explora la franja del medio (arriba, centro y abajo)
+		# si faltan por encontrar, explora: puntos repartidos por el mapa lejos de lo que ya vio
 		if reglas_r.reliquias_vistas[equipo].size() < reglas_r.reliquias.size() and u.tipo in ["caballeria", "dragon"]:
 			var zonas: Array[Vector2i] = []
-			for parte in 3:
-				var c := Vector2i(mapa.ancho / 2 + (u.celda.y % 3) - 1, int(mapa.alto * (parte + 0.5) / 3.0))
-				var ya_visto := false
-				for v in reglas_r.reliquias_vistas[equipo]:
-					if absi(v.y - c.y) < mapa.alto / 6:
-						ya_visto = true
-				if mapa.en_mapa(c) and not ya_visto and mapa.distancia(u.celda, c) > 1:
-					zonas.append(c)
+			for y in range(2, mapa.alto, 6):
+				for x in range(2, mapa.ancho, 6):
+					var c := Vector2i(x, y)
+					if not mapa.en_mapa(c) or mapa.distancia(u.celda, c) <= 1:
+						continue
+					var cerca_de_algo := false
+					for v in reglas_r.reliquias_vistas[equipo]:
+						if mapa.distancia(v, c) < 4:
+							cerca_de_algo = true
+					for propia in mapa.unidades_de(equipo):
+						if propia != u and mapa.distancia(propia.celda, c) < 3:
+							cerca_de_algo = true
+					if not cerca_de_algo:
+						zonas.append(c)
 			if not zonas.is_empty():
 				return _mas_cercano_a(u, destinos, zonas)
 	if u.tipo == "infanteria":

@@ -1,32 +1,52 @@
 class_name GeneradorMapa
 extends RefCounted
-## Crea mapas aleatorios. Solo genera la mitad izquierda (la del jugador azul)
-## y la copia en espejo para el rojo, así ningún bando tiene ventaja.
+## Crea mapas aleatorios de esquina a esquina: el azul empieza abajo a la izquierda y el
+## rojo arriba a la derecha. Solo se genera la mitad de abajo (la del azul) y se copia
+## girada media vuelta para el rojo, así ningún bando tiene ventaja y hay que cruzar
+## todo el mapa para llegar al enemigo.
 ##
-## Para que el mapa quede balanceado (sin zonas vacías ni zonas atiborradas),
-## la mitad se divide en una cuadrícula de zonas y en cada zona se pone
-## un grupo de obstáculos y, casi siempre, una ciudad.
+## El giro es exacto en casillas hexagonales: el alto es 4k+1 (la fila del medio es par)
+## y el ancho es impar. En las filas impares la última casilla no tiene pareja y queda
+## como montaña.
 ##
-## Al final revisa que haya camino entre las bases, los cuarteles y todas las ciudades;
-## si no lo hay, vuelve a intentar.
+## Para que el mapa quede balanceado (sin zonas vacías ni zonas atiborradas), la mitad se
+## divide en una cuadrícula de zonas y en cada zona se pone un grupo de obstáculos y,
+## casi siempre, una aldea. Al final revisa que haya camino entre los Centros Urbanos,
+## los cuarteles y todas las aldeas; si no lo hay, vuelve a intentar.
 
-const ANCHO := 32   # debe ser par para que el espejo quede exacto
-const ALTO := 26
-const MITAD := ANCHO / 2
-## Zonas de la mitad izquierda (columnas x filas). La primera columna de zonas empieza en X_ZONAS.
-const ZONAS_X := 3
-const ZONAS_Y := 6
-const X_ZONAS := 3
+## Tamaños: [ancho, alto, zonas_x, zonas_y]
+const TAMANOS := {
+	"pequeno": [29, 21, 4, 2],
+	"mediano": [37, 29, 5, 3],
+	"grande": [45, 33, 6, 3],
+}
+const NOMBRES_TAMANO := {"pequeno": "Pequeño", "mediano": "Mediano", "grande": "Grande"}
+## Tamaño por defecto (también el de las pruebas).
+const ANCHO := 37
+const ALTO := 29
 
 ## Unidades con las que arranca cada bando (se ubican cerca de su base).
 const EJERCITO_INICIAL := ["infanteria", "caballeria", "catapulta"]
 
 var rng := RandomNumberGenerator.new()
 var g: Array = []  # g[y][x] = letra (ver leyenda en game_map.gd)
+var ancho := ANCHO
+var alto := ALTO
+var zonas_x := 5
+var zonas_y := 3
+var cx := 18   # casilla central (cx, cy)
+var cy := 14
 
 
 ## Devuelve {"lineas": Array[String], "unidades": [{tipo, equipo, celda}, ...]}
-func generar(semilla: int) -> Dictionary:
+func generar(semilla: int, tamano := "mediano") -> Dictionary:
+	var t: Array = TAMANOS.get(tamano, TAMANOS["mediano"])
+	ancho = t[0]
+	alto = t[1]
+	zonas_x = t[2]
+	zonas_y = t[3]
+	cx = (ancho - 1) / 2
+	cy = (alto - 1) / 2
 	rng.seed = semilla
 	for intento in 200:
 		var resultado := _intentar()
@@ -37,27 +57,48 @@ func generar(semilla: int) -> Dictionary:
 	return {}
 
 
+## Casilla girada media vuelta alrededor del centro (Vector2i(-1, -1) si no tiene pareja).
+static func espejo_de(c: Vector2i, w: int, h: int) -> Vector2i:
+	var x := (w - 1 - c.x) if c.y % 2 == 0 else (w - 2 - c.x)
+	if x < 0:
+		return Vector2i(-1, -1)
+	return Vector2i(x, h - 1 - c.y)
+
+
+func _espejo(c: Vector2i) -> Vector2i:
+	return espejo_de(c, ancho, alto)
+
+
+## ¿La casilla es de la mitad del azul (la de abajo)?
+func _en_mitad(c: Vector2i) -> bool:
+	if c.x < 0 or c.x >= ancho or c.y < 0 or c.y >= alto:
+		return false
+	if c.y % 2 == 1 and c.x == ancho - 1:
+		return false  # sin pareja: queda como montaña de borde
+	return c.y > cy or (c.y == cy and c.x < cx)
+
+
 func _intentar() -> Dictionary:
 	_llenar(".")
 
-	# Agua: un río en el centro con vados, o unos lagos pequeños.
+	# Agua: un río a lo ancho del medio con vados, o unos lagos.
 	var con_rio := rng.randf() < 0.5
 	if con_rio:
 		_rio()
 
-	# Cuartel general y base del azul (cerca del borde izquierdo).
-	var hq := Vector2i(1, rng.randi_range(4, ALTO - 5))
-	var base := Vector2i(rng.randi_range(3, 4), clampi(hq.y + (3 if rng.randf() < 0.5 else -3), 1, ALTO - 2))
+	# Centro Urbano y cuartel del azul, en la esquina de abajo a la izquierda.
+	var hq := Vector2i(rng.randi_range(1, 3), rng.randi_range(alto - 4, alto - 2))
+	var base := Vector2i(clampi(hq.x + rng.randi_range(2, 4), 1, cx - 2), clampi(hq.y - rng.randi_range(2, 3), cy + 2, alto - 2))
 
-	# Por zonas: un grupo de obstáculos y casi siempre una ciudad.
+	# Por zonas: un grupo de obstáculos y casi siempre una aldea.
 	var edificios: Array[Vector2i] = [hq, base]
-	var ancho_zona := float(MITAD - 1 - X_ZONAS) / ZONAS_X
-	var alto_zona := float(ALTO) / ZONAS_Y
+	var ancho_zona := float(ancho) / zonas_x
+	var alto_zona := float(alto - 1 - cy) / zonas_y
 	var zonas := []
-	for zx in ZONAS_X:
-		for zy in ZONAS_Y:
-			zonas.append(Rect2i(X_ZONAS + int(zx * ancho_zona), int(zy * alto_zona),
-				int(ancho_zona), int(alto_zona)))
+	for zx in zonas_x:
+		for zy in zonas_y:
+			zonas.append(Rect2i(int(zx * ancho_zona), cy + 1 + int(zy * alto_zona),
+				maxi(2, int(ancho_zona)), maxi(2, int(alto_zona))))
 	# Barajar con nuestra semilla (shuffle() usaría el azar global y el mapa no se podría repetir).
 	for i in range(zonas.size() - 1, 0, -1):
 		var j := rng.randi_range(0, i)
@@ -69,11 +110,11 @@ func _intentar() -> Dictionary:
 		var tipo := "~" if lagos > 0 else ("b" if rng.randf() < 0.6 else "m")
 		if tipo == "~":
 			lagos -= 1
-		_manchon(tipo, rng.randi_range(3, 5) if tipo != "~" else rng.randi_range(3, 5), z)
-		if rng.randf() < 0.3:
-			_manchon("b" if tipo == "m" else "m", rng.randi_range(1, 2), z)
+		_manchon(tipo, rng.randi_range(3, 6), z)
+		if rng.randf() < 0.35:
+			_manchon("b" if tipo == "m" else "m", rng.randi_range(1, 3), z)
 	for z in zonas:
-		if rng.randf() < 0.7:
+		if rng.randf() < 0.75:
 			_poner_ciudad(z, edificios)
 
 	_despejar(hq)
@@ -85,7 +126,7 @@ func _intentar() -> Dictionary:
 	var celdas_azul := _casillas_libres_cerca(base, EJERCITO_INICIAL.size())
 	if celdas_azul.size() < EJERCITO_INICIAL.size():
 		return {}
-	if edificios.size() < 7:  # al menos 5 aldeas por lado
+	if edificios.size() < 2 + int(zonas.size() * 0.5):  # suficientes aldeas por lado
 		return {}
 
 	_espejar()
@@ -109,9 +150,9 @@ func _intentar() -> Dictionary:
 
 func _llenar(letra: String) -> void:
 	g = []
-	for y in ALTO:
+	for y in alto:
 		var fila := []
-		fila.resize(ANCHO)
+		fila.resize(ancho)
 		fila.fill(letra)
 		g.append(fila)
 
@@ -124,21 +165,17 @@ func _poner(c: Vector2i, letra: String) -> void:
 	g[c.y][c.x] = letra
 
 
-func _en_mitad(c: Vector2i) -> bool:
-	return c.x >= 0 and c.x < MITAD and c.y >= 0 and c.y < ALTO
-
-
-## Río vertical en la última columna de la mitad (al espejar queda de 2 de ancho),
-## con 3 o 4 vados para cruzar, repartidos a lo alto del mapa.
+## Río a lo ancho de la fila del medio (al girar el mapa queda entero), con vados.
 func _rio() -> void:
-	var x := MITAD - 1
-	for y in ALTO:
-		_poner(Vector2i(x, y), "~")
-	var vados := rng.randi_range(3, 4)
+	for x in cx + 1:
+		_poner(Vector2i(x, cy), "~")
+	var vados := rng.randi_range(2, 3)
 	for i in vados:
-		var desde := int(float(i) / vados * ALTO)
-		var hasta := int(float(i + 1) / vados * ALTO) - 1
-		_poner(Vector2i(x, rng.randi_range(desde + 1, maxi(desde + 1, hasta - 1))), ".")
+		var desde := int(float(i) / vados * cx)
+		var hasta := int(float(i + 1) / vados * cx) - 1
+		_poner(Vector2i(rng.randi_range(desde + 1, maxi(desde + 1, hasta)), cy), ".")
+	if rng.randf() < 0.5:
+		_poner(Vector2i(cx, cy), ".")   # vado en el centro
 
 
 ## Mancha de terreno dentro de una zona: un "caminante" aleatorio que pinta casillas de llanura.
@@ -158,7 +195,7 @@ func _manchon(letra: String, tamano: int, zona: Rect2i) -> void:
 func _poner_ciudad(zona: Rect2i, edificios: Array[Vector2i]) -> void:
 	for i in 30:
 		var c := Vector2i(rng.randi_range(zona.position.x, zona.end.x - 1), rng.randi_range(zona.position.y, zona.end.y - 1))
-		if _en_mitad(c) and c.x < MITAD - 1 and _letra(c) == "." and _lejos_de(c, edificios, 3):
+		if _en_mitad(c) and c.y > cy and _letra(c) == "." and _lejos_de(c, edificios, 3):
 			_poner(c, "c")
 			edificios.append(c)
 			return
@@ -178,24 +215,27 @@ func _lejos_de(c: Vector2i, otros: Array[Vector2i], minimo: int) -> bool:
 	return true
 
 
-func _espejo(c: Vector2i) -> Vector2i:
-	return Vector2i(ANCHO - 1 - c.x, c.y)
-
-
 func _espejar() -> void:
 	var cambio := {"H": "h", "F": "f"}
-	for y in ALTO:
-		for x in MITAD:
-			var letra: String = g[y][x]
-			g[y][ANCHO - 1 - x] = cambio.get(letra, letra)
+	for y in alto:
+		for x in ancho:
+			var c := Vector2i(x, y)
+			if y % 2 == 1 and x == ancho - 1:
+				g[y][x] = "m"   # sin pareja: montaña de borde
+			elif _en_mitad(c):
+				var e := _espejo(c)
+				g[e.y][e.x] = cambio.get(g[y][x], g[y][x])
+	# la casilla central es su propio espejo: si quedó con algo raro, llanura
+	if g[cy][cx] in ["H", "F", "h", "f", "c"]:
+		g[cy][cx] = "."
 
 
 func _casillas_libres_cerca(origen: Vector2i, cuantas: int) -> Array[Vector2i]:
 	var candidatas: Array[Vector2i] = []
-	for y in ALTO:
-		for x in MITAD - 1:  # no pegadas al centro
+	for y in range(cy + 2, alto):  # en la mitad propia, no pegadas al medio
+		for x in ancho:
 			var c := Vector2i(x, y)
-			if _letra(c) == "." and c != origen:
+			if _en_mitad(c) and _letra(c) == "." and c != origen:
 				candidatas.append(c)
 	candidatas.sort_custom(func(a, b):
 		return Hex.distancia(a, origen) < Hex.distancia(b, origen))
@@ -213,14 +253,14 @@ func _todo_conectado(base_azul: Vector2i, arranque: Array[Vector2i]) -> bool:
 	while not cola.is_empty():
 		var actual: Vector2i = cola.pop_front()
 		for v in Hex.vecinos(actual):
-			if v.x < 0 or v.y < 0 or v.x >= ANCHO or v.y >= ALTO or visitadas.has(v):
+			if v.x < 0 or v.y < 0 or v.x >= ancho or v.y >= alto or visitadas.has(v):
 				continue
 			if costos[GameMap.letra_a_terreno(g[v.y][v.x])] < 0:
 				continue
 			visitadas[v] = true
 			cola.append(v)
-	for y in ALTO:
-		for x in ANCHO:
+	for y in alto:
+		for x in ancho:
 			var c := Vector2i(x, y)
 			if GameMap.letra_a_dueno(g[y][x]) != "" and not visitadas.has(c):
 				return false

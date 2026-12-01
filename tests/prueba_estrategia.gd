@@ -182,7 +182,11 @@ func _initialize() -> void:
 	reglas.modo_maravilla = false
 	revisar(reglas.motivo_no_compra("maravilla", "azul") != "", "sin el modo Maravilla no se puede construir")
 	reglas.modo_maravilla = true
-	revisar(reglas.comprar("maravilla", "azul", Vector2i(4, 2)), "con el modo activo se construye cerca del centro del mapa")
+	var sitios := reglas.celdas_maravilla("azul")
+	revisar(not sitios.is_empty() and not Vector2i(4, 2) in sitios, "la Maravilla no se puede pegar al castillo")
+	var sitio: Vector2i = sitios[0] if not sitios.is_empty() else Vector2i(-1, -1)
+	revisar(mapa.distancia(sitio, Vector2i(4, 0)) < mapa.distancia(sitio, Vector2i(9, 0)), "va en tu mitad")
+	revisar(reglas.comprar("maravilla", "azul", sitio), "con el modo activo se construye cerca del centro del mapa")
 	revisar(reglas.motivo_no_compra("maravilla", "azul") == "Ya tienes una", "solo una Maravilla por reino")
 	for k in Datos.TURNOS_MARAVILLA - 1:
 		reglas.al_empezar_turno("azul")
@@ -193,30 +197,37 @@ func _initialize() -> void:
 	revisar(reglas.terminada and reglas.motivo_victoria == "maravilla", "si la Maravilla resiste %d turnos, gana" % Datos.TURNOS_MARAVILLA)
 
 	print("Reliquias")
-	await preparar(["H............h", "F............f", "..............", "..............", "..............", ".............."])
+	var generado := GeneradorMapa.new().generar(5)
+	await preparar(generado["lineas"])
+	var cu_azul := mapa.buscar_edificio("centro", "azul")
+	var cu_rojo := mapa.buscar_edificio("centro", "rojo")
 	reglas.modo_reliquias = true
 	reglas.colocar_reliquias()
-	revisar(reglas.reliquias.size() == 3, "hay 3 reliquias en el mapa")
+	revisar(reglas.reliquias.size() == Datos.NUM_RELIQUIAS, "hay %d reliquias en el mapa" % Datos.NUM_RELIQUIAS)
+	for c in reglas.reliquias:
+		revisar(reglas.reliquias.has(mapa.espejo(c)), "cada reliquia tiene su gemela en el lado espejo")
 	var primera: Vector2i = reglas.reliquias.keys()[0]
 	revisar(not reglas.reliquia_vista("azul", primera), "las reliquias empiezan escondidas")
-	var buscador := mapa.crear_unidad("caballeria", "azul", Vector2i(primera.x - 2, primera.y))
+	var buscador := mapa.crear_unidad("caballeria", "azul", Vector2i(primera.x - 2 if primera.x >= 2 else primera.x + 2, primera.y))
 	revisar(reglas.descubrir_reliquias("azul").has(primera) and not reglas.reliquia_vista("rojo", primera), "al acercarse el azul la encuentra (el rojo todavía no)")
 	mapa.eliminar_unidad(buscador)
 	var parejas := true
 	for c in reglas.reliquias:
-		if absi(mapa.distancia(c, Vector2i(0, 0)) - mapa.distancia(c, Vector2i(13, 0))) > 1:
+		if mapa.distancia(c, cu_azul) != mapa.distancia(mapa.espejo(c), cu_rojo):
 			parejas = false
-	revisar(parejas, "cada reliquia queda casi a la misma distancia de los dos Centros Urbanos")
+		if mapa.distancia(c, cu_azul) < Datos.DISTANCIA_RELIQUIAS or mapa.distancia(c, cu_rojo) < Datos.DISTANCIA_RELIQUIAS:
+			parejas = false
+	revisar(parejas, "cada reliquia y su gemela quedan a la misma distancia de su Centro Urbano")
 	for c in reglas.reliquias:
 		var portador := mapa.crear_unidad("infanteria", "azul", c)
 		reglas.tomar_reliquia(portador)
-	revisar(reglas.reliquias_de("azul") == 3, "parado encima, la reliquia es tuya")
+	revisar(reglas.reliquias_de("azul") == Datos.NUM_RELIQUIAS, "parado encima, la reliquia es tuya")
 	var guardada := Guardado.capturar(main)
-	revisar(guardada["reliquias"].size() == 3 and guardada["modo_reliquias"], "las reliquias se guardan en la partida")
+	revisar(guardada["reliquias"].size() == Datos.NUM_RELIQUIAS and guardada["modo_reliquias"], "las reliquias se guardan en la partida")
 	for k in Datos.TURNOS_RELIQUIAS:
 		reglas.al_empezar_turno("azul")
 	reglas.revisar_victoria()
-	revisar(reglas.terminada and reglas.motivo_victoria == "reliquias", "con las 3 reliquias %d turnos, gana" % Datos.TURNOS_RELIQUIAS)
+	revisar(reglas.terminada and reglas.motivo_victoria == "reliquias", "con todas las reliquias %d turnos, gana" % Datos.TURNOS_RELIQUIAS)
 
 	print("Habilidades")
 	await preparar(["H.......h", "F.......f", "........."])
@@ -292,7 +303,7 @@ func _initialize() -> void:
 	await _tocar(main.get_canvas_transform() * mapa.celda_a_pos(una.celda))
 	revisar(main.seleccionada == una, "un toque corto sigue seleccionando")
 	main.deseleccionar()
-	revisar(mapa.ancho == 32 and mapa.alto == 26, "el mapa es de 32x26")
+	revisar(mapa.ancho == GeneradorMapa.ANCHO and mapa.alto == GeneradorMapa.ALTO, "el mapa es de %dx%d" % [GeneradorMapa.ANCHO, GeneradorMapa.ALTO])
 
 	print("Ataque en dos toques y zona de ataque enemiga")
 	await preparar(["H..........h", "F..........f", "............", "............"])

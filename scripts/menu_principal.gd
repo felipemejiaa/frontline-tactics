@@ -128,6 +128,7 @@ var _boton_dificultad: Button
 var _boton_niebla: Button
 var _boton_maravilla: Button
 var _boton_reliquias: Button
+var _boton_tamano: Button
 var _texto_victoria: Label
 var _texto_dificultad: Label
 
@@ -166,6 +167,11 @@ func _construir_panel_partida() -> void:
 		_actualizar_opciones())
 	_boton_reliquias = _boton(fila_victoria, "", func():
 		Config.reliquias = not Config.reliquias
+		Config.guardar()
+		_actualizar_opciones())
+	_boton_tamano = _boton(fila_victoria, "", func():
+		var orden := GeneradorMapa.TAMANOS.keys()
+		Config.tamano_mapa = orden[(orden.find(Config.tamano_mapa) + 1) % orden.size()]
 		Config.guardar()
 		_actualizar_opciones())
 	_texto_victoria = Label.new()
@@ -216,13 +222,15 @@ func _actualizar_opciones() -> void:
 	if _boton_maravilla:
 		_boton_maravilla.text = "Maravilla: " + ("Sí" if Config.maravilla else "No")
 		_boton_reliquias.text = "Reliquias: " + ("Sí" if Config.reliquias else "No")
+		_boton_tamano.text = "Mapa: " + GeneradorMapa.NOMBRES_TAMANO[Config.tamano_mapa]
+		_boton_tamano.custom_minimum_size.x = 100
 		_boton_maravilla.custom_minimum_size.x = 100
 		_boton_reliquias.custom_minimum_size.x = 100
 		var formas := ["conquistar o destruir el Centro Urbano"]
 		if Config.maravilla:
 			formas.append("una Maravilla que resista %d turnos" % Datos.TURNOS_MARAVILLA)
 		if Config.reliquias:
-			formas.append("las 3 reliquias durante %d turnos" % Datos.TURNOS_RELIQUIAS)
+			formas.append("las %d reliquias durante %d turnos" % [Datos.NUM_RELIQUIAS, Datos.TURNOS_RELIQUIAS])
 		_texto_victoria.text = "Se gana con: " + ", ".join(formas) + ". Los primeros %d turnos son de tregua." % Datos.TURNOS_TREGUA
 
 

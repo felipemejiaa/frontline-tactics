@@ -256,20 +256,24 @@ func celdas_construccion(equipo: String, tipo: String) -> Array[Vector2i]:
 	return lista
 
 
-## Casillas para la Maravilla: en tu mitad del mapa, en las columnas más cercanas al medio.
+## Casillas para la Maravilla: en tu mitad del mapa, cerca del medio (casi a la misma
+## distancia de los dos Centros Urbanos).
 func celdas_maravilla(equipo: String) -> Array[Vector2i]:
 	var lista: Array[Vector2i] = []
-	var centro_urbano := mapa.buscar_edificio("centro", equipo)
-	if not mapa.en_mapa(centro_urbano):
+	var propio := mapa.buscar_edificio("centro", equipo)
+	var rival := mapa.buscar_edificio("centro", "rojo" if equipo == "azul" else "azul")
+	if not mapa.en_mapa(propio) or not mapa.en_mapa(rival):
 		return lista
-	var mitad := mapa.ancho / 2
-	var desde := mitad - Datos.COLUMNAS_MARAVILLA if centro_urbano.x < mitad else mitad
-	for x in range(desde, desde + Datos.COLUMNAS_MARAVILLA):
-		for y in mapa.alto:
+	for y in mapa.alto:
+		for x in mapa.ancho:
 			var c := Vector2i(x, y)
-			if not mapa.en_mapa(c) or mapa.unidad_en(c) != null or mapa.dueno_en(c) != "" or reliquias.has(c):
+			if mapa.unidad_en(c) != null or mapa.dueno_en(c) != "" or reliquias.has(c):
 				continue
-			if mapa.terreno_en(c) in ["llanura", "bosque"]:
+			if not mapa.terreno_en(c) in ["llanura", "bosque"]:
+				continue
+			var d_propio := mapa.distancia(c, propio)
+			var d_rival := mapa.distancia(c, rival)
+			if d_propio < d_rival and d_rival - d_propio <= Datos.COLUMNAS_MARAVILLA:
 				lista.append(c)
 	return lista
 
@@ -742,8 +746,8 @@ func reliquias_de(equipo: String) -> int:
 	return n
 
 
-## Esconde 3 reliquias en la franja del medio del mapa (una arriba, una al centro y una abajo),
-## preferiblemente en bosques, cada una casi a la misma distancia de los dos Centros Urbanos.
+## Esconde las reliquias por todo el mapa, en pares: cada una tiene su gemela en el lado
+## espejo, así los dos reinos las tienen igual de lejos. Prefiere los bosques.
 func colocar_reliquias() -> void:
 	reliquias.clear()
 	reliquias_vistas = {"azul": {}, "rojo": {}}
@@ -753,32 +757,36 @@ func colocar_reliquias() -> void:
 		return
 	var rng := RandomNumberGenerator.new()
 	rng.seed = hash(str(azul) + str(rojo) + str(mapa.terrenos.size()) + str(mapa.terreno_en(Vector2i(mapa.ancho / 2, mapa.alto / 2))))
-	var medio := mapa.ancho / 2
-	var tercio := mapa.alto / 3.0
-	for parte in 3:
+	var sirve := func(c: Vector2i) -> bool:
+		if not mapa.en_mapa(c) or reliquias.has(c) or mapa.unidad_en(c) != null or mapa.dueno_en(c) != "":
+			return false
+		if not mapa.terreno_en(c) in ["llanura", "bosque"]:
+			return false
+		if mapa.distancia(c, azul) < Datos.DISTANCIA_RELIQUIAS or mapa.distancia(c, rojo) < Datos.DISTANCIA_RELIQUIAS:
+			return false
+		for r in reliquias:
+			if mapa.distancia(c, r) < Datos.DISTANCIA_RELIQUIAS:
+				return false
+		return true
+	var candidatas: Array[Vector2i] = []
+	for y in mapa.alto:
+		for x in mapa.ancho:
+			candidatas.append(Vector2i(x, y))
+	for par in Datos.NUM_RELIQUIAS / 2:
 		var mejor := Vector2i(-1, -1)
-		var mejor_puntos := 99999.0
-		var y0 := int(parte * tercio)
-		var y1 := int((parte + 1) * tercio)
-		if y1 - y0 > 3:  # en mapas grandes, sin pegarse al borde del tercio
-			y0 += 1
-			y1 -= 1
-		for y in range(y0, maxi(y1, y0 + 1)):
-			for x in range(medio - Datos.FRANJA_RELIQUIAS, medio + Datos.FRANJA_RELIQUIAS):
-				var c := Vector2i(x, y)
-				if not mapa.en_mapa(c) or reliquias.has(c) or mapa.unidad_en(c) != null or mapa.dueno_en(c) != "":
-					continue
-				var terreno := mapa.terreno_en(c)
-				if not terreno in ["llanura", "bosque"]:
-					continue
-				var puntos := absf(mapa.distancia(c, azul) - mapa.distancia(c, rojo)) * 3.0
-				puntos += 0.0 if terreno == "bosque" else 2.5   # escondida entre los árboles
-				puntos += rng.randf() * 2.0
-				if puntos < mejor_puntos:
-					mejor_puntos = puntos
-					mejor = c
-		if mapa.en_mapa(mejor):
-			reliquias[mejor] = ""
+		var mejor_puntos := -1.0
+		for c in candidatas:
+			var e := mapa.espejo(c)
+			if e == c or not sirve.call(c) or not mapa.en_mapa(e) or not sirve.call(e) or mapa.distancia(c, e) < Datos.DISTANCIA_RELIQUIAS:
+				continue
+			var puntos := rng.randf() + (0.6 if mapa.terreno_en(c) == "bosque" else 0.0)
+			if puntos > mejor_puntos:
+				mejor_puntos = puntos
+				mejor = c
+		if not mapa.en_mapa(mejor):
+			break
+		reliquias[mejor] = ""
+		reliquias[mapa.espejo(mejor)] = ""
 	mapa.reliquias = reliquias
 	mapa.reliquias_vistas = reliquias_vistas["azul"]
 

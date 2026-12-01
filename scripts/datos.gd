@@ -49,16 +49,18 @@ const VIDA_CENTRO_POR_EDAD := 20
 
 ## Maravilla (forma de ganar opcional): si tu Maravilla resiste esta cantidad de turnos, ganas.
 const TURNOS_MARAVILLA := 8
-## La Maravilla se construye en tu mitad del mapa, en estas columnas junto a la línea del medio
-## (lejos de tu castillo: fácil de atacar, difícil de defender).
+## La Maravilla se construye en tu mitad del mapa, cerca del medio: en casillas cuya distancia a
+## los dos Centros Urbanos difiere en esto como mucho (fácil de atacar, difícil de defender).
 const COLUMNAS_MARAVILLA := 3
 ## Reliquias (forma de ganar opcional): quien controle todas las reliquias esta cantidad de turnos seguidos, gana.
 const TURNOS_RELIQUIAS := 5
-## Las reliquias están escondidas en la franja del medio: un reino las ve cuando
+## Las reliquias están escondidas por todo el mapa: un reino las ve cuando
 ## alguna de sus unidades llega a esta distancia.
 const DISTANCIA_DESCUBRIR_RELIQUIA := 2
-## Ancho (en columnas, a cada lado de la línea del medio) de la franja donde se esconden.
-const FRANJA_RELIQUIAS := 4
+## Cuántas reliquias hay (en pares: cada una tiene su gemela en el lado espejo del mapa).
+const NUM_RELIQUIAS := 4
+## Distancia mínima de una reliquia a los Centros Urbanos y entre reliquias.
+const DISTANCIA_RELIQUIAS := 5
 ## ...y cada unidad sana le quita esto por ataque (menos si está herida). Unos 6 ataques en total.
 const DANO_ESTRUCTURA := {"infanteria": 3, "caballeria": 5, "catapulta": 6, "dragon": 5,
 	"arquero": 3, "torre": 0, "muro": 0, "maravilla": 0}

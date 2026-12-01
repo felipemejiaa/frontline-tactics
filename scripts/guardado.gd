@@ -8,7 +8,8 @@ extends RefCounted
 ## cambió desde entonces (dueños de edificios, unidades, dinero, vida de los Centros, etc.).
 
 const ARCHIVO := "user://partida.json"
-const VERSION := 1
+## 2: mapas de esquina a esquina (los guardados de antes ya no se pueden rehacer).
+const VERSION := 2
 
 
 static func existe() -> bool:
@@ -27,6 +28,7 @@ static func capturar(main: Node) -> Dictionary:
 	var datos := {
 		"version": VERSION,
 		"semilla": main.semilla,
+		"tamano": Config.tamano_mapa,
 		"dificultad": Config.dificultad,
 		"niebla": mapa.niebla_activa,
 		"turno": main.numero_turno,
