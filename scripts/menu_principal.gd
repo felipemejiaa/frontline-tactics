@@ -226,12 +226,12 @@ func _actualizar_opciones() -> void:
 		_boton_tamano.custom_minimum_size.x = 100
 		_boton_maravilla.custom_minimum_size.x = 100
 		_boton_reliquias.custom_minimum_size.x = 100
-		var formas := ["conquistar o destruir el Centro Urbano"]
+		var formas := ["destruir el Centro Urbano enemigo"]
 		if Config.maravilla:
 			formas.append("una Maravilla que resista %d turnos" % Datos.TURNOS_MARAVILLA)
 		if Config.reliquias:
 			formas.append("las %d reliquias durante %d turnos" % [Datos.NUM_RELIQUIAS, Datos.TURNOS_RELIQUIAS])
-		_texto_victoria.text = "Se gana con: " + ", ".join(formas) + ". Los primeros %d turnos son de tregua." % Datos.TURNOS_TREGUA
+		_texto_victoria.text = "Se gana con: " + ", ".join(formas) + "."
 
 
 ## "Cómo jugar" abre el tutorial interactivo (una partida guiada paso a paso).

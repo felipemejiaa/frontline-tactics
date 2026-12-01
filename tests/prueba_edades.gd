@@ -68,8 +68,22 @@ func _initialize() -> void:
 	var enemigo := mapa.crear_unidad("caballeria", "rojo", Vector2i(6, 2))
 	reglas.creditos["azul"] = 30000
 	revisar(not reglas.puede_pagar_habilidad("flechas", "azul"), "las flechas (Edad I) no se pueden en la Edad II")
-	revisar(reglas.usar_asedio("azul", enemigo) and enemigo.vida == enemigo.datos()["vida_max"] - 5, "asedio: 5 de daño")
+	var vmax: int = enemigo.datos()["vida_max"]
+	var defensa: float = 1.0 - (reglas.nivel_defensa(enemigo, enemigo.celda) + enemigo.datos()["defensa"]) * Datos.DEFENSA_POR_PUNTO
+	var esperado := maxi(1, int(round(vmax * 0.4 * defensa)))
+	revisar(reglas.usar_asedio("azul", enemigo) and enemigo.vida == vmax - esperado, "asedio: 40 %% de la vida máxima menos su defensa (-%d)" % esperado)
+	revisar(enemigo.ardiendo > 0, "el asedio deja ardiendo")
+	enemigo.vida = 2
 	revisar(reglas.usar_asedio("azul", enemigo) and enemigo.vida == 1, "asedio nunca destruye")
+	revisar(not reglas.puede_pagar_habilidad("asedio", "azul") and reglas.usos_restantes_turno("asedio", "azul") == 0, "asedio: máximo 2 por turno")
+	reglas.al_empezar_turno("azul")
+	revisar(reglas.usos_restantes_turno("asedio", "azul") == 2, "al otro turno se puede de nuevo")
+	var volador := mapa.crear_unidad("dragon", "rojo", Vector2i(7, 1))
+	revisar(not reglas.usar_asedio("azul", volador), "el Fuego de asedio no le llega a lo que vuela")
+	var dragon_m := reglas.dano_habilidad("meteoros", volador)
+	var tierra_m: int = maxi(1, int(round(volador.datos()["vida_max"] * 0.3 * (1.0 - volador.datos()["defensa"] * Datos.DEFENSA_POR_PUNTO))))
+	revisar(dragon_m < tierra_m, "los meteoros le hacen la mitad a lo que vuela (%d contra %d)" % [dragon_m, tierra_m])
+	mapa.eliminar_unidad(volador)
 	revisar(reglas.puede_pagar_habilidad("meteoros", "azul") and not reglas.puede_pagar_habilidad("rayo", "azul"),
 		"los meteoros son de la Edad II y el rayo no")
 	var antes: int = reglas.creditos["azul"]
@@ -86,12 +100,21 @@ func _initialize() -> void:
 	e1.vida = 2
 	var e2 := mapa.crear_unidad("infanteria", "rojo", Vector2i(6, 2))
 	revisar(reglas.usar_meteoros("azul", Vector2i(5, 2), "flechas"), "lluvia de flechas")
-	revisar(e1.vida == 1 and e2.vida == e2.datos()["vida_max"] - 2, "flechas: 2 de daño, no destruye")
+	revisar(e1.vida == 1, "las flechas no destruyen")
+	var caballero := mapa.crear_unidad("infanteria", "rojo", Vector2i(7, 2))
+	caballero.edad = 2   # tiene Escudo
+	var sin_escudo := reglas.dano_habilidad("flechas", e2)
+	revisar(e2.vida == e2.datos()["vida_max"] - sin_escudo, "flechas: 20 %% menos la defensa (-%d)" % sin_escudo)
+	var con_escudo := reglas.dano_habilidad("flechas", caballero)
+	revisar(caballero.tiene("escudo") and con_escudo < sin_escudo, "el Escudo para la mitad (%d)" % con_escudo)
+	mapa.eliminar_unidad(caballero)
+	revisar(Datos.ficha("arquero", 3)["habilidades"].has("cupula"), "el mago se cubre con su Cúpula mágica")
 	mia.rango = 0
 	e2.vida = 10
 	var d0 := reglas.calcular_dano(mia, e2)
 	revisar(reglas.usar_grito("azul"), "grito de guerra")
 	revisar(reglas.calcular_dano(mia, e2) > d0, "pega más (%d → %d)" % [d0, reglas.calcular_dano(mia, e2)])
+	revisar(not reglas.usar_grito("azul"), "el grito: una vez por turno")
 	reglas.al_empezar_turno("azul")
 	revisar(reglas.calcular_dano(mia, e2) == d0, "el grito se acaba al próximo turno")
 
@@ -100,10 +123,14 @@ func _initialize() -> void:
 	reglas.creditos["azul"] = 40000
 	revisar(not reglas.usar_meteoros("azul", Vector2i(5, 2)), "los meteoros ya no están en la Edad III")
 	var victima := mapa.crear_unidad("caballeria", "rojo", Vector2i(8, 3))
-	victima.vida = 9
-	revisar(reglas.usar_rayo("azul", victima) and victima.vida == 1, "rayo: 8 de daño")
+	var vmax_v: int = victima.datos()["vida_max"]
+	revisar(reglas.usar_rayo("azul", victima) and victima.vida == vmax_v - int(round(vmax_v * 0.75)), "rayo: 75 %% sin importar la defensa")
 	revisar(reglas.usar_rayo("azul", victima) and mapa.unidad_en(Vector2i(8, 3)) == null, "el rayo sí destruye")
+	var centro_vida: int = reglas.vida_centro["rojo"]
 	revisar(reglas.usar_cataclismo("azul", Vector2i(7, 0)), "cataclismo disponible")
+	revisar(reglas.vida_centro["rojo"] < centro_vida and reglas.vida_centro["rojo"] >= centro_vida - reglas.vida_centro_max("rojo") / 2,
+		"el Cataclismo le pega al Centro Urbano (hasta la mitad): %d → %d" % [centro_vida, reglas.vida_centro["rojo"]])
+	revisar(not reglas.usar_cataclismo("azul", Vector2i(7, 0)), "un Cataclismo por turno")
 	revisar(reglas.motivo_no_compra("dragon", "azul") == "", "dragón desbloqueado")
 
 	print("Economía y niveles de unidad")

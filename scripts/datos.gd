@@ -38,14 +38,9 @@ const BONO_DEFENSA_PROPIO := {"infanteria": 2, "caballeria": 1, "catapulta": 1, 
 ## Aldea y cuartel: 2 turnos. Centro Urbano: 5 turnos.
 const PUNTOS_CAPTURA := {"aldea": 20, "cuartel": 20, "centro": 50}
 
-## Tregua: en los primeros turnos nadie puede atacar ni capturar un Centro Urbano
-## (sí se puede pelear entre unidades), para que dé tiempo de comprar y subir de edad.
-const TURNOS_TREGUA := 6
 
-## El Centro Urbano también se puede destruir a golpes: tiene esta vida en la Edad Medieval...
-const VIDA_CENTRO := 60
-## ...y gana esta vida extra cada vez que sube de edad.
-const VIDA_CENTRO_POR_EDAD := 20
+## Vida del Centro Urbano en cada edad (destruirlo es la forma principal de ganar).
+const VIDA_CENTRO_EDAD := [150, 220, 300]
 
 ## Maravilla (forma de ganar opcional): si tu Maravilla resiste esta cantidad de turnos, ganas.
 const TURNOS_MARAVILLA := 8
@@ -116,7 +111,7 @@ const _F := {
 	"arquero": [
 		[8, 5, 0, 3, 1, 2, 1200, ["alcance", "antiaereo", "cuerpo_debil"]],   # Arquero
 		[9, 7, 1, 3, 1, 3, 2200, ["alcance", "antiaereo", "perforante", "cuerpo_debil"]],  # Ballestero
-		[10, 8, 1, 3, 1, 3, 3500, ["alcance", "fuego", "perforante"]],         # Mago
+		[10, 8, 1, 3, 1, 3, 3500, ["alcance", "fuego", "perforante", "cupula"]],  # Mago
 	],
 	"catapulta": [
 		[10, 9, 1, 2, 2, 4, 2600, ["asedio"]],                      # (no se vende en la Edad I)
@@ -151,7 +146,8 @@ const HABILIDADES_UNIDAD := {
 	"alcance": ["Alcance", "Puede atacar y contestar a unidades que vuelan."],
 	"arrollar": ["Arrollar", "Siempre pega primero, también cuando lo atacan. Si mata, no recibe daño."],
 	"carga": ["Carga", "+3 de ataque si se movió 3 casillas o más antes de atacar."],
-	"escudo": ["Escudo", "Recibe la mitad del daño de flechas, virotes y magia."],
+	"escudo": ["Escudo", "Se cubre: recibe la mitad del daño de flechas, virotes y magia."],
+	"cupula": ["Cúpula mágica", "Levanta una cúpula: recibe la mitad del daño de flechas, virotes y magia."],
 	"perforante": ["Perforante", "Ignora la Defensa del objetivo."],
 	"asedio": ["Asedio", "Doble daño a edificios, muros y Centro Urbano."],
 	"fuego": ["Fuego", "El objetivo arde: pierde 1 de vida al empezar sus 2 próximos turnos (no lo mata)."],
@@ -220,7 +216,7 @@ static func dano_estimado(tipo: String, edad: int, contra: String, edad_contra: 
 		atk *= 2.0
 	var defensa: float = 0.0 if "perforante" in a["habilidades"] else o["defensa"] * DEFENSA_POR_PUNTO
 	var dano: float = atk * (1.0 - minf(defensa, DEFENSA_MAXIMA))
-	if "escudo" in o["habilidades"] and (distancia >= 2 or tipo == "arquero" and edad >= 3):
+	if ("escudo" in o["habilidades"] or "cupula" in o["habilidades"]) and (distancia >= 2 or tipo == "arquero" and edad >= 3):
 		dano *= 0.5
 	return maxi(1, int(round(dano)))
 
@@ -318,36 +314,41 @@ static func habilidades_de_edad(edad: int) -> Array:
 ## Habilidades que se compran en la tienda. El precio sube un 50 % cada vez que se usan.
 ## "edad": 0 = común a todas; 1, 2, 3 = solo en esa edad.
 ## "objetivo": qué hay que tocar después de comprarla (""= se usa de una vez).
+## "porcentaje": parte de la vida MÁXIMA del objetivo (así pega parejo a unidades chicas y grandes).
+## La Defensa de la unidad y del terreno bajan ese daño (menos el Rayo y el Cataclismo).
+## "max_turno": cuántas veces se puede usar en un mismo turno.
+## Ninguna habilidad le hace daño al Centro Urbano, salvo el Cataclismo.
 const HABILIDADES := {
 	# ---- comunes ----
-	"curacion": {"nombre": "Curación", "precio": 1500, "objetivo": "unidad_herida", "edad": 0,
-		"texto": "+5 de vida a una unidad tuya"},
-	"marcha": {"nombre": "Marcha forzada", "precio": 2000, "objetivo": "", "edad": 0,
+	"curacion": {"nombre": "Curación", "precio": 1500, "objetivo": "unidad_herida", "edad": 0, "porcentaje": 0.4,
+		"max_turno": 3, "texto": "Cura el 40 % de la vida de una unidad tuya"},
+	"marcha": {"nombre": "Marcha forzada", "precio": 2000, "objetivo": "", "edad": 0, "max_turno": 1,
 		"texto": "+2 de movimiento a todas tus unidades este turno"},
 	# ---- Edad Medieval ----
-	"flechas": {"nombre": "Lluvia de flechas", "precio": 1200, "objetivo": "casilla", "edad": 1, "dano": 2,
-		"texto": "2 de daño en un área de 7 casillas (no destruye)"},
-	"grito": {"nombre": "Grito de guerra", "precio": 1500, "objetivo": "", "edad": 1,
-		"texto": "Todas tus unidades pegan 25 % más este turno"},
+	"flechas": {"nombre": "Lluvia de flechas", "precio": 1200, "objetivo": "casilla", "edad": 1, "porcentaje": 0.2,
+		"max_turno": 2, "texto": "20 % de daño en un área de 7 casillas (no destruye; el Escudo la para a la mitad)"},
+	"grito": {"nombre": "Grito de guerra", "precio": 1500, "objetivo": "", "edad": 1, "max_turno": 1,
+		"texto": "+2 de ataque a todas tus unidades este turno"},
 	# ---- Edad Imperial ----
-	"asedio": {"nombre": "Fuego de asedio", "precio": 2000, "objetivo": "enemigo", "edad": 2, "dano": 5,
-		"texto": "5 de daño a un enemigo que veas (no destruye)"},
-	"meteoros": {"nombre": "Lluvia de meteoros", "precio": 3000, "objetivo": "casilla", "edad": 2, "dano": 3,
-		"texto": "3 de daño en un área de 7 casillas (no destruye)"},
-	"halcon": {"nombre": "Ojo del halcón", "precio": 1000, "objetivo": "", "solo_niebla": true, "edad": 2,
+	"asedio": {"nombre": "Fuego de asedio", "precio": 2000, "objetivo": "enemigo", "edad": 2, "porcentaje": 0.4,
+		"max_turno": 2, "texto": "40 % de daño a un enemigo de tierra que veas y lo deja ardiendo (no destruye; doble a torres y muros)"},
+	"meteoros": {"nombre": "Lluvia de meteoros", "precio": 3000, "objetivo": "casilla", "edad": 2, "porcentaje": 0.3,
+		"max_turno": 1, "texto": "30 % de daño en un área de 7 casillas y deja ardiendo (no destruye; a lo que vuela, la mitad)"},
+	"halcon": {"nombre": "Ojo del halcón", "precio": 1000, "objetivo": "", "solo_niebla": true, "edad": 2, "max_turno": 1,
 		"texto": "Un halcón vigila: ves todo el mapa durante este turno"},
 	# ---- Edad Arcana ----
-	"rayo": {"nombre": "Rayo celestial", "precio": 3500, "objetivo": "enemigo", "edad": 3, "dano": 8,
-		"texto": "Se cierra el cielo y cae un rayo gigante: 8 de daño a un enemigo que veas (puede destruirlo)"},
-	"cataclismo": {"nombre": "Cataclismo", "precio": 15000, "objetivo": "casilla", "edad": 3,
-		"texto": "Destrucción total en un radio de 3 (¡también a lo tuyo!)"},
+	"rayo": {"nombre": "Rayo celestial", "precio": 3500, "objetivo": "enemigo", "edad": 3, "porcentaje": 0.75,
+		"max_turno": 2, "texto": "Cae un rayo gigante: 75 % de daño a un enemigo que veas, ignora la Defensa (puede destruirlo)"},
+	"cataclismo": {"nombre": "Cataclismo", "precio": 15000, "objetivo": "casilla", "edad": 3, "max_turno": 1,
+		"texto": "Destrucción total en un radio de 3, también al Centro Urbano (¡y a lo tuyo!)"},
 }
-## Bomba nuclear: daño según la distancia al centro (en casillas). Sí puede destruir.
+## Cataclismo: [hasta esta distancia, parte de la vida máxima que quita] (en el centro destruye).
 const RADIO_NUCLEAR := 3.2
-const DANO_NUCLEAR := [[1.0, 999], [2.0, 8], [3.2, 5]]  # [hasta esta distancia, daño] (en el centro destruye)
-const DANO_BOMBARDEO := 3
-const BONO_GRITO := 0.25
-const VIDA_REPARACION := 5
+const DANO_NUCLEAR := [[1.0, 99.0], [2.0, 0.7], [3.2, 0.45]]
+## Daño del Cataclismo al Centro Urbano si cae en su área (parte de su vida máxima).
+const CATACLISMO_CENTRO := 0.5
+## Grito de guerra: ataque extra.
+const ATAQUE_GRITO := 2
 
 ## Dificultades de la máquina.
 ## "ingreso": multiplicador de lo que gana la máquina por turno.

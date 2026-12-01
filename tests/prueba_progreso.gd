@@ -13,7 +13,7 @@ func revisar(condicion: bool, mensaje: String) -> void:
 
 
 func partida(extra := {}) -> Dictionary:
-	var d := {"ganador": "azul", "motivo": "aniquilacion", "turnos": 12, "dificultad": "normal",
+	var d := {"ganador": "azul", "motivo": "maravilla", "turnos": 12, "dificultad": "normal",
 		"niebla": false, "azul": {"destruidas": 5, "perdidas": 2, "capturadas": 1, "habilidades": 1}}
 	d.merge(extra, true)
 	return d
@@ -34,8 +34,8 @@ func _initialize() -> void:
 	Guardado.borrar()
 
 	print("Primera victoria")
-	var nuevos := Progreso.registrar_partida(partida({"motivo": "conquista"}))
-	revisar("primera_victoria" in nuevos and "conquistador" in nuevos, "gana logros: %s" % str(nuevos))
+	var nuevos := Progreso.registrar_partida(partida({"motivo": "maravilla"}))
+	revisar("primera_victoria" in nuevos and not ("demoledor" in nuevos), "gana logros: %s" % str(nuevos))
 	revisar(not ("sin_bajas" in nuevos) and not ("relampago" in nuevos) and not ("general" in nuevos), "no gana los que no cumple")
 	revisar(Progreso.estadisticas["victorias"] == 1 and Progreso.estadisticas["racha"] == 1, "cuenta victorias y racha")
 	revisar(Progreso.estadisticas["destruidas"] == 5 and Progreso.estadisticas["capturadas"] == 1, "suma las estadísticas")
@@ -85,14 +85,9 @@ func _initialize() -> void:
 	revisar(Progreso.tiene("veterano"), "3 estrellas dan 'Héroe del reino'")
 
 	print("Motivo de la victoria")
-	revisar(m._motivo_victoria("azul") == "aniquilacion", "sin Centro caído: aniquilación")
 	m.reglas.vida_centro["rojo"] = 0
 	revisar(m._motivo_victoria("azul") == "demolicion", "Centro sin vida: demolición")
 	m.reglas.vida_centro["rojo"] = 30
-	var centro_rojo: Vector2i = m.reglas._centros_urbanos["rojo"]
-	m.mapa.cambiar_dueno(centro_rojo, "azul")
-	revisar(m._motivo_victoria("azul") == "conquista", "Centro capturado: conquista")
-	m.mapa.cambiar_dueno(centro_rojo, "rojo")
 
 	print("Pantalla final")
 	m.terminar_partida("azul")

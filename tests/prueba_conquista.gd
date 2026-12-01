@@ -1,6 +1,6 @@
 extends SceneTree
-## Prueba automática de la conquista del Centro Urbano desde la interfaz:
-## la infantería puede ocupar o golpear; las demás unidades solo golpean.
+## Prueba automática del asalto al Centro Urbano desde la interfaz (no se entra: se golpea
+## desde afuera) y del movimiento sin esperar (se juega mientras otra unidad camina).
 ## Ejecutar: godot --headless --path . --script res://tests/prueba_conquista.gd
 
 var fallos := 0
@@ -57,35 +57,10 @@ func _initialize() -> void:
 	var inf := mapa.crear_unidad("infanteria", "azul", Vector2i(6, 0))
 	main.tocar_celda(inf.celda)
 	revisar(main.ataques_posibles.has(centro), "el Centro Urbano enemigo aparece como objetivo")
-	revisar(centro in main.alcance["destinos"], "y también como casilla a la que se puede entrar")
+	revisar(not centro in main.alcance["destinos"], "pero no se puede entrar a él")
 	main.tocar_celda(centro)
-	var t := " ".join(textos_menu())
-	revisar(main.estado == main.Estado.MENU, "tocarlo abre un menú en vez de atacar de golpe")
-	revisar("Ocupar y capturar" in t and "Golpear" in t and "Cancelar" in t, "el menú ofrece ocupar, golpear o cancelar: %s" % t)
-	revisar(reglas.vida_centro["rojo"] == reglas.vida_centro_max("rojo"), "todavía no se le hizo daño")
-	revisar(inf.celda == Vector2i(6, 0), "la unidad aún no se movió")
-
-	print("Cancelar")
-	main._cerrar_menu()
-	revisar(main.estado == main.Estado.LIBRE and not inf.ya_se_movio, "cancelar deja todo como estaba")
-
-	print("Ocupar y capturar")
-	main.tocar_celda(inf.celda)
-	main.tocar_celda(centro)
-	main._accion_ocupar_centro(inf, centro)
 	await esperar_libre()
-	revisar(inf.celda == centro, "la infantería entró al Centro Urbano enemigo")
-	revisar(reglas.vida_centro["rojo"] == reglas.vida_centro_max("rojo"), "sin golpearlo")
-	revisar(main.estado == main.Estado.MENU and "Capturar" in " ".join(textos_menu()).replace("(", " "), "al llegar se ofrece capturar: %s" % " ".join(textos_menu()))
-	main._accion_capturar()
-	revisar(not reglas.terminada, "un turno no alcanza (el Centro necesita %d puntos)" % reglas.puntos_para_capturar(centro))
-	var turnos := 1
-	while not reglas.terminada and turnos < 8:
-		inf.ya_ataco = false
-		inf.ya_se_movio = false
-		reglas.capturar(inf)
-		turnos += 1
-	revisar(reglas.terminada and turnos <= 6, "capturar el Centro Urbano gana la partida (en %d turnos)" % turnos)
+	revisar(inf.celda != centro and reglas.vida_centro["rojo"] < reglas.vida_centro_max("rojo"), "tocarlo lo golpea desde afuera (%d/%d)" % [reglas.vida_centro["rojo"], reglas.vida_centro_max("rojo")])
 
 	print("Golpear desde el menú")
 	reglas.terminada = false
@@ -106,12 +81,27 @@ func _initialize() -> void:
 	await esperar_libre()
 	revisar(reglas.vida_centro["rojo"] < reglas.vida_centro_max("rojo"), "el caballería lo golpea directo (%d/%d)" % [reglas.vida_centro["rojo"], reglas.vida_centro_max("rojo")])
 
-	print("Centro Urbano ocupado por un enemigo: no se puede ocupar")
+	print("Mover sin esperar: mientras una camina, se juega con otra")
 	await preparar(["H.......h", "F.......f", "........."])
-	mapa.crear_unidad("infanteria", "rojo", centro)
-	var inf3 := mapa.crear_unidad("infanteria", "azul", Vector2i(6, 0))
-	main.tocar_celda(inf3.celda)
-	revisar(not main._puede_ocupar_centro(inf3, centro), "con un defensor encima no hay opción de ocupar")
+	main.paralelo_en_prueba = true
+	var a := mapa.crear_unidad("infanteria", "azul", Vector2i(1, 1))
+	var b := mapa.crear_unidad("infanteria", "azul", Vector2i(1, 2))
+	var pasos_antes := Unidad.animar_pasos
+	Unidad.animar_pasos = true
+	main.tocar_celda(a.celda)
+	main.tocar_celda(Vector2i(3, 1))
+	await process_frame
+	revisar(main.caminando.has(a) and main.estado == main.Estado.LIBRE, "la primera camina y el jugador queda libre")
+	main.tocar_celda(b.celda)
+	revisar(main.seleccionada == b, "se puede elegir otra unidad mientras tanto")
+	main.deseleccionar()
+	for i in 300:
+		await process_frame
+		if not main.caminando.has(a):
+			break
+	revisar(a.celda == Vector2i(3, 1) and a.ya_se_movio, "la primera llegó")
+	main.paralelo_en_prueba = false
+	Unidad.animar_pasos = pasos_antes
 
 	print("")
 	print("TODO BIEN" if fallos == 0 else "HAY %d FALLOS" % fallos)

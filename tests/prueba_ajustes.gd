@@ -78,7 +78,7 @@ func _initialize() -> void:
 	revisar(mapa.unidades_de("azul").size() == 2, "ver la ficha no compra nada")
 	main._detalle_habilidad("cataclismo")
 	t = " ".join(textos_menu())
-	revisar("Centro: 10" in t and "Usar · 15000 oro" in t, "las habilidades también tienen ficha")
+	revisar("Centro: destruye" in t and "Usar · 15000 oro" in t, "las habilidades también tienen ficha")
 	main._cerrar_menu()
 
 	print("Habilidades de área: ver el área y confirmar")
@@ -92,6 +92,7 @@ func _initialize() -> void:
 	revisar(main.estado == main.Estado.APUNTAR and main._celda_prevista == Vector2i(6, 2), "primer toque: muestra el área")
 	revisar(main.resaltado.celdas.size() == 7 and main.resaltado.etiquetas.has(e1.celda), "se ven las 7 casillas y el daño sobre el enemigo")
 	revisar(e1.vida == e1.datos()["vida_max"] and reglas.creditos["azul"] == 20000, "todavía no se lanza ni se cobra")
+	var esperado := reglas.dano_habilidad("meteoros", e1)
 	main.tocar_celda(Vector2i(6, 3))
 	revisar(main._celda_prevista == Vector2i(6, 3), "tocar otra casilla mueve el área")
 	main.tocar_celda(Vector2i(6, 3))
@@ -99,7 +100,7 @@ func _initialize() -> void:
 	while (main.estado == main.Estado.MOVIENDO or reglas.creditos["azul"] == 20000) and espera < 600:
 		espera += 1
 		await process_frame
-	revisar(e1.vida == e1.datos()["vida_max"] - 3, "segundo toque en la misma casilla: lanza el lluvia de meteoros")
+	revisar(e1.vida == e1.datos()["vida_max"] - esperado, "segundo toque en la misma casilla: lanza el lluvia de meteoros")
 
 	print("Defensa en edificios propios")
 	await preparar(["H.c.....h", "F.c.....f", "........."])
@@ -116,18 +117,12 @@ func _initialize() -> void:
 	var caballeria_def := mapa.crear_unidad("caballeria", "azul", Vector2i(0, 0))
 	revisar(reglas.nivel_defensa(caballeria_def, Vector2i(0, 0)) == 3 + 1, "un caballería en su Centro Urbano: 3 + 1")
 
-	print("Centro Urbano: capturar en 5 turnos")
+	print("Centro Urbano: no se captura")
 	await preparar(["H.......h", "F.......f"])
-	mapa.crear_unidad("caballeria", "rojo", Vector2i(6, 1))
-	mapa.crear_unidad("caballeria", "azul", Vector2i(2, 1))
 	var inf := mapa.crear_unidad("infanteria", "azul", Vector2i(8, 0))
-	for turno in 4:
-		reglas.capturar(inf)
-		inf.reiniciar_turno()
-	revisar(not main.juego_terminado and mapa.dueno_en(Vector2i(8, 0)) == "rojo", "con 4 turnos no alcanza")
+	revisar(not reglas.puede_capturar(inf), "la infantería no puede capturar el Centro Urbano")
 	reglas.capturar(inf)
-	await process_frame
-	revisar(main.juego_terminado, "al quinto turno lo captura y gana")
+	revisar(mapa.dueno_en(Vector2i(8, 0)) == "rojo" and not main.juego_terminado, "sigue siendo del rojo")
 
 	print("Centro Urbano: destruirlo a golpes")
 	await preparar(["H.......h", "F.......f", "........."])
@@ -140,7 +135,7 @@ func _initialize() -> void:
 	main.deseleccionar()
 	var golpes := 0
 	var esperados := int(ceil(float(reglas.vida_centro["rojo"]) / reglas.dano_estructura(golpeador)))
-	while not main.juego_terminado and golpes < 60:
+	while not main.juego_terminado and golpes < 300:
 		golpeador.reiniciar_turno()
 		reglas.atacar_centro(golpeador)
 		golpes += 1

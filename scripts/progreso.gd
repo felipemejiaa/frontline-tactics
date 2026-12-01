@@ -10,9 +10,7 @@ const ARCHIVO := "user://progreso.json"
 const LOGROS := [
 	{"id": "primera_victoria", "nombre": "Primera victoria", "texto": "Gana una partida."},
 	{"id": "sin_bajas", "nombre": "Sin bajas", "texto": "Gana sin perder ninguna unidad."},
-	{"id": "conquistador", "nombre": "Conquistador", "texto": "Gana capturando el Centro Urbano enemigo."},
 	{"id": "demoledor", "nombre": "Rompemurallas", "texto": "Gana destruyendo el Centro Urbano enemigo."},
-	{"id": "aniquilacion", "nombre": "Aniquilación", "texto": "Gana destruyendo a todo el ejército enemigo."},
 	{"id": "relampago", "nombre": "Conquista relámpago", "texto": "Gana en 8 turnos o menos."},
 	{"id": "general", "nombre": "Señor de la guerra", "texto": "Gana en dificultad Difícil."},
 	{"id": "entre_niebla", "nombre": "Entre la niebla", "texto": "Gana con la niebla de guerra activada."},
@@ -109,7 +107,7 @@ static func desbloquear(id: String) -> bool:
 
 
 ## Anota una partida terminada y devuelve los logros nuevos (lista de ids).
-## datos: ganador, motivo ("conquista", "demolicion" o "aniquilacion"), turnos, dificultad,
+## datos: ganador, motivo ("demolicion", "maravilla" o "reliquias"), turnos, dificultad,
 ## niebla y las estadísticas del jugador azul (destruidas, perdidas, capturadas, habilidades).
 static func registrar_partida(datos: Dictionary) -> Array:
 	cargar()
@@ -132,9 +130,7 @@ static func registrar_partida(datos: Dictionary) -> Array:
 		var ganados := {
 			"primera_victoria": true,
 			"sin_bajas": int(mias.get("perdidas", 0)) == 0,
-			"conquistador": datos.get("motivo", "") == "conquista",
 			"demoledor": datos.get("motivo", "") == "demolicion",
-			"aniquilacion": datos.get("motivo", "") == "aniquilacion",
 			"relampago": turnos <= 8,
 			"general": datos["dificultad"] == "dificil",
 			"entre_niebla": bool(datos.get("niebla", false)),

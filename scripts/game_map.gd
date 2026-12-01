@@ -339,6 +339,8 @@ func calcular_alcance(u: Unidad, ignorar := {}) -> Dictionary:
 			var otra := unidad_en(vecino)
 			if otra != null and otra.equipo != u.equipo and not ignorar.has(vecino):
 				continue  # los enemigos bloquean el paso
+			if terreno_en(vecino) == "centro" and dueno_en(vecino) not in ["", u.equipo]:
+				continue  # al Centro Urbano enemigo no se entra: se le pega desde afuera
 			var nuevo: int = costos[actual] + paso
 			if nuevo > movimiento:
 				continue

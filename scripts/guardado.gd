@@ -43,7 +43,6 @@ static func capturar(main: Node) -> Dictionary:
 		"captura": [],
 		"base_temporal": {},
 		"explorado": [],
-		"tregua": reglas.turnos_tregua,
 		"modo_maravilla": reglas.modo_maravilla,
 		"modo_reliquias": reglas.modo_reliquias,
 		"reliquias": [],
@@ -131,7 +130,6 @@ static func aplicar(main: Node, datos: Dictionary) -> void:
 	var reglas: Reglas = main.reglas
 	var mapa: GameMap = main.mapa
 	reglas.turno = int(datos.get("turno", 1))
-	reglas.turnos_tregua = int(datos.get("tregua", 0))
 	reglas.modo_maravilla = bool(datos.get("modo_maravilla", false))
 	reglas.modo_reliquias = bool(datos.get("modo_reliquias", false))
 	reglas.reliquias = {}
@@ -151,7 +149,7 @@ static func aplicar(main: Node, datos: Dictionary) -> void:
 		reglas.turnos_maravilla[e] = int(datos.get("turnos_maravilla", {}).get(e, 0))
 	for e in Reglas.EQUIPOS:
 		reglas.creditos[e] = int(datos["creditos"].get(e, 0))
-		reglas.vida_centro[e] = int(datos.get("vida_centro", {}).get(e, Datos.VIDA_CENTRO))
+		reglas.vida_centro[e] = int(datos.get("vida_centro", {}).get(e, reglas.vida_centro_max(e)))
 		reglas.edad[e] = clampi(int(datos.get("edad", {}).get(e, 1)), 1, Datos.EDAD_MAX)
 		mapa.poner_edad(e, reglas.edad[e])
 		var usos: Dictionary = datos.get("usos_habilidad", {}).get(e, {})

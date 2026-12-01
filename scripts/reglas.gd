@@ -51,8 +51,10 @@ var vida_centro := {}
 var edad := {"azul": 1, "rojo": 1}
 ## Edad con la que empieza cada partida (las pruebas la suben para poder usarlo todo).
 static var edad_inicial := 1
-## Bono de daño temporal de cada equipo (Grito de guerra).
+## Ataque extra temporal de cada equipo (Grito de guerra).
 var bono_dano := {"azul": 0.0, "rojo": 0.0}
+## Veces que cada equipo usó cada habilidad en el turno actual (hay un máximo por turno).
+var usos_turno := {"azul": {}, "rojo": {}}
 ## Si la base se pierde o el enemigo la está capturando, se compra en un edificio elegido al azar.
 var _base_temporal := {}
 var _captura := {}    # celda -> puntos acumulados
@@ -78,6 +80,7 @@ func iniciar(mapa_ref: GameMap) -> void:
 	edad = {"azul": edad_inicial, "rojo": edad_inicial}
 	mapa.edades = edad.duplicate()
 	bono_dano = {"azul": 0.0, "rojo": 0.0}
+	usos_turno = {"azul": {}, "rojo": {}}
 	mapa.furia = {}
 	_creditos_antes_del_truco = -1
 	for e in EQUIPOS:
@@ -117,6 +120,7 @@ func otro_equipo(equipo: String) -> String:
 func al_empezar_turno(equipo: String) -> void:
 	halcon_activo.erase(equipo)
 	bono_dano[equipo] = 0.0
+	usos_turno[equipo] = {}
 	mapa.furia[equipo] = false
 	_sumar_creditos(equipo, ingreso_de(equipo))
 	for u in mapa.unidades_de(equipo):
@@ -356,6 +360,8 @@ func _ataque_de(u: Unidad, vida_u: int, celda_u: Vector2i, distancia: int, contr
 		if v != null and v != u and v.equipo == u.equipo and v.tiene("inspirar"):
 			atk += Datos.BONO_INSPIRAR
 			break
+	if not contra:
+		atk += bono_dano.get(u.equipo, 0.0)   # Grito de guerra
 	if distancia == 1 and u.tiene("cuerpo_debil"):
 		atk *= 0.5
 	return {"ataque": atk, "especial": especial}
@@ -382,15 +388,19 @@ func _golpe(atacante: Unidad, vida_atacante: int, celda_atacante: Vector2i,
 	if atacante.tiene("antiaereo") and objetivo.es_aerea():
 		dano *= 2.0
 	dano *= 1.0 + BONO_RANGO * atacante.rango
-	dano *= 1.0 + bono_dano.get(atacante.equipo, 0.0)
 	dano *= 1.0 + BONO_FLANQUEO * aliados_flanqueando(atacante.equipo, celda_objetivo, celda_atacante, atacante)
 	var puntos := nivel_defensa(objetivo, celda_objetivo)
 	if not atacante.tiene("perforante"):
 		puntos += objetivo.datos()["defensa"]
 	dano *= 1.0 - minf(puntos * Datos.DEFENSA_POR_PUNTO, Datos.DEFENSA_MAXIMA)
-	if objetivo.tiene("escudo") and _es_proyectil(atacante, distancia):
+	if se_cubre(objetivo) and _es_proyectil(atacante, distancia):
 		dano *= 0.5
 	return {"dano": maxi(1, int(round(dano))), "especial": a["especial"]}
+
+
+## ¿Se cubre de flechas, virotes y magia? (Escudo del caballero, Cúpula mágica del mago)
+func se_cubre(u: Unidad) -> bool:
+	return u.tiene("escudo") or u.tiene("cupula")
 
 
 ## Puntos de defensa que da el lugar: los del terreno, más un bono si está dentro de un
@@ -527,8 +537,8 @@ func _quitar(u: Unidad) -> void:
 func puede_capturar(u: Unidad) -> bool:
 	if u.tipo != "infanteria" or u.ya_ataco:
 		return false
-	if en_tregua() and _terreno_en(u.celda) == "centro":
-		return false  # durante la tregua no se capturan Centros Urbanos
+	if _terreno_en(u.celda) == "centro":
+		return false  # el Centro Urbano no se captura: se destruye
 	return _terreno_en(u.celda) in TIPOS_EDIFICIO and _dueno_en(u.celda) != u.equipo
 
 
@@ -575,17 +585,66 @@ func habilidad_disponible(nombre: String, equipo: String) -> bool:
 	return e == 0 or e == edad[equipo]
 
 
+## Cuántas veces más se puede usar en este turno.
+func usos_restantes_turno(nombre: String, equipo: String) -> int:
+	return maxi(0, int(Datos.HABILIDADES[nombre].get("max_turno", 99)) - int(usos_turno.get(equipo, {}).get(nombre, 0)))
+
+
 func puede_pagar_habilidad(nombre: String, equipo: String) -> bool:
-	return not terminada and habilidad_disponible(nombre, equipo) and creditos[equipo] >= precio_habilidad(nombre, equipo)
+	return not terminada and habilidad_disponible(nombre, equipo) and usos_restantes_turno(nombre, equipo) > 0 \
+		and creditos[equipo] >= precio_habilidad(nombre, equipo)
 
 
 func _pagar_habilidad(nombre: String, equipo: String) -> void:
 	var precio := precio_habilidad(nombre, equipo)
 	_sumar_creditos(equipo, -precio)
 	usos_habilidad[equipo][nombre] = usos_habilidad[equipo].get(nombre, 0) + 1
+	if not usos_turno.has(equipo):
+		usos_turno[equipo] = {}
+	usos_turno[equipo][nombre] = usos_turno[equipo].get(nombre, 0) + 1
 	estadisticas[equipo]["habilidades"] += 1
 	estadisticas[equipo]["gastado"] += precio
 	habilidad_usada.emit(nombre, equipo)
+
+
+## Daño de una habilidad a una unidad: parte de su vida MÁXIMA, menos lo que paran su
+## Defensa y el terreno (el Rayo y el Cataclismo no se paran). "parte" cambia el porcentaje
+## (el Cataclismo usa uno distinto en cada anillo). Las que no destruyen dejan mínimo 1.
+func dano_habilidad(nombre: String, objetivo: Unidad, parte := -1.0) -> int:
+	if parte < 0.0:
+		parte = Datos.HABILIDADES[nombre].get("porcentaje", 0.0)
+	var dano: float = objetivo.datos()["vida_max"] * parte
+	if nombre == "asedio" and objetivo.datos().get("construccion", false):
+		dano *= 2.0
+	if nombre == "meteoros" and objetivo.es_aerea():
+		dano *= 0.5
+	if not nombre in ["rayo", "cataclismo"]:
+		var puntos: int = nivel_defensa(objetivo, objetivo.celda) + objetivo.datos()["defensa"]
+		dano *= 1.0 - minf(puntos * Datos.DEFENSA_POR_PUNTO, Datos.DEFENSA_MAXIMA)
+	if nombre == "flechas" and se_cubre(objetivo):
+		dano *= 0.5
+	var n := maxi(1, int(round(dano)))
+	if nombre in ["rayo", "cataclismo"]:
+		return mini(n, objetivo.vida)
+	return mini(n, objetivo.vida - 1)
+
+
+## ¿La habilidad le puede pegar a esa unidad? (al Fuego de asedio no le llegan las que vuelan)
+func habilidad_alcanza(nombre: String, objetivo: Unidad) -> bool:
+	return not (nombre == "asedio" and objetivo.es_aerea())
+
+
+func _herir_con_habilidad(nombre: String, equipo: String, u: Unidad, dano: int, quema: bool) -> void:
+	if dano > 0:
+		u.vida -= dano
+		unidad_danada.emit(u, dano)
+	if u.vida <= 0:
+		estadisticas[u.equipo]["perdidas"] += 1
+		if u.equipo != equipo:
+			estadisticas[equipo]["destruidas"] += 1
+		_quitar(u)
+	elif quema:
+		u.ardiendo = Datos.TURNOS_FUEGO
 
 
 func usar_curacion(equipo: String, u: Unidad) -> bool:
@@ -595,30 +654,31 @@ func usar_curacion(equipo: String, u: Unidad) -> bool:
 	if u.vida >= max_vida:
 		return false
 	_pagar_habilidad("curacion", equipo)
-	var cura := mini(Datos.VIDA_REPARACION, max_vida - u.vida)
+	var cura := mini(cura_de(u), max_vida - u.vida)
 	u.vida += cura
 	unidad_curada.emit(u, cura)
 	return true
 
 
-## Bombardeo (o Lluvia de flechas) en un área de 7 casillas alrededor de "centro".
-## No destruye: deja mínimo 1 de vida.
+## Vida que devuelve la Curación a esa unidad (40 % de su vida máxima).
+func cura_de(u: Unidad) -> int:
+	return maxi(1, int(round(u.datos()["vida_max"] * Datos.HABILIDADES["curacion"]["porcentaje"])))
+
+
+## Lluvia de meteoros (o de flechas) en un área de 7 casillas alrededor de "centro".
+## No destruye: deja mínimo 1 de vida. Los meteoros dejan ardiendo.
 func usar_meteoros(equipo: String, centro: Vector2i, nombre := "meteoros") -> bool:
 	if not puede_pagar_habilidad(nombre, equipo) or not mapa.en_mapa(centro):
 		return false
 	_pagar_habilidad(nombre, equipo)
-	var dano_area: int = Datos.HABILIDADES[nombre]["dano"]
 	for c in Hex.en_radio(centro, 1):
 		var u := mapa.unidad_en(c)
 		if u != null and u.equipo != equipo:
-			var dano := mini(dano_area, u.vida - 1)
-			if dano > 0:
-				u.vida -= dano
-				unidad_danada.emit(u, dano)
+			_herir_con_habilidad(nombre, equipo, u, dano_habilidad(nombre, u), nombre == "meteoros")
 	return true
 
 
-## Casillas afectadas por una bomba nuclear: celda -> daño.
+## Casillas afectadas por el Cataclismo: celda -> parte de la vida máxima que quita.
 func area_cataclismo(centro: Vector2i) -> Dictionary:
 	var area := {}
 	var r := int(ceil(Datos.RADIO_NUCLEAR))
@@ -633,7 +693,8 @@ func area_cataclismo(centro: Vector2i) -> Dictionary:
 	return area
 
 
-## Bomba nuclear: le pega a TODAS las unidades del área, también a las propias. Sí destruye.
+## Cataclismo: le pega a TODAS las unidades del área, también a las propias, y a los
+## Centros Urbanos que alcance. Sí destruye.
 func usar_cataclismo(equipo: String, centro: Vector2i) -> bool:
 	if not puede_pagar_habilidad("cataclismo", equipo) or not mapa.en_mapa(centro):
 		return false
@@ -641,18 +702,21 @@ func usar_cataclismo(equipo: String, centro: Vector2i) -> bool:
 	var area := area_cataclismo(centro)
 	for c in area:
 		var u := mapa.unidad_en(c)
-		if u == null:
-			continue
-		var dano := mini(area[c], u.vida)
-		u.vida -= dano
-		unidad_danada.emit(u, dano)
-		if u.vida <= 0:
-			estadisticas[u.equipo]["perdidas"] += 1
-			if u.equipo != equipo:
-				estadisticas[equipo]["destruidas"] += 1
-			_quitar(u)
+		if u != null:
+			_herir_con_habilidad("cataclismo", equipo, u, dano_habilidad("cataclismo", u, area[c]), false)
+		for e in EQUIPOS:
+			if _centros_urbanos.get(e, Vector2i(-1, -1)) == c and _dueno_en(c) == e:
+				var dano := dano_cataclismo_centro(e, area[c])
+				vida_centro[e] = maxi(0, vida_centro[e] - dano)
+				mapa.mostrar_vida_centro(c, float(vida_centro[e]) / vida_centro_max(e))
+				centro_danado.emit(e, dano, vida_centro[e])
 	revisar_victoria()
 	return true
+
+
+## Daño del Cataclismo a un Centro Urbano (nunca más que Datos.CATACLISMO_CENTRO de su vida máxima).
+func dano_cataclismo_centro(equipo: String, parte: float) -> int:
+	return int(round(vida_centro_max(equipo) * minf(parte, Datos.CATACLISMO_CENTRO)))
 
 
 func usar_marcha(equipo: String) -> bool:
@@ -673,40 +737,32 @@ func usar_halcon(equipo: String) -> bool:
 	return true
 
 
-## Grito de guerra: todas tus unidades pegan más hasta tu próximo turno.
+## Grito de guerra: todas tus unidades tienen +2 de ataque este turno.
 func usar_grito(equipo: String) -> bool:
 	if not puede_pagar_habilidad("grito", equipo):
 		return false
 	_pagar_habilidad("grito", equipo)
-	bono_dano[equipo] = Datos.BONO_GRITO
+	bono_dano[equipo] = float(Datos.ATAQUE_GRITO)
 	mapa.furia[equipo] = true
 	return true
 
 
-## Fuego de asedio: daño fuerte a un solo enemigo (deja mínimo 1 de vida).
+## Fuego de asedio: 40 % a un enemigo de tierra y lo deja ardiendo (no destruye).
 func usar_asedio(equipo: String, objetivo: Unidad) -> bool:
-	if not puede_pagar_habilidad("asedio", equipo) or objetivo.equipo == equipo:
+	if objetivo == null or not puede_pagar_habilidad("asedio", equipo) or objetivo.equipo == equipo \
+			or not habilidad_alcanza("asedio", objetivo):
 		return false
 	_pagar_habilidad("asedio", equipo)
-	var dano := mini(Datos.HABILIDADES["asedio"]["dano"], objetivo.vida - 1)
-	if dano > 0:
-		objetivo.vida -= dano
-		unidad_danada.emit(objetivo, dano)
+	_herir_con_habilidad("asedio", equipo, objetivo, dano_habilidad("asedio", objetivo), true)
 	return true
 
 
-## Rayo celestial: un rayo gigante sobre un solo enemigo. Sí puede destruirlo.
+## Rayo celestial: un rayo gigante sobre un solo enemigo. Ignora la Defensa y sí puede destruirlo.
 func usar_rayo(equipo: String, objetivo: Unidad) -> bool:
 	if not puede_pagar_habilidad("rayo", equipo) or objetivo == null or objetivo.equipo == equipo:
 		return false
 	_pagar_habilidad("rayo", equipo)
-	var dano := mini(Datos.HABILIDADES["rayo"]["dano"], objetivo.vida)
-	objetivo.vida -= dano
-	unidad_danada.emit(objetivo, dano)
-	if objetivo.vida <= 0:
-		estadisticas[objetivo.equipo]["perdidas"] += 1
-		estadisticas[equipo]["destruidas"] += 1
-		_quitar(objetivo)
+	_herir_con_habilidad("rayo", equipo, objetivo, dano_habilidad("rayo", objetivo), false)
 	revisar_victoria()
 	return true
 
@@ -742,7 +798,8 @@ func mejorar_centro(equipo: String) -> bool:
 	edad[equipo] += 1
 	mapa.poner_edad(equipo, edad[equipo])
 	# el Centro Urbano se refuerza con la nueva edad
-	vida_centro[equipo] = mini(vida_centro.get(equipo, 0) + Datos.VIDA_CENTRO_POR_EDAD, vida_centro_max(equipo))
+	var antes: int = Datos.VIDA_CENTRO_EDAD[clampi(edad[equipo] - 2, 0, 2)]
+	vida_centro[equipo] = mini(vida_centro.get(equipo, 0) + vida_centro_max(equipo) - antes, vida_centro_max(equipo))
 	if mapa.en_mapa(_centros_urbanos.get(equipo, Vector2i(-1, -1))):
 		mapa.mostrar_vida_centro(_centros_urbanos[equipo], float(vida_centro[equipo]) / vida_centro_max(equipo))
 	edad_subida.emit(equipo, edad[equipo])
@@ -750,7 +807,7 @@ func mejorar_centro(equipo: String) -> bool:
 
 
 # ---------------- ATACAR EL CENTRO URBANO ----------------
-## Además de capturarlo, el Centro Urbano enemigo se puede destruir a golpes (tarda más).
+## El Centro Urbano enemigo no se captura ni se pisa: se destruye a golpes desde afuera.
 ## Solo se le puede pegar si no hay ninguna unidad encima (si la hay, hay que atacar a la unidad).
 func centro_rival(equipo: String) -> Vector2i:
 	var c: Vector2i = _centros_urbanos.get(otro_equipo(equipo), Vector2i(-1, -1))
@@ -768,8 +825,6 @@ func dano_estructura(u: Unidad) -> int:
 
 
 func puede_atacar_centro_desde(u: Unidad, desde: Vector2i) -> bool:
-	if en_tregua():
-		return false
 	var centro := centro_rival(u.equipo)
 	if not mapa.en_mapa(centro) or mapa.unidad_en(centro) != null or dano_estructura(u) <= 0:
 		return false
@@ -789,10 +844,9 @@ func atacar_centro(u: Unidad) -> void:
 	revisar_victoria()
 
 
-# ---------------- OBJETIVOS: TREGUA, MARAVILLA Y RELIQUIAS ----------------
-## Turno actual (lo pone main.gd) y cuántos turnos dura la tregua (0 = sin tregua).
+# ---------------- OBJETIVOS: MARAVILLA Y RELIQUIAS ----------------
+## Turno actual (lo pone main.gd).
 var turno := 1
-var turnos_tregua := 0
 ## Formas de ganar opcionales (se eligen en "Nueva partida").
 var modo_maravilla := false
 var modo_reliquias := false
@@ -803,21 +857,13 @@ var reliquias_vistas := {"azul": {}, "rojo": {}}
 ## Turnos seguidos que cada reino lleva controlando todas las reliquias / con su Maravilla en pie.
 var turnos_reliquias := {"azul": 0, "rojo": 0}
 var turnos_maravilla := {"azul": 0, "rojo": 0}
-## Por qué terminó la partida: "conquista", "maravilla" o "reliquias".
+## Por qué terminó la partida: "conquista" (destruyó el Centro Urbano), "maravilla" o "reliquias".
 var motivo_victoria := "conquista"
-
-
-func en_tregua() -> bool:
-	return turno <= turnos_tregua
-
-
-func turnos_tregua_restantes() -> int:
-	return maxi(0, turnos_tregua - turno + 1)
 
 
 ## Vida máxima del Centro Urbano: crece con la edad.
 func vida_centro_max(equipo: String) -> int:
-	return Datos.VIDA_CENTRO + Datos.VIDA_CENTRO_POR_EDAD * (edad.get(equipo, 1) - 1)
+	return Datos.VIDA_CENTRO_EDAD[clampi(edad.get(equipo, 1) - 1, 0, 2)]
 
 
 func maravilla_de(equipo: String) -> Unidad:
@@ -943,8 +989,7 @@ func gano_por_objetivo(equipo: String) -> String:
 
 
 # ---------------- VICTORIA ----------------
-## Un equipo pierde si le capturan o destruyen el Centro Urbano, o si se queda sin unidades
-## y no puede comprar más (sin base o sin dinero suficiente ni con lo del próximo turno).
+## Se gana destruyendo el Centro Urbano enemigo (o con la Maravilla o las reliquias).
 func revisar_victoria() -> void:
 	if terminada:
 		return
@@ -965,20 +1010,7 @@ func revisar_victoria() -> void:
 
 
 func esta_derrotado(equipo: String) -> bool:
-	var centro_urbano: Vector2i = _centros_urbanos.get(equipo, Vector2i(-1, -1))
-	if mapa.en_mapa(centro_urbano) and _dueno_en(centro_urbano) != equipo:
-		return true  # le capturaron el Centro Urbano
-	if vida_centro.get(equipo, 1) <= 0:
-		return true  # le destruyeron el Centro Urbano
-	if not mapa.unidades_de(equipo).is_empty():
-		return false
-	if not mapa.en_mapa(celda_compra(equipo)):
-		return true
-	var mas_barata := 999999
-	for t in Datos.UNIDADES:
-		if not Datos.UNIDADES[t].get("construccion", false):
-			mas_barata = mini(mas_barata, Datos.precio_unidad(t, 1))
-	return creditos[equipo] + ingreso_de(equipo) < mas_barata
+	return vida_centro.get(equipo, 1) <= 0   # le destruyeron el Centro Urbano
 
 
 # ---------------- UTILIDADES ----------------

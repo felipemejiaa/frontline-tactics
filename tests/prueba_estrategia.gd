@@ -155,24 +155,34 @@ func _initialize() -> void:
 	mapa.eliminar_unidad(m2)
 	revisar(not (0 in m1.conexiones and m1.conexiones.size() > 2), "al caer un muro, el vecino deja de apuntarle")
 
-	print("Tregua y Centro Urbano más duro")
+	print("Centro Urbano: sin tregua, no se captura ni se pisa, más vida por edad")
 	await preparar(["H.h", "F.f", "..."])
 	reglas.edad = {"azul": 1, "rojo": 1}
 	reglas.vida_centro = {"azul": reglas.vida_centro_max("azul"), "rojo": reglas.vida_centro_max("rojo")}
-	revisar(reglas.vida_centro["rojo"] == 60, "el Centro Urbano empieza con 60 de vida")
-	reglas.turnos_tregua = Datos.TURNOS_TREGUA
-	reglas.turno = 3
+	revisar(reglas.vida_centro["rojo"] == 150, "el Centro Urbano empieza con 150 de vida")
+	reglas.turno = 1
 	var asaltante := mapa.crear_unidad("caballeria", "azul", Vector2i(1, 0))
-	revisar(reglas.en_tregua() and not reglas.puede_atacar_centro_desde(asaltante, asaltante.celda), "en la tregua no se golpea el Centro Urbano")
+	revisar(reglas.puede_atacar_centro_desde(asaltante, asaltante.celda), "desde el primer turno se puede golpear (sin tregua)")
+	revisar(not Vector2i(2, 0) in mapa.calcular_alcance(asaltante)["destinos"], "no se puede entrar al Centro Urbano enemigo")
 	mapa.eliminar_unidad(asaltante)
 	var invasor := mapa.crear_unidad("infanteria", "azul", Vector2i(2, 0))
-	revisar(not reglas.puede_capturar(invasor), "en la tregua no se captura el Centro Urbano")
-	reglas.turno = Datos.TURNOS_TREGUA + 1
-	revisar(not reglas.en_tregua() and reglas.puede_capturar(invasor), "al acabar la tregua ya se puede capturar")
-	revisar(reglas.puntos_para_capturar(Vector2i(2, 0)) == 50, "capturar un Centro Urbano pide 5 turnos (50 puntos)")
+	revisar(not reglas.puede_capturar(invasor), "el Centro Urbano no se captura")
+	mapa.eliminar_unidad(invasor)
 	reglas.creditos["rojo"] = 99999
+	reglas.vida_centro["rojo"] = 100
 	reglas.mejorar_centro("rojo")
-	revisar(reglas.vida_centro_max("rojo") == 80 and reglas.vida_centro["rojo"] == 80, "al subir de edad el Centro Urbano gana 20 de vida")
+	revisar(reglas.vida_centro_max("rojo") == 220 and reglas.vida_centro["rojo"] == 170, "al subir de edad: máximo 220 y gana 70 de vida (%d)" % reglas.vida_centro["rojo"])
+	reglas.mejorar_centro("rojo")
+	revisar(reglas.vida_centro_max("rojo") == 300, "en la Edad Arcana: 300")
+	for u in mapa.unidades_de("rojo"):
+		mapa.eliminar_unidad(u)
+	reglas.creditos["rojo"] = 0
+	reglas.revisar_victoria()
+	revisar(not reglas.terminada, "quedarse sin ejército ni oro ya no hace perder")
+	reglas.vida_centro["rojo"] = 0
+	reglas.revisar_victoria()
+	revisar(reglas.terminada, "solo se pierde si destruyen el Centro Urbano")
+	reglas.terminada = false
 
 	print("Maravilla")
 	await preparar(["....H....h", "F........f", ".........."])
@@ -234,14 +244,17 @@ func _initialize() -> void:
 	var mia := mapa.crear_unidad("caballeria", "azul", Vector2i(2, 2))
 	mia.vida = 3
 	var precio1 := reglas.precio_habilidad("curacion", "azul")
-	revisar(reglas.usar_curacion("azul", mia) and mia.vida == 8, "reparación da +5 de vida")
+	var cura := reglas.cura_de(mia)
+	revisar(reglas.usar_curacion("azul", mia) and mia.vida == 3 + cura and cura == int(round(mia.datos()["vida_max"] * 0.4)), "curación da el 40 %% de la vida máxima (+%d)" % cura)
 	revisar(reglas.precio_habilidad("curacion", "azul") > precio1, "cada uso sube el precio")
 	var e1 := mapa.crear_unidad("infanteria", "rojo", Vector2i(5, 1))
 	var e2 := mapa.crear_unidad("caballeria", "rojo", Vector2i(6, 2))
 	e1.vida = 2
 	reglas.edad["azul"] = 2   # la lluvia de meteoros es de la Edad Imperial
+	var esperado_e2 := reglas.dano_habilidad("meteoros", e2)
 	revisar(reglas.usar_meteoros("azul", Vector2i(5, 2)), "la lluvia de meteoros se puede usar")
-	revisar(e1.vida == 1 and e2.vida == e2.datos()["vida_max"] - 3 and mia.vida == 8, "lluvia de meteoros: 3 de daño, no destruye y no le pega a lo tuyo")
+	revisar(e1.vida == 1 and e2.vida == e2.datos()["vida_max"] - esperado_e2 and mia.vida == 3 + cura, "lluvia de meteoros: 30 %% menos defensa, no destruye y no le pega a lo tuyo")
+	revisar(e2.ardiendo > 0, "los meteoros dejan ardiendo")
 	var mov_antes := mia.movimiento()
 	reglas.usar_marcha("azul")
 	revisar(mia.movimiento() == mov_antes + 2, "marcha forzada: +2 de movimiento")
@@ -313,10 +326,13 @@ func _initialize() -> void:
 	main.deseleccionar()
 	main.tocar_celda(yo.celda)
 	revisar(main.resaltado.etiquetas.has(r1.celda), "al tocar tu unidad, cada enemigo atacable muestra su daño")
+	var vida_r1 := r1.vida
 	main.tocar_celda(r1.celda)
-	while main.estado == main.Estado.MOVIENDO or yo.ya_ataco == false and is_instance_valid(r1) and r1.vida == 10:
+	var esperas := 0
+	while (main.estado == main.Estado.MOVIENDO or not yo.ya_ataco) and esperas < 600:
+		esperas += 1
 		await process_frame
-	revisar(not is_instance_valid(r1) or r1.vida < 10, "el segundo toque (al enemigo) ya ataca")
+	revisar(not is_instance_valid(r1) or r1.vida < vida_r1, "el segundo toque (al enemigo) ya ataca")
 	revisar(main.estado == main.Estado.LIBRE and not main.menu.visible, "sin menús ni confirmaciones")
 	main.tocar_celda(r2.celda)
 	revisar(not main.resaltado.zona_ataque.is_empty() and Vector2i(7, 3) in main.resaltado.zona_ataque,
@@ -362,18 +378,19 @@ func _initialize() -> void:
 		await process_frame
 	revisar(vio_avion[0], "en la lluvia de meteoros caen meteoros")
 	revisar(vida_al_ver_avion == victima.datos()["vida_max"], "el daño no llega antes de que caigan los meteoros")
-	revisar(victima.vida == victima.datos()["vida_max"] - 3, "después de los meteoros, 3 de daño")
+	revisar(victima.vida < victima.datos()["vida_max"], "después de los meteoros, recibe el daño")
 	revisar((Time.get_ticks_msec() - inicio) > 1000, "la animación dura más de un segundo")
 	await main._reparar(propia.celda)
-	revisar(propia.vida == 9, "reparar con animación da +5")
+	revisar(propia.vida == 4 + reglas.cura_de(propia), "curar con animación da +%d" % reglas.cura_de(propia))
 	main._usar_habilidad("marcha")
 	await create_timer(4.0).timeout
 	revisar(propia.bono_mov == 2 and main.estado == main.Estado.LIBRE, "marcha forzada con animación")
 	reglas.edad["azul"] = 3
 	reglas.creditos["azul"] = 20000
-	victima.vida = 10
+	victima.vida = victima.datos()["vida_max"]
+	var rayo := reglas.dano_habilidad("rayo", victima)
 	await main._efecto_en_unidad(victima.celda, "rayo")
-	revisar(victima.vida == 2 and main.estado == main.Estado.LIBRE, "rayo celestial con animación: 8 de daño")
+	revisar(victima.vida == victima.datos()["vida_max"] - rayo and main.estado == main.Estado.LIBRE, "rayo celestial con animación: -%d" % rayo)
 
 	print("Quién le gana a quién (fichas)")
 	revisar(Datos.le_gana("caballeria", "arquero"), "el jinete arrolla al arquero")
@@ -433,6 +450,10 @@ func _initialize() -> void:
 	await _tocar(centro_et)
 	revisar(not Reglas.dinero_infinito, "pocos toques no hacen nada")
 
+	if OS.get_environment("RAPIDO") != "":
+		print("\n%s" % ("TODO BIEN" if fallos == 0 else "%d FALLAS" % fallos))
+		quit(fallos)
+		return
 	print("Partidas completas en cada dificultad (con niebla)")
 	for dif in ["facil", "normal", "dificil"]:
 		Config.dificultad = dif

@@ -237,12 +237,11 @@ func _initialize() -> void:
 		mapa.eliminar_unidad(u)
 	await process_frame
 	reglas.revisar_victoria()
-	revisar(not main.juego_terminado, "sin unidades pero con base y dinero, el rojo todavía no pierde")
-	reglas.creditos["rojo"] = 0
-	reglas.multiplicador_ingreso["rojo"] = 0.0
+	revisar(not main.juego_terminado, "sin unidades el rojo todavía no pierde")
+	reglas.vida_centro["rojo"] = 0
 	reglas.revisar_victoria()
 	await process_frame
-	revisar(main.juego_terminado and main.get_node("%PantallaFin").visible and main.get_node("%TituloFin").text == "¡VICTORIA!", "sin unidades rojas sale la pantalla de victoria")
+	revisar(main.juego_terminado and main.get_node("%PantallaFin").visible and main.get_node("%TituloFin").text == "¡VICTORIA!", "al destruir el Centro Urbano rojo sale la pantalla de victoria")
 
 	print("Partida larga en mapa aleatorio (30 turnos de la IA)")
 	main.modo_prueba = false

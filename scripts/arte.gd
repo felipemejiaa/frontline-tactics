@@ -11,6 +11,8 @@ const ANIMACIONES := {
 	"idle": [6, true], "walk": [6, true], "attack": [8, false], "hit": [4, false], "death": [6, false],
 	# pelea cuerpo a cuerpo con el arma corta de la espalda (arquero y ballestero)
 	"melee": [8, false],
+	# se cubre con el escudo (caballero y caballero dorado)
+	"bloqueo": [4, false],
 }
 ## Qué modelo dibuja cada unidad según su edad (si falta el dibujo de una edad se usa la anterior).
 const PERSONAJE_EDAD := {
@@ -91,6 +93,8 @@ static func cuadros(tipo: String, equipo: String, anim: String, atras := false, 
 		personaje += variante
 	if anim == "melee" and not ResourceLoader.exists("res://arte/unidades/%s_%s_melee_0.png" % [personaje, equipo]):
 		anim = "attack"   # las que no tienen arma corta usan su ataque normal
+	if anim == "bloqueo" and not ResourceLoader.exists("res://arte/unidades/%s_%s_bloqueo_0.png" % [personaje, equipo]):
+		anim = "hit"
 	var sufijo := "_b" if atras and anim in ["idle", "walk", "attack", "melee"] else ""
 	var clave := "%s_%s_%s%s" % [personaje, equipo, anim, sufijo]
 	if not _frames.has(clave):

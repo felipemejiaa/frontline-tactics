@@ -490,3 +490,46 @@ static func salir_general(capa: CanvasLayer) -> void:
 	tw.tween_property(globo, "modulate:a", 0.0, 0.15)
 	tw.tween_property(figura, "position:x", -figura.size.x, 0.25).set_ease(Tween.EASE_IN)
 	tw.tween_callback(capa.queue_free)
+
+
+## Cúpula mágica del mago: media burbuja translúcida que lo cubre, brilla con el golpe y se apaga.
+class Cupula extends Node2D:
+	var radio := 26.0
+	var color := Color(0.55, 0.8, 1.0)
+	var brillo := 1.0
+
+	func _draw() -> void:
+		var puntos := PackedVector2Array()
+		var n := 28
+		for i in n + 1:
+			var a := PI + PI * i / n   # de izquierda a derecha por arriba
+			puntos.append(Vector2(cos(a) * radio, sin(a) * radio * 1.25))
+		var relleno := puntos.duplicate()
+		for i in range(n, -1, -1):   # base achatada (el suelo en perspectiva)
+			var a := PI * i / n
+			relleno.append(Vector2(cos(a) * radio, sin(a) * radio * 0.35))
+		draw_colored_polygon(relleno, Color(color, 0.28 * minf(brillo, 1.3)))
+		draw_polyline(puntos, Color(color.lightened(0.4), 0.9 * brillo), 2.0, true)
+		# reflejo
+		draw_arc(Vector2(-radio * 0.25, -radio * 0.75), radio * 0.35, PI * 1.1, PI * 1.5, 10, Color(1, 1, 1, 0.6 * brillo), 2.0, true)
+
+
+static func cupula(padre: Node, pos: Vector2, radio := 26.0, color := Color(0.55, 0.8, 1.0), dura := 0.9) -> Cupula:
+	var c := Cupula.new()
+	c.radio = radio
+	c.color = color
+	c.position = pos
+	c.z_index = 21
+	c.scale = Vector2(0.2, 0.2)
+	padre.add_child(c)
+	var tw := c.create_tween()
+	tw.tween_property(c, "scale", Vector2.ONE, 0.15).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_method(func(k: float):
+		c.brillo = 1.0 + 0.8 * sin(k * PI)
+		c.queue_redraw(), 0.0, 1.0, 0.25)
+	tw.tween_interval(maxf(0.0, dura - 0.6))
+	tw.tween_method(func(k: float):
+		c.brillo = 1.0 - k
+		c.queue_redraw(), 0.0, 1.0, 0.2)
+	tw.tween_callback(c.queue_free)
+	return c

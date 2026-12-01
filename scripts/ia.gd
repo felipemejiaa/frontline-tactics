@@ -94,8 +94,10 @@ func _elegir_ataque(u: Unidad, destinos: Array[Vector2i]) -> Dictionary:
 			if main.reglas.puede_atacar_centro_desde(u, desde):
 				var golpe: int = main.reglas.dano_estructura(u)
 				var vida_c: int = main.reglas.vida_centro.get(_equipo_rival(), 99)
+				# a distancia: desde lo más lejos posible, así deja las casillas pegadas para los de cuerpo a cuerpo
+				var lejos: bool = u.datos()["rango_max"] > 1 and mapa.distancia(desde, centro) == u.datos()["rango_max"]
 				opciones.append({"desde": desde, "objetivo": "centro", "destruye": golpe >= vida_c,
-					"puntaje": golpe * 2.0 + 4.0 + (40.0 if golpe >= vida_c else 0.0)})
+					"puntaje": golpe * 2.0 + 4.0 + (40.0 if golpe >= vida_c else 0.0) + (3.0 if lejos else 0.0)})
 	if opciones.is_empty():
 		return {}
 	if randf() < config()["torpeza"]:
@@ -170,7 +172,7 @@ func _mejor_acercamiento(u: Unidad, destinos: Array[Vector2i]) -> Vector2i:
 				return _mas_cercano_a(u, destinos, zonas)
 	if u.tipo == "infanteria":
 		for c in mapa.duenos:
-			if mapa.dueno_en(c) != equipo:
+			if mapa.dueno_en(c) != equipo and mapa.terreno_en(c) != "centro":  # el Centro Urbano no se captura
 				var ocupante := mapa.unidad_en(c)
 				if ocupante == null or ocupante == u:
 					objetivos.append(c)
@@ -179,8 +181,26 @@ func _mejor_acercamiento(u: Unidad, destinos: Array[Vector2i]) -> Vector2i:
 			objetivos.append(e.celda)
 		var centro: Vector2i = main.reglas.centro_rival(equipo)
 		if mapa.en_mapa(centro) and main.reglas.dano_estructura(u) > 0:
-			objetivos.append(centro)
+			objetivos.append_array(_puestos_de_asalto(u, centro))
 	return _mas_cercano_a(u, destinos, objetivos)
+
+
+## Casillas desde donde golpear el Centro Urbano enemigo: las de a distancia se quedan a su
+## alcance máximo y las de cuerpo a cuerpo lo rodean, sin pisar casillas ya ocupadas.
+func _puestos_de_asalto(u: Unidad, centro: Vector2i) -> Array[Vector2i]:
+	var r: int = u.datos()["rango_max"]
+	var puestos: Array[Vector2i] = []
+	for c in Hex.en_radio(centro, r):
+		if not mapa.en_mapa(c) or mapa.distancia(c, centro) != r:
+			continue
+		if u.datos()["costo_terreno"][mapa.terreno_en(c)] < 0:
+			continue
+		var ocupante := mapa.unidad_en(c)
+		if ocupante == null or ocupante == u:
+			puestos.append(c)
+	if puestos.is_empty():
+		puestos.append(centro)   # todo ocupado: al menos acercarse
+	return puestos
 
 
 ## Ir al edificio propio libre más cercano para curarse.
@@ -228,6 +248,8 @@ func _distancias_desde(objetivos: Array[Vector2i], u: Unidad) -> Dictionary:
 			var paso: int = costos_terreno[mapa.terreno_en(vecino)]
 			if paso < 0:
 				continue
+			if mapa.terreno_en(vecino) == "centro" and mapa.dueno_en(vecino) not in ["", u.equipo]:
+				continue   # al Centro Urbano enemigo no se entra
 			var nuevo: int = dist[actual] + paso
 			if not dist.has(vecino) or nuevo < dist[vecino]:
 				dist[vecino] = nuevo
@@ -368,7 +390,8 @@ func _usar_habilidades() -> void:
 			mejor_centro = e.celda
 	# En la Edad Medieval lanza flechas; en la Imperial, lluvia de meteoros (en la Arcana hay rayo y Cataclismo).
 	var area_habilidad := "flechas" if reglas.edad[equipo] == 1 else ("meteoros" if reglas.edad[equipo] == 2 else "")
-	if area_habilidad != "" and mejor_centro.x >= 0 and reglas.creditos[equipo] >= reglas.precio_habilidad(area_habilidad, equipo) + 1000:
+	if area_habilidad != "" and mejor_centro.x >= 0 and reglas.puede_pagar_habilidad(area_habilidad, equipo) \
+			and reglas.creditos[equipo] >= reglas.precio_habilidad(area_habilidad, equipo) + 1000:
 		if area_habilidad == "flechas":
 			if main.has_method("animar_flechas") and mapa.se_ve(mejor_centro):
 				await main.animar_flechas(mejor_centro, equipo)
@@ -376,13 +399,14 @@ func _usar_habilidades() -> void:
 			await main.animar_meteoros(mejor_centro, equipo)
 		reglas.usar_meteoros(equipo, mejor_centro, area_habilidad)
 	# Edad Arcana: rayo celestial sobre el enemigo más valioso que pueda destruir (o el más herido).
-	if reglas.edad[equipo] == 3 and reglas.creditos[equipo] >= reglas.precio_habilidad("rayo", equipo) + 1000:
+	if reglas.edad[equipo] == 3 and reglas.puede_pagar_habilidad("rayo", equipo) \
+			and reglas.creditos[equipo] >= reglas.precio_habilidad("rayo", equipo) + 1000:
 		var victima: Unidad = null
 		var mejor := 0.0
 		for e in mapa.unidades_de(_equipo_rival()):
 			if not mapa.se_ve(e.celda) and mapa.niebla_activa:
 				continue
-			var valor := float(e.datos()["precio"]) * (2.0 if e.vida <= Datos.HABILIDADES["rayo"]["dano"] else 0.6)
+			var valor := float(e.datos()["precio"]) * (2.0 if e.vida <= reglas.dano_habilidad("rayo", e) else 0.6)
 			if valor > mejor:
 				mejor = valor
 				victima = e
@@ -395,7 +419,8 @@ func _usar_habilidades() -> void:
 			else:
 				reglas.usar_rayo(equipo, victima)
 	# Bomba nuclear si tiene muchísimo dinero y 3 o más unidades del jugador juntas (sin propias cerca).
-	if reglas.edad[equipo] == 3 and reglas.creditos[equipo] >= reglas.precio_habilidad("cataclismo", equipo) + 2000:
+	if reglas.edad[equipo] == 3 and reglas.puede_pagar_habilidad("cataclismo", equipo) \
+			and reglas.creditos[equipo] >= reglas.precio_habilidad("cataclismo", equipo) + 2000:
 		var mejor_nuke := Vector2i(-1, -1)
 		var mejor_valor := 2
 		for e in mapa.unidades_de(_equipo_rival()):
@@ -417,7 +442,8 @@ func _usar_habilidades() -> void:
 			reglas.usar_cataclismo(equipo, mejor_nuke)
 	# Curación a su unidad más valiosa si está muy herida.
 	for u in mapa.unidades_de(equipo):
-		if u.vida <= 4 and u.datos()["precio"] >= 2500 and reglas.creditos[equipo] >= reglas.precio_habilidad("curacion", equipo) + 1000:
+		if u.vida <= u.datos()["vida_max"] / 3 and u.datos()["precio"] >= 2500 and reglas.puede_pagar_habilidad("curacion", equipo) \
+				and reglas.creditos[equipo] >= reglas.precio_habilidad("curacion", equipo) + 1000:
 			if main.has_method("animar_curacion") and mapa.se_ve(u.celda):
 				await main.animar_curacion(u, reglas.usar_curacion.bind(equipo, u))
 			else:

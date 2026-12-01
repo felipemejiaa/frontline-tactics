@@ -13,7 +13,7 @@ func revisar(condicion: bool, mensaje: String) -> void:
 
 func esperar_quieto(main: Node) -> void:
 	await process_frame
-	while main.estado == main.Estado.MOVIENDO or main.turno_ia:
+	while main.estado == main.Estado.MOVIENDO or main.turno_ia or not main.caminando.is_empty() or main._ataques_en_espera > 0:
 		await process_frame
 	await create_timer(0.2).timeout
 

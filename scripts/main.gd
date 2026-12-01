@@ -49,7 +49,14 @@ var ataques_posibles := {}
 ## Enemigo del que se está mostrando la vista previa (mantener presionado).
 var objetivo_previsto := Vector2i(-1, -1)
 ## true mientras una unidad se mueve para atacar (así no se abre el menú de acciones).
-var atacando_directo := false
+## Unidades del jugador que van caminando: mientras caminan se puede seguir jugando con las demás.
+var caminando := {}
+## Ataques que esperan a que su unidad llegue (y a que el jugador no esté en medio de algo).
+var _ataques_en_espera := 0
+## Se está terminando el turno: ya no se acepta nada nuevo.
+var _terminando := false
+## Las pruebas automáticas esperan a que cada unidad llegue (salvo la que prueba esto mismo).
+var paralelo_en_prueba := false
 var menu: PanelContainer
 var caja_menu: VBoxContainer
 ## Al apuntar una habilidad o una torre: casillas válidas y qué hacer al tocar una.
@@ -192,11 +199,10 @@ func _empezar_partida() -> void:
 		hud.mostrar_cartel("TU TURNO", Color(0.2, 0.45, 0.9))
 
 
-## Tregua y formas de ganar opcionales (Maravilla y Reliquias) según "Nueva partida".
+## Formas de ganar opcionales (Maravilla y Reliquias) según "Nueva partida".
 ## El tutorial y las pruebas automáticas juegan sin ellas.
 func _configurar_objetivos() -> void:
 	var partida_normal := not modo_prueba and tutorial == null
-	reglas.turnos_tregua = Datos.TURNOS_TREGUA if partida_normal else 0
 	reglas.modo_maravilla = Config.maravilla and partida_normal
 	reglas.modo_reliquias = Config.reliquias and partida_normal
 	reglas.turno = numero_turno
@@ -211,8 +217,6 @@ func _texto_objetivos() -> String:
 	if reglas.mapa == null:
 		return ""
 	var partes: Array[String] = []
-	if reglas.en_tregua():
-		partes.append("Tregua %d" % reglas.turnos_tregua_restantes())
 	if reglas.modo_reliquias and not reglas.reliquias.is_empty():
 		var halladas: int = reglas.reliquias_vistas["azul"].size()
 		partes.append("Reliquias %d/%d" % [reglas.reliquias_de("azul"), reglas.reliquias.size()]
@@ -224,14 +228,10 @@ func _texto_objetivos() -> String:
 	return " · ".join(partes)
 
 
-## Avisos de objetivos al empezar tu turno (tregua, reliquias, Maravilla).
+## Avisos de objetivos al empezar tu turno (reliquias, Maravilla).
 func _avisar_objetivos() -> void:
 	if modo_prueba:
 		return
-	if reglas.turnos_tregua > 0 and numero_turno == reglas.turnos_tregua + 1:
-		hud.mostrar_aviso("¡Se acabó la tregua! Ya se pueden atacar y capturar los Centros Urbanos.", 5.0)
-	elif reglas.en_tregua():
-		hud.mostrar_aviso("Tregua: %d turno(s) más sin atacar Centros Urbanos. ¡Prepárate!" % reglas.turnos_tregua_restantes(), 3.0)
 	if reglas.modo_reliquias and reglas.turnos_reliquias["rojo"] > 0:
 		hud.mostrar_aviso("¡El rojo tiene todas las reliquias! Gana en %d turno(s) si no le quitas una." % (Datos.TURNOS_RELIQUIAS - reglas.turnos_reliquias["rojo"]), 5.0)
 	if reglas.modo_maravilla and reglas.maravilla_de("rojo") != null:
@@ -521,11 +521,13 @@ func _unidad_visible(celda: Vector2i) -> Unidad:
 	var u := mapa.unidad_en(celda)
 	if u != null and u.equipo != equipo_actual and not mapa.se_ve(celda):
 		return null
+	if u != null and caminando.has(u):
+		return null   # todavía va en camino
 	return u
 
 
 func tocar_celda(celda: Vector2i) -> void:
-	if turno_ia or juego_terminado:
+	if turno_ia or juego_terminado or _terminando:
 		return
 	match estado:
 		Estado.MOVIENDO, Estado.MENU:
@@ -556,19 +558,17 @@ func tocar_celda(celda: Vector2i) -> void:
 				_accion_esperar()
 		Estado.LIBRE:
 			var u := _unidad_visible(celda)
-			if u != null:
+			if u != null and _pendiente_de_ordenes(u):
+				_abrir_menu_unidad(u)   # ya caminó pero todavía puede atacar o capturar
+			elif u != null:
 				seleccionar(u)
 			elif celda == reglas.celda_compra(equipo_actual):
 				_abrir_compra()
 		Estado.SELECCIONADA:
 			if _puede_mover(seleccionada) and ataques_posibles.has(celda):
 				# Tocar un enemigo marcado en rojo: la unidad va y lo ataca (el daño ya se ve encima).
-				# Si la casilla es el Centro Urbano vacío, lo golpea.
+				# Si la casilla es el Centro Urbano vacío, lo golpea (no se puede entrar).
 				var blanco = mapa.unidad_en(celda)
-				if blanco == null and _puede_ocupar_centro(seleccionada, celda):
-					# La infantería puede entrar al Centro Urbano vacío (para capturarlo) o golpearlo.
-					_preguntar_ocupar_o_golpear(seleccionada, ataques_posibles[celda], celda)
-					return
 				_mover_y_atacar(seleccionada, ataques_posibles[celda], blanco if blanco != null else celda)
 			elif _puede_mover(seleccionada) and celda == seleccionada.celda:
 				# Tocar otra vez la unidad: se queda quieta y abre el menú de acciones.
@@ -581,11 +581,19 @@ func tocar_celda(celda: Vector2i) -> void:
 				var anterior := seleccionada
 				deseleccionar()
 				var otra := _unidad_visible(celda)
-				if otra != null and otra != anterior:
+				if otra != null and otra != anterior and _pendiente_de_ordenes(otra):
+					_abrir_menu_unidad(otra)
+				elif otra != null and otra != anterior:
 					seleccionar(otra)
 
 
 # ---------------------------------------------------------------- selección y movimiento
+
+## Unidad propia que ya se movió (llegó mientras hacías otra cosa) y todavía puede actuar.
+func _pendiente_de_ordenes(u: Unidad) -> bool:
+	return u.equipo == equipo_actual and u.ya_se_movio and not u.ya_ataco and not caminando.has(u) \
+		and not u.has_meta("va_a_atacar") and not turno_ia
+
 
 func _puede_mover(u: Unidad) -> bool:
 	return u.equipo == equipo_actual and not u.ya_se_movio
@@ -735,14 +743,22 @@ static func texto_habilidades(d: Dictionary) -> String:
 
 
 func _mover_y_atacar(u: Unidad, desde: Vector2i, objetivo) -> void:
-	atacando_directo = true
+	_ataques_en_espera += 1
+	u.set_meta("va_a_atacar", true)
 	if desde != u.celda:
 		await mover(u, desde)
 	else:
 		deseleccionar()
-	atacando_directo = false
-	if not is_instance_valid(u) or u.ya_ataco:
+	# camina sin bloquear al jugador; el ataque espera a que llegue y a que el jugador esté libre
+	while is_instance_valid(u) and not juego_terminado and (estado != Estado.LIBRE or seleccionada != null):
+		await get_tree().process_frame
+	_ataques_en_espera -= 1
+	if is_instance_valid(u):
+		u.remove_meta("va_a_atacar")
+	if not is_instance_valid(u) or u.vida <= 0 or u.ya_ataco or juego_terminado:
 		return  # cayó en una emboscada en el camino
+	if objetivo is Unidad and not is_instance_valid(objetivo):
+		return
 	u.ya_se_movio = true
 	estado = Estado.MOVIENDO
 	if objetivo is Unidad:
@@ -750,29 +766,6 @@ func _mover_y_atacar(u: Unidad, desde: Vector2i, objetivo) -> void:
 	else:
 		await atacar_centro_animado(u)
 	estado = Estado.LIBRE
-
-
-## La infantería puede ocupar el Centro Urbano enemigo si está vacío y llega hasta él.
-func _puede_ocupar_centro(u: Unidad, celda: Vector2i) -> bool:
-	return u.tipo == "infanteria" and celda == reglas.centro_rival(u.equipo) \
-		and mapa.unidad_en(celda) == null and alcance.has("destinos") and celda in alcance["destinos"]
-
-
-## Menú al tocar el Centro Urbano enemigo con infantería: entrar a capturarlo o golpearlo.
-func _preguntar_ocupar_o_golpear(u: Unidad, desde: Vector2i, centro: Vector2i) -> void:
-	deseleccionar()
-	estado = Estado.MENU
-	unidad_menu = u
-	_mostrar_menu([
-		["Centro Urbano enemigo", null],
-		["Ocupar y capturar", _accion_ocupar_centro.bind(u, centro)],
-		["Golpear (-%d)" % reglas.dano_estructura(u), _accion_golpear_desde.bind(u, desde, centro)],
-		["Cancelar", _cerrar_menu]], centro)
-
-
-func _accion_ocupar_centro(u: Unidad, centro: Vector2i) -> void:
-	_cerrar_menu()
-	await mover(u, centro)  # al llegar se abre el menú con "Capturar"
 
 
 func _accion_golpear_desde(u: Unidad, desde: Vector2i, centro: Vector2i) -> void:
@@ -840,16 +833,26 @@ func mover(u: Unidad, destino: Vector2i) -> void:
 	for c in camino:
 		puntos.append(mapa.celda_a_pos(c))
 	mapa.mover_registro(u, final_)
-	await u.recorrer(puntos)
-	if is_instance_valid(u):
-		reglas.descubrir_reliquias(u.equipo)
-		reglas.tomar_reliquia(u)
 	u.ya_se_movio = true
+	# El jugador no espera: mientras esta unidad camina puede mover otras, comprar o usar habilidades.
+	var libre := not turno_ia and not puntos.is_empty() and (not modo_prueba or paralelo_en_prueba)
+	if libre:
+		caminando[u] = true
+		seleccionada = null
+		alcance = {}
+		estado = Estado.LIBRE
+	await u.recorrer(puntos)
+	caminando.erase(u)
+	if not is_instance_valid(u) or u.vida <= 0:
+		return
+	reglas.descubrir_reliquias(u.equipo)
+	reglas.tomar_reliquia(u)
 	if turno_ia:
 		u.marcar_usada(true)  # la IA no usa el menú
-	seleccionada = null
-	alcance = {}
-	estado = Estado.LIBRE
+	if not libre:
+		seleccionada = null
+		alcance = {}
+		estado = Estado.LIBRE
 	if emboscada:
 		_numero_flotante(u.position, "¡Emboscada!", Color(1, 0.75, 0.2))
 		Sonido.reproducir("golpe")
@@ -863,8 +866,10 @@ func mover(u: Unidad, destino: Vector2i) -> void:
 func _on_unidad_movida(u: Unidad) -> void:
 	if juego_terminado:
 		return
-	if turno_ia or u.equipo != "azul" or atacando_directo:
+	if turno_ia or u.equipo != "azul" or u.has_meta("va_a_atacar") or _terminando:
 		return  # la IA no usa el menú; ella decide si ataca o captura
+	if estado != Estado.LIBRE or seleccionada != null:
+		return  # el jugador está haciendo otra cosa: la unidad queda pendiente (se toca para darle órdenes)
 	_abrir_menu_unidad(u)
 
 
@@ -1232,7 +1237,7 @@ func animar_cataclismo(centro: Vector2i) -> void:
 ## "aplicar" se llama en el momento del destello (ahí aparece el +5).
 func animar_curacion(u: Unidad, aplicar := Callable()) -> void:
 	await enfocar(u)
-	await _anunciar("CURACIÓN", Color(0.5, 1, 0.6), "+%d de vida a una unidad" % Datos.VIDA_REPARACION, u.equipo)
+	await _anunciar("CURACIÓN", Color(0.5, 1, 0.6), "+%d de vida a una unidad" % reglas.cura_de(u), u.equipo)
 	Sonido.reproducir("curacion")
 	var sombra := _oscurecer(0.5, 0.4, Color(0.0, 0.05, 0.04))
 	u.z_index = 20
@@ -1463,8 +1468,31 @@ func _embestida(atacante: Unidad, objetivo: Unidad) -> void:
 		if not modo_prueba:
 			await _lanzar_proyectil(atacante, objetivo, clase)
 	if is_instance_valid(objetivo):
-		objetivo.reproducir("hit")
-		Efectos.chispas(mapa, objetivo.position + Vector2(0, -22), 12, 2.4)
+		if is_instance_valid(atacante) and reglas.se_cubre(objetivo) \
+				and reglas._es_proyectil(atacante, mapa.distancia(atacante.celda, objetivo.celda)):
+			cubrirse(objetivo)
+		else:
+			objetivo.reproducir("hit")
+			Efectos.chispas(mapa, objetivo.position + Vector2(0, -22), 12, 2.4)
+
+
+## Escudo / Cúpula mágica: el caballero se cubre con el escudo y el mago levanta una cúpula
+## (reciben la mitad del daño de flechas, virotes y magia).
+func cubrirse(u: Unidad) -> void:
+	if not is_instance_valid(u):
+		return
+	if u.tiene("cupula"):
+		u.reproducir("hit")
+		if not modo_prueba:
+			Espectaculo.cupula(mapa, u.position + Vector2(0, -2), 24.0)
+		Sonido.reproducir("magia", -6.0)
+	else:
+		u.reproducir("bloqueo")
+		if not modo_prueba:
+			Efectos.chispas(mapa, u.position + Vector2(8, -18), 10, 1.8, Color(1, 0.95, 0.7))
+		Sonido.reproducir("choque", -6.0)
+	if not modo_prueba:
+		_numero_flotante(u.position + Vector2(0, -44), "¡Se cubre!", Color(0.7, 0.9, 1.0), 12)
 
 
 ## Lo que suena al elegir una unidad propia: el guerrero contesta, el arco cruje, el caballo
@@ -1884,6 +1912,8 @@ func _menu_habilidades() -> void:
 			continue
 		var precio := reglas.precio_habilidad(nombre, equipo_actual)
 		var texto := "%s  · %d oro" % [h["nombre"], precio]
+		if reglas.usos_restantes_turno(nombre, equipo_actual) <= 0:
+			texto += "  (ya no este turno)"
 		opciones.append([texto, _detalle_habilidad.bind(nombre)])
 	opciones.append(["Volver", _abrir_compra])
 	_mostrar_menu(opciones)
@@ -1925,12 +1955,13 @@ func _detalle_habilidad(nombre: String) -> void:
 	var precio := reglas.precio_habilidad(nombre, equipo_actual)
 	var opciones: Array = [["%s  ·  %d oro" % [h["nombre"], precio], null], [h["texto"], null]]
 	match nombre:
-		"meteoros", "flechas":
-			opciones.append(["%d de daño a cada enemigo del área. Deja mínimo 1 de vida." % h["dano"], null])
+		"meteoros", "flechas", "asedio":
+			opciones.append(["La Defensa de la unidad y del terreno bajan el daño. No le pega al Centro Urbano.", null])
+		"rayo":
+			opciones.append(["Ignora la Defensa. No le pega al Centro Urbano.", null])
 		"cataclismo":
-			opciones.append(["Centro: 10 de daño · cerca: 8 · borde: 5", null])
-		"curacion":
-			opciones.append(["+%d de vida (sin pasar del máximo)" % Datos.VIDA_REPARACION, null])
+			opciones.append(["Centro: destruye · cerca: 70 %% · borde: 45 %% · Centro Urbano: hasta %d %%" % int(Datos.CATACLISMO_CENTRO * 100), null])
+	opciones.append(["Máximo %d por turno (te quedan %d)" % [h.get("max_turno", 99), reglas.usos_restantes_turno(nombre, equipo_actual)], null])
 	opciones.append(["El precio sube 50%% con cada uso (usada %d veces)" % reglas.usos_habilidad[equipo_actual].get(nombre, 0), null])
 	opciones.append(["Usar · %d oro" % precio, _usar_habilidad.bind(nombre), not reglas.puede_pagar_habilidad(nombre, equipo_actual)])
 	opciones.append(["Volver", _menu_habilidades])
@@ -2053,7 +2084,7 @@ func _usar_habilidad(nombre: String) -> void:
 		"flechas":
 			_apuntar(_celdas_visibles(), "Lluvia de flechas: toca dónde caerán (7 casillas)", _bombardear.bind("flechas"), true, _area_meteoros.bind("flechas"))
 		"asedio":
-			_apuntar(_celdas_enemigas(), "Fuego de asedio: toca un enemigo", _efecto_en_unidad.bind("asedio"))
+			_apuntar(_celdas_enemigas(true), "Fuego de asedio: toca un enemigo de tierra", _efecto_en_unidad.bind("asedio"))
 		"rayo":
 			_apuntar(_celdas_enemigas(), "Rayo celestial: toca un enemigo", _efecto_en_unidad.bind("rayo"))
 		"grito":
@@ -2081,23 +2112,24 @@ func _celdas_de_unidades(condicion: Callable) -> Array[Vector2i]:
 	return lista
 
 
-## Casillas de enemigos que se ven.
-func _celdas_enemigas() -> Array[Vector2i]:
+## Casillas de enemigos que se ven (solo_tierra: sin los que vuelan).
+func _celdas_enemigas(solo_tierra := false) -> Array[Vector2i]:
 	var lista: Array[Vector2i] = []
 	for u in mapa.unidades_de(reglas.otro_equipo(equipo_actual)):
-		if mapa.se_ve(u.celda):
+		if mapa.se_ve(u.celda) and not (solo_tierra and u.es_aerea()):
 			lista.append(u.celda)
 	return lista
 
 
-## Área del bombardeo / lluvia de flechas: la casilla y sus 6 vecinas; solo daña enemigos y no destruye.
+## Área de los meteoros / lluvia de flechas: la casilla y sus 6 vecinas; solo daña enemigos y no destruye.
+## Devuelve celda -> nombre de la habilidad (el daño depende de cada unidad).
 func _area_meteoros(centro: Vector2i, nombre := "meteoros") -> Dictionary:
 	var area := {}
 	for c in Hex.en_radio(centro, 1):
 		if mapa.en_mapa(c):
 			var u := mapa.unidad_en(c)
 			if u == null or u.equipo != equipo_actual:
-				area[c] = Datos.HABILIDADES[nombre]["dano"]
+				area[c] = nombre
 	return area
 
 
@@ -2110,7 +2142,15 @@ func _bombardear(centro: Vector2i, nombre := "meteoros") -> void:
 		await animar_flechas(centro)
 	else:
 		await animar_meteoros(centro, equipo_actual)
-	reglas.usar_meteoros(equipo_actual, centro, nombre)
+	var cubiertos: Array[Unidad] = []
+	if nombre == "flechas":
+		for c in Hex.en_radio(centro, 1):
+			var u := mapa.unidad_en(c)
+			if u != null and u.equipo != equipo_actual and reglas.se_cubre(u):
+				cubiertos.append(u)
+	if reglas.usar_meteoros(equipo_actual, centro, nombre):
+		for u in cubiertos:
+			cubrirse(u)
 	estado = Estado.LIBRE
 
 
@@ -2154,7 +2194,7 @@ func _efecto_global(nombre: String, equipo: String) -> void:
 
 ## Grito de guerra: tambores, la pantalla se tiñe de rojo y cada unidad lanza una onda de furia.
 func animar_grito(equipo: String) -> void:
-	await _anunciar("¡GRITO DE GUERRA!", Color(1, 0.35, 0.2), "Tus unidades pegan 25 % más este turno", equipo)
+	await _anunciar("¡GRITO DE GUERRA!", Color(1, 0.35, 0.2), "+%d de ataque a todas tus unidades este turno" % Datos.ATAQUE_GRITO, equipo)
 	Sonido.reproducir("grito", 3.0)
 	Sonido.reproducir("tambores", -2.0)
 	if not modo_prueba:
@@ -2457,10 +2497,13 @@ func _previsualizar_area(centro: Vector2i) -> void:
 	for c in area:
 		var u := _unidad_visible(c)
 		if u != null:
-			var no_destruye := _al_apuntar != _lanzar_cataclismo  # solo la bomba nuclear destruye
-			var dano: int = mini(area[c], u.vida - 1) if no_destruye else mini(area[c], u.vida)
+			# meteoros y flechas: celda -> nombre; Cataclismo: celda -> parte de la vida máxima
+			var dano: int = reglas.dano_habilidad(area[c], u) if area[c] is String \
+				else reglas.dano_habilidad("cataclismo", u, area[c])
 			resaltado.etiquetas[c] = ("✖" if dano >= u.vida else "-%d" % dano)
 			afectadas += 1
+		elif not area[c] is String and mapa.terreno_en(c) == "centro" and mapa.dueno_en(c) != "":
+			resaltado.etiquetas[c] = "-%d" % reglas.dano_cataclismo_centro(mapa.dueno_en(c), area[c])
 	resaltado.queue_redraw()
 	_mostrar_menu([[_instruccion_apuntar, null],
 		["Afecta %d unidad%s. Toca otra vez para lanzar" % [afectadas, "es" if afectadas != 1 else ""], null],
@@ -2479,6 +2522,18 @@ func terminar_turno() -> void:
 		reglas.marcar_lista(unidad_menu)
 	_cerrar_menu()
 	deseleccionar()
+	# esperar a que lleguen las que van caminando y a que se hagan los ataques ya ordenados
+	if not caminando.is_empty() or _ataques_en_espera > 0:
+		_terminando = true
+		hud.bloquear_botones(true)
+		while _ataques_en_espera > 0 or caminando.keys().any(func(x): return is_instance_valid(x) and x.vida > 0):
+			await get_tree().process_frame
+		caminando.clear()
+		_terminando = false
+		if juego_terminado:
+			return
+		while estado == Estado.MOVIENDO:
+			await get_tree().process_frame
 	# Torres automáticas: las que no dispararon, disparan solas antes de pasar el turno.
 	var disparos: Array = reglas.disparos_automaticos(equipo_actual)
 	if not disparos.is_empty():
@@ -2556,18 +2611,11 @@ func terminar_partida(ganador: String) -> void:
 	hud.mostrar_fin(ganador, texto, reglas.motivo_victoria)
 
 
-## Cómo ganó "ganador": "conquista" (capturó el Centro Urbano), "demolicion" (lo destruyó)
-## o "aniquilacion" (se quedó sin ejército).
+## Cómo ganó "ganador": "demolicion" (destruyó el Centro Urbano), "maravilla" o "reliquias".
 func _motivo_victoria(ganador: String) -> String:
 	if reglas.motivo_victoria in ["maravilla", "reliquias"]:
 		return reglas.motivo_victoria
-	var rival := reglas.otro_equipo(ganador)
-	var centro: Vector2i = reglas._centros_urbanos.get(rival, Vector2i(-1, -1))
-	if mapa.en_mapa(centro) and mapa.dueno_en(centro) != rival:
-		return "conquista"
-	if reglas.vida_centro.get(rival, 1) <= 0:
-		return "demolicion"
-	return "aniquilacion"
+	return "demolicion"
 
 
 ## Texto de la pantalla final. Con sin_compradas se quita esa fila para dejar espacio a un logro nuevo.
