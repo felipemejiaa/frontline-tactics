@@ -316,7 +316,7 @@ func eliminar_unidad(u: Unidad) -> void:
 ## "ignorar": casillas con enemigos escondidos en la niebla, que se tratan como vacías
 ## (si la unidad intenta pasar por ahí, cae en una emboscada).
 func calcular_alcance(u: Unidad, ignorar := {}) -> Dictionary:
-	var datos: Dictionary = Datos.UNIDADES[u.tipo]
+	var datos: Dictionary = u.datos()
 	var movimiento := u.movimiento()
 	var costos := {u.celda: 0}
 	var anterior := {u.celda: u.celda}

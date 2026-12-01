@@ -30,14 +30,16 @@ func _initialize() -> void:
 	print("Combate (piedra, papel o tijera)")
 	var caballeria := mapa.crear_unidad("caballeria", "azul", Vector2i(6, 6))
 	var inf := mapa.crear_unidad("infanteria", "rojo", Vector2i(7, 6))
+	caballeria.celda_inicio = Vector2i(2, 6)   # llega cargando desde 4 casillas
 	var d_ventaja := reglas.calcular_dano(caballeria, inf)
 	var d_desventaja := reglas.calcular_dano(inf, caballeria)
-	revisar(d_ventaja > d_desventaja, "el caballería le pega más a la infantería (%d) que al revés (%d)" % [d_ventaja, d_desventaja])
+	revisar(d_ventaja > d_desventaja, "el jinete que carga le pega más al vikingo (%d) que al revés (%d)" % [d_ventaja, d_desventaja])
 	reglas.atacar(caballeria, inf)
-	revisar(inf.vida < 10, "la infantería recibió daño")
-	revisar(caballeria.vida < 10 or inf.vida <= 0, "hubo contraataque (salvo que un crítico la haya matado)")
+	revisar(inf.vida < inf.datos()["vida_max"], "la infantería recibió daño")
+	revisar(caballeria.vida < caballeria.datos()["vida_max"], "hubo contraataque")
 	revisar(caballeria.ya_ataco, "el caballería queda usado")
 	caballeria.reiniciar_turno()
+	inf.vida = 1
 	reglas.atacar(caballeria, inf)
 	await process_frame
 	revisar(not is_instance_valid(inf) or mapa.unidad_en(Vector2i(7, 6)) == null, "con la vida en 0 la unidad desaparece")
@@ -109,7 +111,7 @@ func _initialize() -> void:
 	reglas.iniciar(mapa)
 	revisar(reglas.puede_capturar(capturadora), "la infantería puede capturar la ciudad")
 	reglas.capturar(capturadora)
-	revisar(mapa.dueno_en(Vector2i(3, 0)) == "neutral", "con 10 de vida no alcanza en un turno")
+	revisar(mapa.dueno_en(Vector2i(3, 0)) == "neutral", "con la vida completa no alcanza en un turno")
 	revisar(mapa.progreso_captura.has(Vector2i(3, 0)) and is_equal_approx(mapa.progreso_captura[Vector2i(3, 0)][0], 0.5),
 		"la barra de captura muestra la mitad")
 	capturadora.reiniciar_turno()
@@ -127,46 +129,107 @@ func _initialize() -> void:
 	revisar(reglas.creditos["azul"] == antes - reglas.precio_de("caballeria", "azul"), "se cobró el precio de la edad")
 	revisar(not reglas.comprar("infanteria", "azul"), "no se puede comprar con la base ocupada")
 
-	print("Suerte")
+	print("Sin azar: el daño es exactamente el que se estima")
 	var a := mapa.crear_unidad("caballeria", "azul", Vector2i(5, 0))
-	var resultados := {}
-	for i in 40:
+	for i in 10:
 		var b := mapa.crear_unidad("infanteria", "rojo", Vector2i(5, 1))
 		a.reiniciar_turno()
-		a.vida = 10
+		a.vida = a.datos()["vida_max"]
+		a.celda_inicio = a.celda
 		var estimado := reglas.calcular_dano(a, b)
+		var vida_b := b.vida
 		reglas.atacar(a, b)
-		var real := 10 - b.vida if is_instance_valid(b) and b.vida > 0 else -1
-		if real > 0:
-			resultados[real - estimado] = true
-			var maximo_critico := int(ceil((estimado + Reglas.SUERTE) * Reglas.MULT_CRITICO))
-			if real < estimado - Reglas.SUERTE or real > maximo_critico:
-				revisar(false, "el daño (%d) está fuera de lo posible para el estimado (%d)" % [real, estimado])
+		var real := vida_b - b.vida if is_instance_valid(b) and b.vida > 0 else -1
+		if real > 0 and real != estimado:
+			revisar(false, "el daño (%d) no es el estimado (%d)" % [real, estimado])
 		if is_instance_valid(b):
 			mapa.eliminar_unidad(b)
 		await process_frame
-	revisar(resultados.size() >= 2, "el daño varía un poco entre ataques (%s)" % [resultados.keys()])
-	var criticos := [0, 0]
-	var contar := func(_a, _o, _d, critico):
-		criticos[0] += 1
-		if critico:
-			criticos[1] += 1
-	reglas.unidad_atacada.connect(contar)
-	for i in 300:
-		var b := mapa.crear_unidad("caballeria", "rojo", Vector2i(5, 1))
-		a.reiniciar_turno()
-		a.vida = 10
-		a.rango = 0  # sin estrellas: 10 % de críticos
-		reglas.atacar(a, b)
-		if is_instance_valid(b):
-			mapa.eliminar_unidad(b)
-		await process_frame
-	reglas.unidad_atacada.disconnect(contar)
-	var porcentaje: float = 100.0 * criticos[1] / criticos[0]
-	revisar(porcentaje > 4 and porcentaje < 20, "hay golpes críticos de vez en cuando (%.0f%% de los golpes)" % porcentaje)
 	revisar(Main_sonido(true, false) == "destruccion" and Main_sonido(false, true) == "critico" and Main_sonido(false, false) == "golpe",
-		"tres sonidos: golpe, crítico y destrucción")
+		"tres sonidos: golpe, golpe con habilidad y destrucción")
 	mapa.eliminar_unidad(a)
+	await process_frame
+
+	print("Habilidades de las unidades")
+	mapa.cargar_desde_texto(["H.........h", "F.........f", "...........", "..........."])
+	reglas.iniciar(mapa)
+	revisar(Datos.ficha("dragon", 3)["vida_max"] == 28 and Datos.ficha("infanteria", 1)["vida_max"] == 12, "cada unidad tiene su propia vida según la edad")
+	var vik := mapa.crear_unidad("infanteria", "azul", Vector2i(4, 2))
+	var dra := mapa.crear_unidad("dragon", "rojo", Vector2i(5, 2))
+	revisar(not reglas.puede_atacar(vik, dra) and reglas.puede_atacar(dra, vik), "Volar: el vikingo no le llega al dragón, el dragón sí al vikingo")
+	var est_v := reglas.estimar(dra, vik, dra.celda)
+	revisar(est_v["contra"] == 0, "Volar: el vikingo no le contesta al dragón")
+	var arq := mapa.crear_unidad("arquero", "azul", Vector2i(3, 2))
+	revisar(reglas.puede_atacar(arq, mapa.unidad_en(Vector2i(5, 2))), "Alcance: el arquero sí le pega al dragón (a 2 casillas)")
+	mapa.eliminar_unidad(dra)
+	var celda_cerca := Vector2i(-1, -1)
+	for c in Hex.vecinos(arq.celda):
+		if mapa.en_mapa(c) and mapa.unidad_en(c) == null:
+			celda_cerca = c
+			break
+	var ene := mapa.crear_unidad("infanteria", "rojo", celda_cerca)
+	var celda_lejos := Vector2i(-1, -1)
+	for c in Hex.en_radio(arq.celda, 2):
+		if mapa.en_mapa(c) and mapa.unidad_en(c) == null and Hex.distancia(arq.celda, c) == 2:
+			celda_lejos = c
+			break
+	var lejos_r := mapa.crear_unidad("infanteria", "rojo", celda_lejos)
+	revisar(reglas._golpe(arq, arq.vida, arq.celda, ene, ene.celda)["dano"] < reglas._golpe(arq, arq.vida, arq.celda, lejos_r, lejos_r.celda)["dano"],
+		"Cuerpo a cuerpo débil: el arquero pega menos de cerca que de lejos")
+	mapa.eliminar_unidad(arq)
+	mapa.eliminar_unidad(vik)
+	mapa.eliminar_unidad(lejos_r)
+	await process_frame
+	var celda_jin := Vector2i(-1, -1)
+	for c in Hex.vecinos(ene.celda):
+		if mapa.en_mapa(c) and mapa.unidad_en(c) == null:
+			celda_jin = c
+			break
+	var jin := mapa.crear_unidad("caballeria", "azul", celda_jin)
+	jin.celda_inicio = celda_jin
+	var quieto: int = reglas._golpe(jin, jin.vida, jin.celda, ene, ene.celda)["dano"]
+	jin.celda_inicio = celda_jin + Vector2i(4, 0) if celda_jin.x < 6 else celda_jin - Vector2i(4, 0)
+	var cargando := reglas._golpe(jin, jin.vida, jin.celda, ene, ene.celda)
+	revisar(cargando["dano"] > quieto and cargando["especial"], "Carga: tras avanzar 3 casillas pega más (%d contra %d)" % [cargando["dano"], quieto])
+	mapa.eliminar_unidad(jin)
+	var real_c := mapa.crear_unidad("caballeria", "rojo", Vector2i(5, 3))
+	real_c.edad = 3
+	var vik2 := mapa.crear_unidad("infanteria", "azul", Vector2i(6, 3))
+	vik2.vida = 3
+	var est_a := reglas.estimar(vik2, real_c, vik2.celda)
+	revisar(est_a["primero"] and est_a["muere"] and est_a["dano"] == 0, "Arrollar: la caballería real pega primero y el vikingo herido ni la toca")
+	reglas.atacar(vik2, real_c)
+	revisar(not is_instance_valid(vik2) or vik2.vida <= 0, "Arrollar: el vikingo cae antes de pegar")
+	revisar(real_c.vida == real_c.datos()["vida_max"], "Arrollar: la caballería real no recibe daño")
+	mapa.eliminar_unidad(real_c)
+	mapa.eliminar_unidad(ene)
+	await process_frame
+	var mago := mapa.crear_unidad("arquero", "azul", Vector2i(2, 2))
+	mago.edad = 3
+	var quemado := mapa.crear_unidad("caballeria", "rojo", Vector2i(4, 2))
+	quemado.edad = 3
+	reglas.atacar(mago, quemado)
+	revisar(quemado.ardiendo == Datos.TURNOS_FUEGO, "Fuego: el mago deja al enemigo ardiendo")
+	var vida_q := quemado.vida
+	reglas.al_empezar_turno("rojo")
+	revisar(quemado.vida == vida_q - 1 and quemado.ardiendo == Datos.TURNOS_FUEGO - 1, "Fuego: pierde 1 de vida al empezar su turno")
+	quemado.vida = 1
+	reglas.al_empezar_turno("rojo")
+	revisar(quemado.vida == 1 and quemado.ardiendo == 0, "Fuego: nunca lo mata y se apaga")
+	mapa.eliminar_unidad(mago)
+	mapa.eliminar_unidad(quemado)
+	await process_frame
+	var torre := mapa.crear_unidad("torre", "azul", Vector2i(5, 1))
+	torre.edad = 2
+	var sano := mapa.crear_unidad("infanteria", "rojo", Vector2i(5, 3))
+	var herido := mapa.crear_unidad("infanteria", "rojo", Vector2i(6, 2))
+	herido.vida = 2
+	var tiros: Array = reglas.disparos_automaticos("azul")
+	revisar(tiros.size() == 1 and tiros[0][1] == herido, "Torre automática: elige al que puede destruir")
+	torre.ya_ataco = true
+	revisar(reglas.disparos_automaticos("azul").is_empty(), "Torre automática: si ya disparó, no vuelve a disparar")
+	for u in [torre, sano, herido]:
+		mapa.eliminar_unidad(u)
 	await process_frame
 
 	print("Victoria")

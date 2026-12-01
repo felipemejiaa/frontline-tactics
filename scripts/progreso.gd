@@ -18,7 +18,7 @@ const LOGROS := [
 	{"id": "entre_niebla", "nombre": "Entre la niebla", "texto": "Gana con la niebla de guerra activada."},
 	{"id": "urbanista", "nombre": "Señor feudal", "texto": "Captura 5 edificios en una sola partida."},
 	{"id": "veterano", "nombre": "Héroe del reino", "texto": "Sube una unidad a 3 estrellas."},
-	{"id": "golpe_critico", "nombre": "Golpe de suerte", "texto": "Logra un golpe crítico."},
+	{"id": "golpe_critico", "nombre": "Embestida", "texto": "Pega un golpe con Carga, Furia o Arrollar."},
 	{"id": "cataclismo", "nombre": "El fin del mundo", "texto": "Lanza el Cataclismo."},
 	{"id": "curtido", "nombre": "Curtido", "texto": "Gana 10 partidas."},
 ]

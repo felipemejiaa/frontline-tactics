@@ -91,6 +91,10 @@ func _ready() -> void:
 	reglas.unidad_atacada.connect(_mostrar_dano)
 	reglas.unidad_danada.connect(_mostrar_dano_meteoros)
 	reglas.unidad_curada.connect(_mostrar_curacion)
+	reglas.unidad_quemada.connect(func(u: Unidad, dano: int):
+		if mapa.se_ve(u.celda):
+			_numero_flotante(u.position, "-%d" % dano, Color(1, 0.55, 0.15))
+			Espectaculo.efimero(mapa, "flame6", u.position + Vector2(0, -20), 0.5, 1.1, Color(1, 0.45, 0.1), 0.6, 22))
 	reglas.ciudad_capturada.connect(_celebrar_captura)
 	reglas.centro_danado.connect(_mostrar_dano_centro)
 	reglas.base_temporal_asignada.connect(_avisar_base_temporal)
@@ -700,14 +704,34 @@ func _mostrar_prevision(atacante: Unidad, objetivo: Unidad, desde: Vector2i) -> 
 	var extras := []
 	if not est["destruye"]:
 		extras.append("te devuelve -%d%s" % [est["contra"], " ¡y te destruye!" if est["muere"] else ""] if est["contra"] > 0 else "sin contraataque")
-	extras.append("crítico %d%%" % int(est["critico"] * 100))
+	if est["primero"]:
+		extras.append("¡Arrollar: él pega primero!")
+	if est["especial"]:
+		extras.append("con %s" % _habilidad_activa(atacante, desde))
 	if est["flanqueo"] > 0:
 		extras.append("flanqueo +%d%%" % int(est["flanqueo"] * Reglas.BONO_FLANQUEO * 100))
-	var defensa: int = reglas.nivel_defensa(objetivo, objetivo.celda)
+	var defensa: int = reglas.nivel_defensa(objetivo, objetivo.celda) + objetivo.datos()["defensa"]
 	if defensa > 0:
-		extras.append("su defensa -%d%%" % (defensa * 10))
+		extras.append("su defensa -%d%%" % int(minf(defensa * Datos.DEFENSA_POR_PUNTO, Datos.DEFENSA_MAXIMA) * 100))
 	texto += "\n" + " · ".join(extras)
 	hud.mostrar_info(texto, _en_pantalla(atacante.celda).x < get_viewport_rect().size.x / 2.0)
+
+
+## Qué habilidad hace especial el golpe (para la vista previa).
+func _habilidad_activa(u: Unidad, desde: Vector2i) -> String:
+	if u.tiene("carga") and mapa.en_mapa(u.celda_inicio) and mapa.distancia(u.celda_inicio, desde) >= Datos.CASILLAS_CARGA:
+		return "Carga +%d" % Datos.BONO_CARGA
+	if u.tiene("furia"):
+		return "Furia +%d" % Datos.BONO_FURIA
+	return "habilidad"
+
+
+## Habilidades de una unidad en texto corto: "Volar, Carga".
+static func texto_habilidades(d: Dictionary) -> String:
+	var lista := []
+	for h in d["habilidades"]:
+		lista.append(Datos.HABILIDADES_UNIDAD[h][0])
+	return ", ".join(lista) if not lista.is_empty() else "—"
 
 
 func _mover_y_atacar(u: Unidad, desde: Vector2i, objetivo) -> void:
@@ -773,17 +797,19 @@ func atacar_centro_animado(u: Unidad) -> void:
 func _texto_info(u: Unidad, completo := false) -> String:
 	var d := u.datos()
 	var rango := str(d["rango_min"]) if d["rango_min"] == d["rango_max"] else "%d-%d" % [d["rango_min"], d["rango_max"]]
-	var defensa: int = reglas.nivel_defensa(u, u.celda)
+	var terreno: int = reglas.nivel_defensa(u, u.celda)
 	var texto := "%s  ♥%d/%d\n" % [u.nombre_con_rango(), u.vida, d["vida_max"]]
-	texto += "Mov %d · Alcance %s · Defensa %s" % [u.movimiento(), rango, "★".repeat(defensa) if defensa > 0 else "—"]
+	texto += "Atq %d · Def %d%s · Mov %d · Alc %s" % [d["ataque"], d["defensa"], ("+%d" % terreno) if terreno > 0 else "", u.movimiento(), rango]
 	if u.equipo == equipo_actual:
 		var peligro: int = calcular_peligro(u.equipo).get(u.celda, 0)
 		if peligro > 0:
 			texto += " · ⚠%d" % peligro
 	if completo:
 		var fuerza := int(100.0 * u.vida / d["vida_max"] * (1.0 + Reglas.BONO_RANGO * u.rango))
-		texto += "\nFuerza %d%% · Crítico %d%%" % [fuerza, int(reglas.prob_critico(u) * 100)]
-		texto += "\nFuerte contra: %s\nDébil contra: %s" % [Datos.nombres(Datos.gana_a(u.tipo)), Datos.nombres(Datos.pierde_contra(u.tipo))]
+		texto += "\nFuerza %d%% · %s" % [fuerza, texto_habilidades(d)]
+		if u.ardiendo > 0:
+			texto += " · Ardiendo (%d)" % u.ardiendo
+		texto += "\nFuerte contra: %s\nDébil contra: %s" % [Datos.nombres(Datos.gana_a(u.tipo, u.edad), u.edad), Datos.nombres(Datos.pierde_contra(u.tipo, u.edad), u.edad)]
 		if u.equipo != equipo_actual:
 			texto += "\nNaranja: se mueve · Rojo: ataca"
 	return texto
@@ -1401,8 +1427,13 @@ func _embestida(atacante: Unidad, objetivo: Unidad) -> void:
 	atacante.mirar_hacia(objetivo.position - atacante.position)
 	if is_instance_valid(objetivo):
 		objetivo.mirar_hacia(atacante.position - objetivo.position)
-	atacante.reproducir("attack")
 	var clase := tipo_de_ataque(atacante)
+	# Cuerpo a cuerpo débil: pegado al enemigo, el arquero saca el cuchillo (el ballestero, el hacha)
+	if atacante.tiene("cuerpo_debil") and is_instance_valid(objetivo) and mapa.distancia(atacante.celda, objetivo.celda) == 1:
+		clase = "espada"
+		atacante.reproducir("melee")
+	else:
+		atacante.reproducir("attack")
 	if clase == "espada":
 		if atacante.tipo == "dragon":
 			Sonido.reproducir("rugido", -3.0)   # el dragón joven ruge y muerde
@@ -1860,25 +1891,21 @@ func _menu_habilidades() -> void:
 
 ## Ficha de una unidad en la tienda: para decidir si vale la pena comprarla.
 func _detalle_unidad(tipo: String) -> void:
-	var d: Dictionary = Datos.UNIDADES[tipo]
+	var edad_t: int = reglas.edad[equipo_actual]
+	var d: Dictionary = Datos.ficha(tipo, edad_t)
 	var rango := str(d["rango_min"]) if d["rango_min"] == d["rango_max"] else "%d-%d" % [d["rango_min"], d["rango_max"]]
 	var opciones: Array = [
 		["%s  ·  %d oro" % [_nombre_tienda(tipo), reglas.precio_de(tipo, equipo_actual)], null],
-		["De la %s: pega x%.1f y recibe x%.2f" % [Datos.EDADES[reglas.edad[equipo_actual] - 1]["nombre"], Datos.TIER_DANO[reglas.edad[equipo_actual] - 1], Datos.TIER_RECIBIDO[reglas.edad[equipo_actual] - 1]], null],
-		["♥%d · Mov %d · Alcance %s%s" % [d["vida_max"], d["movimiento"], rango, " · Vuela" if d.get("aerea", false) else ""], null],
-		["Fuerte contra: " + Datos.nombres(Datos.gana_a(tipo)), null],
-		["Débil contra: " + Datos.nombres(Datos.pierde_contra(tipo)), null],
-		["Daño a cada unidad (con crítico %d%%):" % int(Reglas.PROB_CRITICO * 100), null],
 	]
-	var linea := []
-	for t in Datos.UNIDADES:
-		var base: int = Datos.dano_base(tipo, t)
-		var dano := int(round(base / 10.0))
-		var texto := "%s —" % _nombre_tienda(t) if base == 0 else "%s %d (%d)" % [_nombre_tienda(t), dano, int(ceil(dano * Reglas.MULT_CRITICO))]
-		linea.append(texto)
-		if linea.size() == 2:
-			opciones.append(["   " + "  ·  ".join(linea), null])
-			linea = []
+	if d["ataque"] > 0:
+		opciones.append(["♥%d · Atq %d · Def %d · Mov %d · Alcance %s" % [d["vida_max"], d["ataque"], d["defensa"], d["movimiento"], rango], null])
+	else:
+		opciones.append(["♥%d · Def %d · No ataca" % [d["vida_max"], d["defensa"]], null])
+	for h in d["habilidades"]:
+		opciones.append(["%s: %s" % Datos.HABILIDADES_UNIDAD[h], null])
+	if d["ataque"] > 0:
+		opciones.append(["Fuerte contra: " + Datos.nombres(Datos.gana_a(tipo, edad_t), edad_t), null])
+		opciones.append(["Débil contra: " + Datos.nombres(Datos.pierde_contra(tipo, edad_t), edad_t), null])
 	if tipo == "maravilla":
 		opciones.append(["Si resiste %d turnos, ganas. Se construye cerca del centro del mapa (en tu mitad)." % Datos.TURNOS_MARAVILLA, null])
 	elif tipo == "muro":
@@ -2452,6 +2479,24 @@ func terminar_turno() -> void:
 		reglas.marcar_lista(unidad_menu)
 	_cerrar_menu()
 	deseleccionar()
+	# Torres automáticas: las que no dispararon, disparan solas antes de pasar el turno.
+	var disparos: Array = reglas.disparos_automaticos(equipo_actual)
+	if not disparos.is_empty():
+		estado = Estado.MOVIENDO
+		hud.bloquear_botones(true)
+		for par in disparos:
+			if juego_terminado:
+				return
+			var torre: Unidad = par[0]
+			var blanco: Unidad = par[1]
+			if is_instance_valid(torre) and is_instance_valid(blanco) and reglas.puede_atacar(torre, blanco):
+				if not modo_prueba and mapa.se_ve(torre.celda):
+					await enfocar(blanco)
+				await ejecutar_ataque(torre, blanco)
+		estado = Estado.LIBRE
+		hud.bloquear_botones(turno_ia)
+		if juego_terminado:
+			return
 	equipo_actual = "rojo" if equipo_actual == "azul" else "azul"
 	if equipo_actual == "azul":
 		numero_turno += 1

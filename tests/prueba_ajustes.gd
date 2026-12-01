@@ -74,7 +74,7 @@ func _initialize() -> void:
 	main._detalle_unidad("arquero")
 	t = " ".join(textos_menu())
 	revisar("Fuerte contra" in t and "Dragón" in t and "Débil contra" in t, "la ficha dice contra quién es fuerte y débil")
-	revisar("Dragón ancestral 12 (18)" in t, "muestra el daño y el crítico contra cada unidad")
+	revisar("Atq" in t and "Alcance:" in t, "muestra ataque, defensa y qué hace cada habilidad")
 	revisar(mapa.unidades_de("azul").size() == 2, "ver la ficha no compra nada")
 	main._detalle_habilidad("cataclismo")
 	t = " ".join(textos_menu())
@@ -91,7 +91,7 @@ func _initialize() -> void:
 	main.tocar_celda(Vector2i(6, 2))
 	revisar(main.estado == main.Estado.APUNTAR and main._celda_prevista == Vector2i(6, 2), "primer toque: muestra el área")
 	revisar(main.resaltado.celdas.size() == 7 and main.resaltado.etiquetas.has(e1.celda), "se ven las 7 casillas y el daño sobre el enemigo")
-	revisar(e1.vida == 10 and reglas.creditos["azul"] == 20000, "todavía no se lanza ni se cobra")
+	revisar(e1.vida == e1.datos()["vida_max"] and reglas.creditos["azul"] == 20000, "todavía no se lanza ni se cobra")
 	main.tocar_celda(Vector2i(6, 3))
 	revisar(main._celda_prevista == Vector2i(6, 3), "tocar otra casilla mueve el área")
 	main.tocar_celda(Vector2i(6, 3))
@@ -99,7 +99,7 @@ func _initialize() -> void:
 	while (main.estado == main.Estado.MOVIENDO or reglas.creditos["azul"] == 20000) and espera < 600:
 		espera += 1
 		await process_frame
-	revisar(e1.vida == 7, "segundo toque en la misma casilla: lanza el lluvia de meteoros")
+	revisar(e1.vida == e1.datos()["vida_max"] - 3, "segundo toque en la misma casilla: lanza el lluvia de meteoros")
 
 	print("Defensa en edificios propios")
 	await preparar(["H.c.....h", "F.c.....f", "........."])
