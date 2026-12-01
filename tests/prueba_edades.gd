@@ -47,7 +47,7 @@ func _initialize() -> void:
 	await preparar(["H.......h", "F.......f", "........."])
 	reglas.creditos["azul"] = 30000
 	revisar(reglas.edad["azul"] == 1, "se empieza en la Edad I")
-	revisar(reglas.motivo_no_compra("catapulta", "azul") != "" and reglas.motivo_no_compra("dragon", "azul") != "", "catapulta y grifo bloqueados en la Edad I")
+	revisar(reglas.motivo_no_compra("catapulta", "azul") != "" and reglas.motivo_no_compra("dragon", "azul") != "", "catapulta e hipogrifo bloqueados en la Edad I")
 	revisar(reglas.motivo_no_compra("infanteria", "azul") == "", "el caballero se puede comprar")
 	revisar(not reglas.puede_pagar_habilidad("meteoros", "azul") and not reglas.puede_pagar_habilidad("cataclismo", "azul"), "sin lluvia de meteoros ni bomba en la Edad I")
 	revisar(not reglas.usar_meteoros("azul", Vector2i(5, 1)), "usar lluvia de meteoros en la Edad I falla")
@@ -59,7 +59,7 @@ func _initialize() -> void:
 	revisar(reglas.mejorar_centro("azul") and reglas.edad["azul"] == 2, "sube a la Edad II")
 	revisar(reglas.creditos["azul"] == 20000 - Datos.COSTO_EDAD[2], "cuesta $%d" % Datos.COSTO_EDAD[2])
 	revisar(reglas.motivo_no_compra("catapulta", "azul") == "", "la catapulta se desbloquea en la Edad II")
-	revisar(reglas.motivo_no_compra("dragon", "azul") == "", "el grifo se desbloquea en la Edad II")
+	revisar(reglas.motivo_no_compra("dragon", "azul") == "", "el hipogrifo se desbloquea en la Edad II")
 	revisar(reglas.edad["rojo"] == 1, "el otro equipo no cambia")
 
 	print("Edad II: Fuego de asedio y Lluvia de meteoros")
@@ -114,7 +114,7 @@ func _initialize() -> void:
 	var p1 := reglas.precio_de("infanteria", "azul")
 	reglas.edad["azul"] = 3
 	revisar(reglas.precio_de("infanteria", "azul") > p1 * 2 - 100, "una unidad de la Edad III cuesta el doble")
-	revisar(Datos.nombre_unidad("dragon", 2) == "Grifo" and Datos.nombre_unidad("dragon", 3) == "Dragón ancestral", "la unidad voladora es Grifo y luego Dragón ancestral")
+	revisar(Datos.nombre_unidad("dragon", 2) == "Hipogrifo" and Datos.nombre_unidad("dragon", 3) == "Dragón ancestral", "la unidad voladora es Hipogrifo y luego Dragón ancestral")
 	reglas.edad["azul"] = 1
 	var viejo := mapa.crear_unidad("infanteria", "azul", Vector2i(2, 1))
 	var medio := mapa.crear_unidad("infanteria", "azul", Vector2i(3, 1))

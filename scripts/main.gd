@@ -611,6 +611,8 @@ func seleccionar(u: Unidad) -> void:
 	hud.mostrar_info(_texto_info(u), _en_pantalla(u.celda).x < get_viewport_rect().size.x / 2.0)
 	estado = Estado.SELECCIONADA
 	Sonido.reproducir("seleccion", -4.0)
+	if u.tipo == "dragon" and u.edad == 2 and u.equipo == equipo_actual:
+		Sonido.reproducir("resoplido", -6.0)   # el hipogrifo resopla al elegirlo
 	evento.emit("seleccion", u)
 
 
@@ -1120,11 +1122,13 @@ func _caer_meteoro(destino: Vector2, radio: float) -> void:
 	var m := Espectaculo.meteoro(radio)
 	m.z_index = 26
 	var inicio := destino + Vector2(260, -520) * (1.0 + randf() * 0.2)
+	m.rotation = (destino - inicio).angle()
 	if radio > 10.0:
 		Sonido.reproducir("meteoro", -4.0)
 	await _volar(m, inicio, destino, 0.55, 0.0, false)
 	m.queue_free()
 	Efectos.explosion(mapa, destino, radio / 5.0)
+	Espectaculo.estallido(mapa, destino, radio / 10.0)
 	Efectos.onda(mapa, destino, radio * 4.0, Color(1, 0.6, 0.2), 0.5)
 	Espectaculo.crater(mapa, destino + Vector2(0, 6), radio * 1.5, 3.0)
 	if radio > 10.0:
@@ -1151,7 +1155,9 @@ func animar_cataclismo(centro: Vector2i) -> void:
 	meteoro.z_index = 26
 	Sonido.reproducir("meteoro")
 	if not modo_prueba:
-		await _volar(meteoro, pos + Vector2(380, -get_viewport_rect().size.y * 1.1), pos, 1.0, 0.0, false)
+		var inicio_m := pos + Vector2(380, -get_viewport_rect().size.y * 1.1)
+		meteoro.rotation = (pos - inicio_m).angle()
+		await _volar(meteoro, inicio_m, pos, 1.0, 0.0, false)
 	meteoro.queue_free()
 	_aclarar(sombra, 1.2)
 	# 3. ¡Boom! Destello blanco, temblor, ondas, explosiones y hongo de humo.
@@ -1300,41 +1306,66 @@ func animar_marcha(equipo: String) -> void:
 	await _esperar(0.3)
 
 
-## Ojo del halcón: cartel, un halcón cruza el cielo desde tu Centro Urbano y, a su paso,
-## se despeja la niebla (ves todo el mapa este turno).
+## Ojo del halcón: cartel, chillido y un águila enorme baja en picada desde el cielo, pasa rasante
+## sobre el campo batiendo las alas (con su sombra en el suelo) y se va subiendo. A su paso
+## se levantan ondas doradas: la niebla se despeja y ves todo el mapa este turno.
 func animar_halcon(equipo: String) -> void:
 	await _anunciar("OJO DEL HALCÓN", Color(0.95, 0.85, 0.55), "Un halcón vigila todo el mapa este turno", equipo)
-	Sonido.reproducir("flecha", -2.0)
+	if modo_prueba:
+		return
+	Sonido.reproducir("aguila")
 	var vista := _vista_mundo()
-	var centro := camara.get_screen_center_position()
-	var y0 := centro.y + 10.0
-	var desde := Vector2(vista.position.x + 150, y0 + 40)
-	var hasta := Vector2(vista.end.x - 150, y0 - 60)
-	if equipo != "azul":
-		var tmp := desde
-		desde = hasta
-		hasta = tmp
-	var halcon := Espectaculo.halcon()
-	halcon.z_index = 26
-	halcon.scale = (Vector2(-1, 1) if hasta.x < desde.x else Vector2.ONE) * 1.8
-	if not modo_prueba:
-		# su sombra en el suelo
-		var sombra := Espectaculo.halcon(Color(0, 0, 0, 0.25))
-		sombra.z_index = 4
-		sombra.scale = halcon.scale * Vector2(1, 0.5) * 0.8
-		mapa.add_child(sombra)
-		var tw_s := sombra.create_tween()
-		tw_s.tween_method(func(k: float): sombra.position = desde.lerp(hasta, k) + Vector2(20, 70), 0.0, 1.0, 1.6)
-		tw_s.tween_callback(sombra.queue_free)
-		# las plumas que va dejando
-		var plumas := Espectaculo.estela(Color(0.85, 0.75, 0.55), 0.8, 20, 0.8)
-		plumas.gravity = Vector2(0, 40)
-		halcon.add_child(plumas)
-		await _volar(halcon, desde, hasta, 1.6, 50.0, false)
-		Sonido.reproducir("seleccion", -4.0)
-		Efectos.onda(mapa, hasta, 200.0, Color(1, 0.95, 0.7), 0.8)
-	halcon.queue_free()
-	await _esperar(0.2)
+	var luz := _oscurecer(0.18, 0.4, Color(1.0, 0.85, 0.45))
+	var lado := 1.0 if equipo == "azul" else -1.0
+	var c := vista.get_center()
+	# picada desde arriba (cerca de la cámara, grande) y salida subiendo por el otro lado
+	var p0 := Vector2(c.x - lado * (vista.size.x * 0.5 + 60), vista.position.y - 60)
+	var p1 := Vector2(c.x - lado * vista.size.x * 0.15, c.y + vista.size.y * 0.75)
+	var p2 := Vector2(c.x + lado * (vista.size.x * 0.5 + 160), vista.position.y - 40)
+	var curva := func(k: float) -> Vector2:
+		return p0.lerp(p1, k).lerp(p1.lerp(p2, k), k)
+	var aguila := Espectaculo.aguila()
+	aguila.z_index = 30
+	mapa.add_child(aguila)
+	var sombra := Espectaculo.aguila(true)
+	sombra.z_index = 6
+	mapa.add_child(sombra)
+	var plumas := Espectaculo.estela(Color(0.95, 0.85, 0.6), 0.9, 30, 0.9)
+	plumas.gravity = Vector2(0, 50)
+	plumas.local_coords = false
+	aguila.add_child(plumas)
+	var duracion := 2.4
+	var ondas := [0.3, 0.5, 0.7]
+	var tw := aguila.create_tween()
+	tw.tween_method(func(t: float):
+		var k := 1.0 - pow(1.0 - t, 1.5)   # baja rápido en picada y se va planeando
+		var pos: Vector2 = curva.call(k)
+		var dir: Vector2 = curva.call(minf(k + 0.01, 1.0)) - curva.call(maxf(k - 0.01, 0.0))
+		# más grande arriba (cerca de la cámara) y más chica al pasar rasante
+		var cerca := 1.0 - sin(clampf(k, 0.0, 1.0) * PI) * 0.55
+		var tam := 1.55 * cerca
+		aguila.position = pos
+		aguila.scale = Vector2(tam * signf(dir.x if dir.x != 0.0 else 1.0), tam)
+		aguila.rotation = (dir * signf(dir.x if dir.x != 0.0 else 1.0)).angle() * 0.6
+		# la sombra va por el suelo, más nítida cuanto más baja vuela
+		sombra.position = Vector2(pos.x + 30, lerpf(c.y + 60, pos.y + 90, 0.35))
+		sombra.scale = aguila.scale * Vector2(0.9, 0.45)
+		sombra.rotation = aguila.rotation * 0.5
+		sombra.modulate.a = 0.35 * (1.0 - cerca + 0.3)
+		while not ondas.is_empty() and k >= ondas[0]:
+			ondas.pop_front()
+			Efectos.onda(mapa, Vector2(pos.x, c.y + randf_range(-40, 40)), vista.size.x * 0.45, Color(1, 0.92, 0.6), 1.0)
+		, 0.0, 1.0, duracion)
+	get_tree().create_timer(duracion * 0.45).timeout.connect(func():
+		Sonido.reproducir("aguila", -7.0)
+		Espectaculo.destello(self, Color(1, 0.95, 0.75, 0.45), 0.4))
+	await tw.finished
+	Sonido.reproducir("seleccion", -4.0)
+	Efectos.onda(mapa, c, vista.size.x * 0.7, Color(1, 0.95, 0.7), 0.9)
+	aguila.queue_free()
+	sombra.queue_free()
+	_aclarar(luz, 0.5)
+	await _esperar(0.3)
 
 
 # ---------------------------------------------------------------- combate
@@ -1364,7 +1395,20 @@ func _embestida(atacante: Unidad, objetivo: Unidad) -> void:
 		await get_tree().create_timer(0.3 * espera).timeout
 		if is_instance_valid(objetivo) and not modo_prueba:
 			_corte(objetivo)
+			# si el otro también pelea con espada, las hojas chocan
+			if tipo_de_ataque(objetivo) == "espada":
+				Sonido.reproducir("choque", -5.0)
 		await get_tree().create_timer(0.08 * espera).timeout
+	elif clase == "coz":
+		# el hipogrifo se encabrita relinchando y descarga los cascos
+		Sonido.reproducir("relincho", -2.0)
+		await get_tree().create_timer(0.5 * espera).timeout
+		if is_instance_valid(objetivo) and not modo_prueba:
+			Sonido.reproducir("critico", -3.0)
+			Efectos.chispas(mapa, objetivo.position + Vector2(0, -14), 18, 2.0, Color(1, 0.95, 0.75))
+			Efectos.onda(mapa, objetivo.position, 30.0, Color(1, 1, 0.85), 0.35)
+			sacudir_camara(2.5, 4)
+		await get_tree().create_timer(0.1 * espera).timeout
 	else:
 		await get_tree().create_timer(0.25 * espera).timeout
 		if not is_instance_valid(objetivo):
@@ -1386,7 +1430,7 @@ static func tipo_de_ataque(u: Unidad) -> String:
 		"catapulta":
 			return "roca_fuego" if u.edad >= 3 else "roca"
 		"dragon":
-			return "aliento" if u.edad >= 3 else "espada"   # el grifo ataca con la espada del jinete
+			return ["espada", "coz", "aliento"][clampi(u.edad, 1, 3) - 1]   # el hipogrifo patea con los cascos
 	return "espada"
 
 
@@ -1428,9 +1472,10 @@ func _lanzar_proyectil(atacante: Unidad, objetivo: Unidad, clase := "flecha") ->
 			f.z_index = 21
 			await _volar(f, desde, hasta, 0.32 + distancia / 1400.0, 22.0 + distancia * 0.18)
 			f.queue_free()
+			Sonido.reproducir("flecha", -3.0)
 		"virote":
-			Sonido.reproducir("disparo", -2.0)
-			var v := Espectaculo.flecha(15.0, Color(0.25, 0.2, 0.18), Color(0.7, 0.72, 0.78), Color(0.6, 0.1, 0.1))
+			Sonido.reproducir("ballesta", -2.0)
+			var v := Espectaculo.flecha(15.0, "virote")
 			v.z_index = 21
 			var raya := Line2D.new()
 			raya.width = 1.5
@@ -1444,6 +1489,7 @@ func _lanzar_proyectil(atacante: Unidad, objetivo: Unidad, clase := "flecha") ->
 			tw_r.tween_callback(raya.queue_free)
 			await _volar(v, desde, hasta, 0.18, 3.0)
 			v.queue_free()
+			Sonido.reproducir("flecha", -3.0)
 		"fuego_mago", "arcano":
 			var fuego := clase == "fuego_mago"
 			Sonido.reproducir("fuego", -1.0)
@@ -1460,6 +1506,7 @@ func _lanzar_proyectil(atacante: Unidad, objetivo: Unidad, clase := "flecha") ->
 			o.queue_free()
 			if fuego:
 				Efectos.explosion(mapa, hasta, 1.8)
+				Espectaculo.estallido(mapa, hasta + Vector2(0, 10), 0.6)
 				Efectos.onda(mapa, hasta, 40.0, Color(1, 0.6, 0.2), 0.4)
 				Sonido.reproducir("explosion", -6.0)
 			else:
@@ -1486,6 +1533,7 @@ func _lanzar_proyectil(atacante: Unidad, objetivo: Unidad, clase := "flecha") ->
 				get_tree().create_timer(0.7).timeout.connect(estela_r.queue_free)
 			r.queue_free()
 			Efectos.explosion(mapa, hasta, 1.5 if clase == "roca_fuego" else 0.8)
+			Espectaculo.estallido(mapa, hasta + Vector2(0, 10), 0.9 if clase == "roca_fuego" else 0.6)
 			Sonido.reproducir("explosion", -5.0)
 			Espectaculo.crater(mapa, objetivo.position, 12.0, 1.2)
 			sacudir_camara(2.0)
@@ -1739,7 +1787,7 @@ func _mejorar_centro() -> void:
 	_cerrar_menu()
 
 
-## Nombre de una unidad en la edad actual del equipo (Grifo en la Imperial, Dragón ancestral en la Arcana).
+## Nombre de una unidad en la edad actual del equipo (Hipogrifo en la Imperial, Dragón ancestral en la Arcana).
 func _nombre_tienda(tipo: String) -> String:
 	return Datos.nombre_unidad(tipo, reglas.edad[equipo_actual])
 
@@ -2224,7 +2272,7 @@ func _animar_asedio(objetivo: Unidad) -> void:
 func animar_flechas(centro: Vector2i, equipo := "") -> void:
 	if equipo == "":
 		equipo = equipo_actual
-	await _anunciar("¡LLUVIA DE FLECHAS!", Color(1, 0.85, 0.4), "¡Arqueros, disparen!", equipo)
+	await _anunciar("¡LLUVIA DE FLECHAS!", Color(1, 0.6, 0.2), "¡Fuego! ¡Arqueros, disparen!", equipo)
 	var destino_pos := mapa.celda_a_pos(centro)
 	var centro_urbano := mapa.buscar_edificio("centro", equipo)
 	var desde_castillo := mapa.en_mapa(centro_urbano) and mapa.se_ve(centro_urbano)
@@ -2238,7 +2286,7 @@ func animar_flechas(centro: Vector2i, equipo := "") -> void:
 		# 1. La andanada sale del castillo hacia el cielo.
 		if not modo_prueba:
 			for i in 34:
-				var f := Espectaculo.flecha(16.0)
+				var f := Espectaculo.flecha(16.0, "flecha", true)
 				f.z_index = 25
 				var ini := origen + Vector2(randf_range(-26, 26), randf_range(-10, 12))
 				var fin := ini + Vector2(-lado * randf_range(90, 200), -480)
@@ -2263,11 +2311,10 @@ func animar_flechas(centro: Vector2i, equipo := "") -> void:
 			for i in 36:
 				var c: Vector2i = area[randi() % area.size()]
 				var destino := mapa.celda_a_pos(c) + Vector2(randf_range(-20, 20), randf_range(-11, 11))
-				var f := Espectaculo.flecha(17.0)
+				var f := Espectaculo.flecha(17.0, "flecha", true)
 				f.z_index = 25
 				var inicio := destino - direccion * randf_range(520, 640)
 				get_tree().create_timer(randf() * 0.35).timeout.connect(_caer_flecha.bind(f, inicio, destino))
-		Sonido.reproducir("flecha", -4.0)
 		await _esperar(0.33)
 		sacudir_camara(1.5, 4)
 	await _esperar(0.6)
@@ -2281,8 +2328,14 @@ func _caer_flecha(f: Node2D, inicio: Vector2, destino: Vector2) -> void:
 	# queda clavada (más corta, como si entrara en la tierra) y se desvanece
 	f.scale = Vector2(0.7, 1.0)
 	f.z_index = 8
+	# se apaga la punta y queda ardiendo en el suelo
+	for hijo in f.get_children():
+		if hijo is Espectaculo.Animado:
+			hijo.queue_free()
+	if randf() < 0.45:
+		Espectaculo.llamita(mapa, destino, randf_range(1.0, 1.8))
 	if randf() < 0.3:
-		Efectos.chispas(mapa, destino, 3, 0.8, Color(0.75, 0.65, 0.45))
+		Efectos.chispas(mapa, destino, 4, 0.8, Color(1, 0.6, 0.2))
 	var tw := f.create_tween()
 	tw.tween_interval(1.4)
 	tw.tween_property(f, "modulate:a", 0.0, 0.5)

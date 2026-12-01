@@ -97,7 +97,7 @@ const UNIDADES := {
 	},
 	"arquero": {
 		"nombre": "Arquero", "precio": 2000, "vida_max": 10, "movimiento": 3,
-		"rango_min": 1, "rango_max": 1, "vision": 2,
+		"rango_min": 1, "rango_max": 2, "vision": 2,
 		"costo_terreno": TERRESTRE,
 	},
 	"torre": {
@@ -199,7 +199,7 @@ const NOMBRES_POR_EDAD := {
 	"caballeria": ["Jinete", "Caballería pesada", "Caballería real"],
 	"catapulta": ["Catapulta", "Catapulta", "Catapulta de fuego"],
 	"arquero": ["Arquero", "Ballestero", "Mago"],
-	"dragon": ["Dragón joven", "Grifo", "Dragón ancestral"],
+	"dragon": ["Dragón joven", "Hipogrifo", "Dragón ancestral"],
 	"torre": ["Torre", "Torre", "Torre arcana"],
 	"muro": ["Empalizada", "Muro de piedra", "Muralla arcana"],
 	"maravilla": ["Maravilla", "Maravilla", "Maravilla"],

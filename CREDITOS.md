@@ -9,7 +9,7 @@ Las imágenes de la carpeta `arte/` son renders (hechos con Godot) de modelos 3D
 | Armas de los personajes (KayKit Adventurers) | KayKit | CC0 |
 | Reliquias (cáliz y altar) y postes de piedra de los muros (KayKit Dungeon Pack) | KayKit | CC0 |
 | Animaciones de los personajes (Character Animations) | KayKit | CC0 |
-| Vikingo, caballero, caballero dorado, arquera, ballestero y mago (Modular/Characters pack), dragón y caballo (Animated Monster Pack, Farm Animals), águila del grifo (Animal Pack Vol.2) | [Quaternius](https://quaternius.com) | CC0 |
+| Vikingo, caballero, caballero dorado, arquera, ballestero y mago (Modular/Characters pack), dragón y caballo (Animated Monster Pack, Farm Animals), alas del hipogrifo y águila del Ojo del halcón (Animal Pack Vol.2), flechas y virotes (KayKit Adventurers) | [Quaternius](https://quaternius.com) | CC0 |
 | Catapulta (Castle Kit) | [Kenney](https://kenney.nl) | CC0 |
 | Centro Urbano en 3 fases y muros (Ultimate Fantasy RTS) | [Quaternius](https://quaternius.com) | CC0 |
 
@@ -30,12 +30,25 @@ Las licencias de las fuentes están en `ui/fuentes/`.
 Todos bajo [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/); el crédito no es obligatorio.
 Recortados, nivelados y pasados a OGG con `herramientas/preparar_sonidos.py`.
 
-- **Kenney** — [Impact Sounds](https://kenney.nl/assets/impact-sounds) (pasos, golpes, críticos, botones, flechas, tambores), [RPG Audio](https://kenney.nl/assets/rpg-audio) (espadas, monedas, selección, arco) y [Music Jingles](https://kenney.nl/assets/music-jingles) (turno, captura, victoria y derrota).
+- **Kenney** — [Impact Sounds](https://kenney.nl/assets/impact-sounds) (pasos, golpes, críticos, botones, flechas clavadas, tambores), [RPG Audio](https://kenney.nl/assets/rpg-audio) (monedas, selección) y [Music Jingles](https://kenney.nl/assets/music-jingles) (turno, captura, victoria y derrota).
 - **John Carroll** — [Warrior Voice Pack](https://johncarroll.itch.io/warrior-voice-pack) (Grito de guerra).
 - **Eldritch Grim** — [War Horns](https://opengameart.org/content/war-horns) (cuerno de guerra).
 - **Combat Sound Effects Pack** — [OpenGameArt](https://opengameart.org/node/195932), compilación CC0 de:
   - Kenney — [Sci-fi Sounds](https://kenney.nl/assets/sci-fi-sounds) (explosiones, unidad destruida, Cataclismo).
   - lentikula — [Basic Spell Impacts](https://lentikula.itch.io/freecc0-basic-spell-impacts-sfx) (fuego, meteoros, rayos), [Druid Spell Impacts](https://lentikula.itch.io/druid-spell-impacts) (catapulta, Cataclismo) y [Healing Spell Impacts](https://lentikula.itch.io/healing-spell-impacts) (Curación y Bendición).
+
+- **Ben Jaszczak y Brian Nelson** — [Medieval sound effects: Weapon Textures](https://opengameart.org/node/146862) (arco, ballesta, flechas que pasan silbando, espadas) y Weapon on Weapon (choque de espadas).
+- **kaydinhamby** — [Eagle Cry](https://freesound.org/s/381200) (Ojo del halcón).
+- **craigsmith** — [Horse Whinnies](https://freesound.org/s/437100) y [Four Horse Snorts](https://freesound.org/s/437111) (hipogrifo).
+
+## Efectos visuales (CC0)
+
+| Qué | Autor | Licencia |
+|---|---|---|
+| Bola de fuego animada (meteoros y flechas de fuego), `arte/efectos/bola_fuego_*` | Cethiel ([Fireball Effect](https://opengameart.org/content/fireball-effect)) | CC0 |
+| Explosiones y humo (`explosion_*`, `humo_*`) | [Kenney](https://kenney.nl/assets/smoke-particles) — Smoke Particles | CC0 |
+| Llamas de las flechas clavadas (`fire1`) | [Kenney](https://kenney.nl/assets/particle-pack) — Particle Pack | CC0 |
+| Flecha, virote y águila (`flecha`, `virote`, `aguila_*`) | Renders de los modelos de KayKit y Quaternius de arriba | CC0 |
 
 Los cráteres (`arte/naturaleza/crater*.png`) se generaron con código para este juego.
 

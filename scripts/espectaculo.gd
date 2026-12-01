@@ -5,25 +5,114 @@ extends RefCounted
 ## Las animaciones completas (cuándo aparece cada cosa) están en main.gd.
 
 
-## Flecha (o virote, si es corta y oscura) que apunta hacia la derecha; se gira con "rotation".
-static func flecha(largo := 20.0, asta := Color(0.55, 0.36, 0.18), punta := Color(0.88, 0.88, 0.92),
-		plumas := Color(0.96, 0.96, 0.96)) -> Node2D:
+static var _texturas := {}
+
+
+## Imagen de arte/efectos/ (flechas, águila, bola de fuego, explosión, humo...).
+static func textura(nombre: String) -> Texture2D:
+	if not _texturas.has(nombre):
+		_texturas[nombre] = load("res://arte/efectos/%s.png" % nombre)
+	return _texturas[nombre]
+
+
+## Cuadros numerados de una animación: <prefijo>_0.png, <prefijo>_1.png...
+static func cuadros(prefijo: String) -> Array[Texture2D]:
+	var lista: Array[Texture2D] = []
+	var i := 0
+	while ResourceLoader.exists("res://arte/efectos/%s_%d.png" % [prefijo, i]):
+		lista.append(textura("%s_%d" % [prefijo, i]))
+		i += 1
+	return lista
+
+
+## Sprite que pasa sus cuadros solo. Si no se repite, se borra al terminar.
+class Animado extends Sprite2D:
+	var lista: Array[Texture2D] = []
+	var fps := 20.0
+	var repetir := true
+	var _t := 0.0
+
+	func _process(delta: float) -> void:
+		_t += delta
+		var i := int(_t * fps)
+		if i >= lista.size():
+			if not repetir:
+				queue_free()
+				return
+			i = i % lista.size()
+		texture = lista[i]
+
+
+static func animado(prefijo: String, fps := 20.0, repetir := true) -> Animado:
+	var a := Animado.new()
+	a.lista = cuadros(prefijo)
+	a.fps = fps
+	a.repetir = repetir
+	if not a.lista.is_empty():
+		a.texture = a.lista[0]
+	return a
+
+
+## Flecha (o virote) que apunta hacia la derecha; se gira con "rotation".
+## Es el modelo 3D de la flecha del KayKit visto de lado. Con fuego lleva la punta encendida.
+static func flecha(largo := 20.0, clase := "flecha", fuego := false) -> Node2D:
 	var n := Node2D.new()
-	var l := Line2D.new()
-	l.points = PackedVector2Array([Vector2(-largo / 2, 0), Vector2(largo / 2, 0)])
-	l.width = 2.2
-	l.default_color = asta
-	n.add_child(l)
-	var p := Polygon2D.new()
-	p.polygon = PackedVector2Array([Vector2(largo / 2 - 1, -3.5), Vector2(largo / 2 + 6, 0), Vector2(largo / 2 - 1, 3.5)])
-	p.color = punta
-	n.add_child(p)
-	for s in [-1.0, 1.0]:
-		var f := Polygon2D.new()
-		f.polygon = PackedVector2Array([Vector2(-largo / 2 + 5, 0), Vector2(-largo / 2 - 2, 4.0 * s), Vector2(-largo / 2, 0)])
-		f.color = plumas
-		n.add_child(f)
+	var s := Sprite2D.new()
+	s.texture = textura("virote" if clase == "virote" else "flecha")
+	s.scale = Vector2.ONE * (largo + 6.0) / s.texture.get_width()
+	n.add_child(s)
+	if fuego:
+		var llama := animado("bola_fuego", 24.0)
+		llama.scale = Vector2.ONE * largo / 95.0
+		llama.position = Vector2(largo * 0.38, 0)
+		llama.offset = Vector2(-44, 0)
+		var m := CanvasItemMaterial.new()
+		m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+		llama.material = m
+		n.add_child(llama)
 	return n
+
+
+## Llamita que arde un rato donde cayó una flecha de fuego y se apaga.
+static func llamita(padre: Node, pos: Vector2, dura := 1.4) -> void:
+	var f := Sprite2D.new()
+	f.texture = textura("fire1")
+	f.modulate = Color(1, 0.55, 0.15, 0.9)
+	f.position = pos + Vector2(0, -12)
+	f.scale = Vector2(0.2, 0.3)
+	f.z_index = 9
+	var m := CanvasItemMaterial.new()
+	m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	f.material = m
+	padre.add_child(f)
+	var tw := f.create_tween()
+	tw.tween_property(f, "scale", Vector2(0.26, 0.4), 0.25)
+	tw.tween_property(f, "scale", Vector2(0.14, 0.2), dura).set_trans(Tween.TRANS_SINE)
+	tw.parallel().tween_property(f, "modulate:a", 0.0, dura)
+	tw.tween_callback(f.queue_free)
+
+
+## Explosión dibujada (Kenney Smoke Particles) con una bocanada de humo que sube.
+static func estallido(padre: Node, pos: Vector2, tamano := 1.0, z := 22) -> void:
+	var e := animado("explosion", 18.0, false)
+	e.position = pos + Vector2(0, -10 * tamano)
+	e.scale = Vector2.ONE * 0.45 * tamano
+	e.rotation = randf() * TAU
+	e.z_index = z
+	padre.add_child(e)
+	var h := Sprite2D.new()
+	h.texture = textura("humo_%d" % (randi() % 4))
+	h.modulate = Color(0.35, 0.3, 0.28, 0.0)
+	h.position = pos + Vector2(0, -14 * tamano)
+	h.scale = Vector2.ONE * 0.5 * tamano
+	h.z_index = z - 1
+	padre.add_child(h)
+	var tw := h.create_tween()
+	tw.tween_property(h, "modulate:a", 0.75, 0.25)
+	tw.parallel().tween_property(h, "scale", Vector2.ONE * 0.9 * tamano, 1.4)
+	tw.parallel().tween_property(h, "position:y", h.position.y - 40 * tamano, 1.4)
+	tw.tween_property(h, "modulate:a", 0.0, 0.6)
+	tw.tween_callback(h.queue_free)
 
 
 ## Bola brillante que late (bola de fuego del mago, rayo arcano, meteoro encendido).
@@ -91,12 +180,19 @@ static func roca(radio := 6.0, color := Color(0.45, 0.4, 0.36)) -> Polygon2D:
 	return r
 
 
-## Meteoro: roca oscura envuelta en fuego, con estela de fuego y humo.
+## Meteoro: bola de fuego animada (Fireball Effect de Cethiel) que apunta a la derecha;
+## quien lo lanza lo gira hacia donde cae. Deja estela de fuego y humo.
 static func meteoro(radio := 12.0) -> Node2D:
 	var n := Node2D.new()
-	var fuego := orbe(Color(1, 0.45, 0.1), radio * 1.1, Color(1, 0.85, 0.4))
-	n.add_child(fuego)
-	n.add_child(roca(radio * 0.85, Color(0.3, 0.2, 0.17)))
+	var brillo := orbe(Color(1, 0.45, 0.1), radio * 0.9, Color(1, 0.85, 0.4))
+	n.add_child(brillo)
+	var bola := animado("bola_fuego", 24.0)
+	bola.offset = Vector2(-44, 0)
+	bola.scale = Vector2.ONE * radio / 22.0
+	var m := CanvasItemMaterial.new()
+	m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+	bola.material = m
+	n.add_child(bola)
 	var e := estela(Color(1, 0.4, 0.05), radio / 6.0, 70, 0.6)
 	n.add_child(e)
 	return n
@@ -185,34 +281,13 @@ static func circulo_magico(color := Color(0.45, 1, 0.55)) -> Circulo:
 	return c
 
 
-## Halcón que aletea (Ojo del halcón). Mira hacia la derecha.
-class Halcon extends Node2D:
-	var color := Color(0.45, 0.3, 0.18)
-
-	func _process(_delta: float) -> void:
-		queue_redraw()
-
-	func _draw() -> void:
-		var aleteo := sin(Time.get_ticks_msec() / 70.0)
-		var oscuro := color.darkened(0.3)
-		# alas (suben y bajan)
-		for lado in [-1.0, 1.0]:
-			var largo := 24.0 + 9.0 * aleteo
-			var ala := PackedVector2Array([Vector2(8, 0), Vector2(0, lado * largo * 0.7), Vector2(-6, lado * largo),
-				Vector2(-12, lado * largo * 0.85), Vector2(-10, 0)])
-			if lado < 0:
-				ala.reverse()
-			draw_colored_polygon(ala, oscuro if lado > 0 else color)
-		# cuerpo, cola y cabeza con pico
-		draw_colored_polygon(PackedVector2Array([Vector2(16, -2), Vector2(-14, -4), Vector2(-24, -8), Vector2(-24, 8), Vector2(-14, 4), Vector2(16, 3)]), color)
-		draw_circle(Vector2(17, 0), 5.0, color.lightened(0.35))
-		draw_colored_polygon(PackedVector2Array([Vector2(21, -2), Vector2(27, 1), Vector2(21, 2)]), Color(0.95, 0.75, 0.2) if color.a > 0.5 else color)
-
-
-static func halcon(color := Color(0.45, 0.3, 0.18)) -> Halcon:
-	var h := Halcon.new()
-	h.color = color
-	return h
+## Águila de verdad (modelo 3D renderizado) batiendo las alas; mira a la derecha.
+## Si "sombra" es true sale negra y transparente, para dibujar su sombra en el suelo.
+static func aguila(sombra := false) -> Animado:
+	var a := animado("aguila", 14.0)
+	if sombra:
+		a.modulate = Color(0, 0, 0, 0.3)
+	return a
 
 
 ## Corte de espada: media luna blanca que se dibuja y se desvanece.

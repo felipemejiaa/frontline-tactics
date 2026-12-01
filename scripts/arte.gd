@@ -16,7 +16,7 @@ const PERSONAJE_EDAD := {
 	"caballeria": ["jinete", "jinete2", "jinete3"],
 	"catapulta": ["catapulta", "catapulta", "catapulta2"],
 	"arquero": ["arquero", "ballestero", "mago"],
-	"dragon": ["dragon", "grifo", "dragon2"],
+	"dragon": ["dragon", "hipogrifo", "dragon2"],
 	"torre": ["torre", "torre", "torre3"],
 	"muro": ["muro", "muro2", "muro3"],
 	"maravilla": ["maravilla", "maravilla", "maravilla"],

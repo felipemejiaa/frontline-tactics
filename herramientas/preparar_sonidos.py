@@ -2,6 +2,7 @@
 
 Uso:
     python herramientas/preparar_sonidos.py <carpeta_combat> <carpeta_impact> <carpeta_rpg> <carpeta_jingles> <carpeta_voces> <war_horns.wav>
+        <carpeta_medieval> <carpeta_choques> <aguila.wav> <relinchos.wav> <resoplidos.wav>
 
   carpeta_combat: "Combat Sound Effects Pack" (OpenGameArt, 150gameeffectsounds.zip)
   carpeta_impact: Kenney Impact Sounds (kenney_impact-sounds.zip)
@@ -9,6 +10,12 @@ Uso:
   carpeta_jingles: Kenney Music Jingles (kenney_music-jingles.zip)
   carpeta_voces:  Warrior Voice Pack de John Carroll (Warrior_Voice_Pack.zip, CC0)
   war_horns.wav:  War Horns de Eldritch Grim (OpenGameArt, CC0)
+  carpeta_medieval: "Medieval sound effects - Weapon Textures" de Ben Jaszczak y Brian Nelson
+                  (OpenGameArt node 146862, CC0): arcos, flechas, espadas
+  carpeta_choques: "Medieval sound effects - Weapon on Weapon" de los mismos autores (CC0)
+  aguila.wav:     "Eagle Cry" de kaydinhamby (Freesound 381200, CC0)
+  relinchos.wav:  "G38-07-Horse Whinnies" de craigsmith (Freesound 437100, CC0)
+  resoplidos.wav: "G38-16-Four Horse Snorts" de craigsmith (Freesound 437111, CC0)
 
 Para cada efecto toma uno o varios archivos (variantes: el juego elige una al azar),
 los pasa a mono, quita los graves que el parlante del celular no puede dar (se distorsionan
@@ -36,6 +43,11 @@ R = "rpg"
 J = "jingles"
 V = "voces"
 H = "cuerno"
+M = "medieval"
+W = "choques"
+A = "aguila"
+RL = "relinchos"
+RS = "resoplidos"
 SELECCION = {
     # Interfaz
     "clic": ([(I, "Audio/impactWood_light_000.ogg", 0), (I, "Audio/impactWood_light_001.ogg", 0)], 0.06, 0.3),
@@ -44,7 +56,6 @@ SELECCION = {
     # Movimiento
     "paso": ([(I, f"Audio/footstep_grass_00{i}.ogg", 0) for i in range(5)], 0.07, 0.5),
     # Combate cuerpo a cuerpo
-    "espada": ([(R, "Audio/knifeSlice.ogg", 0), (R, "Audio/knifeSlice2.ogg", 0)], 0.11, 0.6),
     "golpe": ([(I, f"Audio/impactPlate_medium_00{i}.ogg", 0) for i in range(5)], 0.12, 0.6),
     "critico": ([(I, f"Audio/impactPlate_heavy_00{i}.ogg", 0) for i in range(5)], 0.15, 0.6),
     "destruccion": ([(C, "03_explosions_destruction/explosion_crunch_002_48kHz_16bit_1.26s_e0852ce0_s04.wav", 0)], 0.14, 1.0),
@@ -151,31 +162,131 @@ def fiu(dur, f0, f1, ancho=0.35, silbido=0.25, seed=0):
     return out * env
 
 
+def segmentos(x, umbral=0.08, pausa=0.12):
+    """Partes con sonido de una grabación con varias tomas: lista de (inicio, fin) en segundos."""
+    w = int(SR * 0.01)
+    e = np.sqrt(np.convolve(x ** 2, np.ones(w) / w, "same"))[::w]
+    on = e > e.max() * umbral
+    hueco = int(pausa / 0.01)
+    out, i = [], 0
+    while i < len(on):
+        if on[i]:
+            j = i
+            while j < len(on) and on[j:j + hueco].any():
+                j += 1
+            out.append((i * 0.01, j * 0.01))
+            i = j
+        else:
+            i += 1
+    return out
+
+
+def toma(x, n, antes=0.01, despues=0.08, umbral=0.08):
+    """La toma número n de una grabación con varias tomas."""
+    a, b = segmentos(x, umbral)[n]
+    return x[max(0, int((a - antes) * SR)):int((b + despues) * SR)]
+
+
+def recortar(x, desde, largo, entrada=0.004, salida=0.05):
+    x = x[int(desde * SR):int((desde + largo) * SR)].copy()
+    a, f = min(len(x), int(SR * entrada)), min(len(x), int(SR * salida))
+    x[:a] *= np.linspace(0, 1, a)
+    x[-f:] *= np.linspace(1, 0, f)
+    return x
+
+
+def eco(x, retrasos=((0.06, 0.3), (0.13, 0.2), (0.22, 0.12))):
+    out = np.concatenate([x, np.zeros(int(SR * 0.3))])
+    for r, v in retrasos:
+        i = int(SR * r)
+        out[i:i + len(x)] += x * v
+    return out
+
+
+def temblor(dur=0.28, f=170.0, seed=0):
+    """La varilla de la flecha que vibra después de clavarse (un "bzzz" corto que se apaga)."""
+    r = np.random.default_rng(seed)
+    t = np.arange(int(SR * dur)) / SR
+    x = np.sin(2 * np.pi * f * t) * (0.6 + 0.4 * np.sin(2 * np.pi * 38 * t)) + r.uniform(-0.15, 0.15, len(t))
+    return x * np.exp(-t * 14)
+
+
+def mezclas_nuevas(paquetes):
+    """Arco y flechas grabados de verdad, flechas de fuego, águila, hipogrifo y espadas."""
+    rng = np.random.default_rng(9)
+    def m(archivo, corte=110):
+        x = cargar(os.path.join(paquetes[M], archivo))
+        return sosfilt(butter(4, corte, "high", fs=SR, output="sos"), x)
+    def g(paq, archivo, desde=0.0, maximo=4.0, corte=90):
+        return limpiar(cargar(os.path.join(paquetes[paq], archivo)), desde, maximo, corte)
+    tiro = [recortar(m("English Longbow Shoot.wav"), 0.10, 0.55), recortar(m("English Longbow Shoot.wav"), 1.24, 0.55),
+            recortar(m("Scythian Recurve Shoot.wav"), 0.21, 0.5)]
+    paso = m("Scythian Recurve Arrow Pass.wav")
+    paso2 = m("Scythian Recurve Arrow Passby.wav")
+    pesada = m("Scythian Recurve Heavy Arrow Pass.wav")
+    # el silbido de la flecha que se aleja / que llega (hasta su punto más fuerte)
+    se_va = [recortar(paso, 1.1, 0.45, 0.01, 0.3), recortar(paso2, 3.58, 0.3, 0.01, 0.2), recortar(paso, 1.92, 0.5, 0.01, 0.35)]
+    llega = [recortar(paso, 0.8, 0.38, 0.12, 0.02), recortar(paso2, 3.3, 0.33, 0.12, 0.02), recortar(pesada, 2.6, 0.35, 0.12, 0.02)]
+    madera = [g(I, f"Audio/impactWood_medium_00{i}.ogg") for i in range(5)]
+    sordo = [g(I, f"Audio/impactSoft_medium_00{i}.ogg") for i in range(3)]
+    # Disparo: suelta la cuerda y la flecha sale cortando el aire.
+    for i in range(3):
+        x = mezclar(0.75, [(tiro[i], 0.0, 1.0), (se_va[i], 0.04, 0.8)])
+        guardar(f"disparo_{i + 1}", nivelar(x, 0.11))
+    # Flecha que llega silbando y se clava ("tunk" de madera, golpe sordo y la varilla vibrando).
+    for i in range(3):
+        n = len(llega[i]) / SR
+        x = mezclar(n + 0.45, [(llega[i], 0.0, 0.9), (madera[i], n - 0.01, 1.0), (sordo[i], n - 0.01, 0.7),
+                               (temblor(seed=i, f=150 + 25 * i), n + 0.02, 0.18)])
+        guardar(f"flecha_{i + 1}", nivelar(x, 0.12))
+    # Ballesta: el mecanismo suelta el virote.
+    x = m("Crossbow Shoot.wav")
+    a, b = segmentos(x, 0.1)[-1]
+    guardar("ballesta", nivelar(mezclar(0.7, [(recortar(x, a - 0.01, 0.45), 0.0, 1.0), (se_va[1], 0.03, 0.6)]), 0.11))
+    # Lluvia de flechas de fuego: se encienden, sale la andanada silbando, caen y arden.
+    capas = [(g(C, "04_magic_spells/Fire Spell Impact 1_s06.wav", 0, 0.9), 0.0, 0.55)]
+    for k in range(3):
+        capas.append((tiro[k], 0.25 + k * 0.05, 0.6))
+    for k in range(10):
+        s_ = [se_va, llega][k % 2][k % 3]
+        capas.append((tono(s_, rng.uniform(0.85, 1.2)), rng.uniform(0.3, 1.0), rng.uniform(0.3, 0.6)))
+    for k in range(12):
+        capas.append((madera[k % 5], rng.uniform(1.1, 1.8), rng.uniform(0.3, 0.7)))
+    capas.append((g(C, "04_magic_spells/Fire Spell Impact 2_s06.wav", 0, 1.5), 1.2, 0.5))
+    capas.append((g(C, "04_magic_spells/Fire Spell Impact 5_s06.wav", 0, 1.5), 1.45, 0.45))
+    x = mezclar(3.0, capas)
+    f = int(SR * 0.8)
+    x[-f:] *= np.linspace(1, 0, f)
+    guardar("lluvia_flechas", nivelar(x, 0.15))
+    # Águila (Ojo del halcón): el chillido con eco de montaña.
+    guardar("aguila", nivelar(eco(limpiar(cargar(paquetes[A]), 0, 2.2, 150)), 0.12))
+    # Hipogrifo: relinchos y un resoplido.
+    rel = cargar(paquetes[RL])
+    for i, (desde, largo) in enumerate([(18.2, 1.2), (20.4, 0.9), (2.72, 0.75)]):
+        x = sosfilt(butter(4, 140, "high", fs=SR, output="sos"), recortar(rel, desde, largo, 0.01, 0.15))
+        guardar(f"relincho_{i + 1}", nivelar(x, 0.12))
+    x = sosfilt(butter(4, 140, "high", fs=SR, output="sos"), cargar(paquetes[RS]))
+    guardar("resoplido", nivelar(recortar(x, 0.0, 1.5, 0.01, 0.3), 0.10))
+    # Espadas: el tajo en el aire y el choque de hojas.
+    for i, archivo in enumerate(["Sabre Swing.wav", "Katana Swing.wav", "Spear Swing.wav"]):
+        guardar(f"espada_{i + 1}", nivelar(toma(m(archivo), 0), 0.11))
+    for i, archivo in enumerate(["Sabre Norse Sword Blade on Blade.wav", "Spear Sabre Blade on Blade.wav",
+                                 "Axe Norse Sword Blade on Blade.wav"]):
+        x = cargar(os.path.join(paquetes[W], archivo))
+        x = sosfilt(butter(4, 120, "high", fs=SR, output="sos"), x)
+        y = toma(x, 0, despues=0.25)[:int(SR * 0.7)]
+        f = min(len(y), int(SR * 0.15))
+        y[-f:] *= np.linspace(1, 0, f)
+        guardar(f"choque_{i + 1}", nivelar(y, 0.12))
+
+
 def mezclas(paquetes):
     """Efectos armados con varias grabaciones."""
     rng = np.random.default_rng(5)
     def g(paq, archivo, desde=0.0, maximo=4.0, corte=90):
         return limpiar(cargar(os.path.join(paquetes[paq], archivo)), desde, maximo, corte)
-    silbidos = [g(R, "Audio/knifeSlice.ogg"), g(R, "Audio/knifeSlice2.ogg")]
     madera_l = [g(I, f"Audio/impactWood_light_00{i}.ogg") for i in range(5)]
     madera_m = [g(I, f"Audio/impactWood_medium_00{i}.ogg") for i in range(5)]
-    # Arco: la cuerda golpea y la flecha sale silbando ("fiu").
-    for i in range(2):
-        x = mezclar(0.55, [(madera_l[i], 0.0, 0.45), (fiu(0.32, 3400 - i * 300, 1100, seed=i), 0.02, 1.0),
-                           (tono(silbidos[i], 1.2), 0.03, 0.1)])
-        guardar(f"disparo_{i + 1}", nivelar(x, 0.11))
-    # Flecha que llega silbando y se clava.
-    for i in range(3):
-        x = mezclar(0.55, [(fiu(0.22, 3000 + i * 250, 1300, seed=10 + i), 0.0, 0.8), (madera_m[i], 0.17, 1.0)])
-        guardar(f"flecha_{i + 1}", nivelar(x, 0.11))
-    # Lluvia de flechas: muchos "fiu" que se cruzan y después muchos golpes.
-    capas = []
-    for i in range(16):
-        capas.append((fiu(rng.uniform(0.22, 0.4), rng.uniform(2600, 4200), rng.uniform(800, 1400), seed=20 + i),
-                      rng.uniform(0.0, 0.8), rng.uniform(0.35, 0.75)))
-    for i in range(14):
-        capas.append(((madera_m + madera_l)[i % 10], rng.uniform(0.6, 1.7), rng.uniform(0.35, 0.8)))
-    guardar("lluvia_flechas", nivelar(mezclar(2.0, capas), 0.15))
     # Brillo mágico (reliquia encontrada).
     guardar("coro_1", nivelar(g(C, "04_magic_spells/Healing Spell Impact 14_s08.wav", 0, 2.5), 0.11))
     guardar("coro_2", nivelar(g(C, "04_magic_spells/Healing Spell Impact 15_s08.wav", 0, 2.5), 0.11))
@@ -229,15 +340,17 @@ def mezclas(paquetes):
 
 
 def main():
-    if len(sys.argv) != 7:
+    if len(sys.argv) != 12:
         print(__doc__)
         sys.exit(1)
-    paquetes = {C: sys.argv[1], I: sys.argv[2], R: sys.argv[3], J: sys.argv[4], V: sys.argv[5], H: sys.argv[6]}
+    paquetes = {C: sys.argv[1], I: sys.argv[2], R: sys.argv[3], J: sys.argv[4], V: sys.argv[5], H: sys.argv[6],
+                M: sys.argv[7], W: sys.argv[8], A: sys.argv[9], RL: sys.argv[10], RS: sys.argv[11]}
     for nombre, (fuentes, rms, maximo) in SELECCION.items():
         for i, (paq, archivo, desde) in enumerate(fuentes):
             x = nivelar(limpiar(cargar(os.path.join(paquetes[paq], archivo)), desde, maximo), rms)
             guardar(nombre if len(fuentes) == 1 else f"{nombre}_{i + 1}", x)
     mezclas(paquetes)
+    mezclas_nuevas(paquetes)
     print("listo")
 
 
