@@ -52,7 +52,7 @@ var objetivo_previsto := Vector2i(-1, -1)
 var atacando_directo := false
 var menu: PanelContainer
 var caja_menu: VBoxContainer
-## Al apuntar una habilidad o una torreta: casillas válidas y qué hacer al tocar una.
+## Al apuntar una habilidad o una torre: casillas válidas y qué hacer al tocar una.
 var _celdas_apuntar: Array[Vector2i] = []
 var _al_apuntar: Callable
 ## Habilidades de área: función que da el área (celda -> daño) y la casilla en vista previa.
@@ -70,10 +70,17 @@ var _arrastrando := false
 var _inicio_toque := Vector2.ZERO
 var _tiempo_presion := 0.0
 var _presion_larga_hecha := false
+## Dedos que tocan la pantalla ahora (índice → posición), para el pellizco con dos dedos.
+var _dedos := {}
+var _pellizco_dist := 0.0
+var _pellizco_medio := Vector2.ZERO
 
 
 func _ready() -> void:
 	Sonido.iniciar()
+	Unidad.animar_pasos = not modo_prueba
+	if not modo_prueba:
+		Sonido.musica.call_deferred(true, "partida")
 	add_child(camara)
 	camara.make_current()
 	Ambiente.capa_de_color(self)
@@ -82,11 +89,13 @@ func _ready() -> void:
 	reglas.partida_terminada.connect(_on_partida_terminada)
 	reglas.creditos_cambiados.connect(func(_e, _c): _actualizar_hud())
 	reglas.unidad_atacada.connect(_mostrar_dano)
-	reglas.unidad_danada.connect(_mostrar_dano_bombardeo)
+	reglas.unidad_danada.connect(_mostrar_dano_meteoros)
 	reglas.unidad_curada.connect(_mostrar_curacion)
 	reglas.ciudad_capturada.connect(_celebrar_captura)
 	reglas.centro_danado.connect(_mostrar_dano_centro)
 	reglas.base_temporal_asignada.connect(_avisar_base_temporal)
+	reglas.reliquia_tomada.connect(_celebrar_reliquia)
+	reglas.reliquias_descubiertas.connect(_avisar_reliquia_encontrada)
 	hud.tienda_pedida.connect(_on_tienda)
 	hud.truco_dinero.connect(_alternar_dinero_infinito)
 	hud.guardar_y_salir_pedido.connect(_guardar_y_salir)
@@ -96,7 +105,7 @@ func _ready() -> void:
 	hud.nuevo_mapa_pedido.connect(nuevo_mapa)
 	reglas.unidad_atacada.connect(func(a, _o, _d, _c): if a.equipo == "azul": evento.emit("ataque", a))
 	reglas.unidad_atacada.connect(func(a, _o, _d, critico): if a.equipo == "azul" and critico: _logro("golpe_critico"))
-	reglas.habilidad_usada.connect(func(nombre, equipo): if equipo == "azul" and nombre == "nuclear": _logro("nuclear"))
+	reglas.habilidad_usada.connect(func(nombre, equipo): if equipo == "azul" and nombre == "cataclismo": _logro("cataclismo"))
 	reglas.ciudad_capturada.connect(func(_c, e): evento.emit("capturada", e))
 	if modo_prueba:
 		_cargar_mapa_de_prueba()
@@ -120,7 +129,7 @@ func _process(delta: float) -> void:
 			_toque_largo(_inicio_toque)
 	_revisar_fin_de_turno(delta)
 	if mapa.niebla_activa:
-		mapa.actualizar_vision("azul", reglas.radar_activo.has("azul"))
+		mapa.actualizar_vision("azul", reglas.halcon_activo.has("azul"))
 
 
 ## Genera un mapa aleatorio. Con semilla_fija >= 0 repite siempre el mismo mapa.
@@ -129,7 +138,7 @@ func nuevo_mapa(semilla_fija: int = -1) -> void:
 		return
 	deseleccionar()
 	semilla = semilla_fija if semilla_fija >= 0 else randi()
-	var generado := GeneradorMapa.new().generar(semilla)
+	var generado := GeneradorMapa.new().generar(semilla, Config.tamano_mapa)
 	if generado.is_empty():
 		_cargar_mapa_de_prueba()
 		return
@@ -147,11 +156,11 @@ func _cargar_mapa_de_prueba() -> void:
 	_guardable = false
 	mapa.cargar_desde_texto(GameMap.MAPA_PRUEBA)
 	mapa.crear_unidad("infanteria", "azul", Vector2i(2, 4))
-	mapa.crear_unidad("tanque", "azul", Vector2i(3, 2))
-	mapa.crear_unidad("artilleria", "azul", Vector2i(1, 6))
+	mapa.crear_unidad("caballeria", "azul", Vector2i(3, 2))
+	mapa.crear_unidad("catapulta", "azul", Vector2i(1, 6))
 	mapa.crear_unidad("infanteria", "rojo", Vector2i(13, 4))
-	mapa.crear_unidad("tanque", "rojo", Vector2i(12, 2))
-	mapa.crear_unidad("artilleria", "rojo", Vector2i(14, 6))
+	mapa.crear_unidad("caballeria", "rojo", Vector2i(12, 2))
+	mapa.crear_unidad("catapulta", "rojo", Vector2i(14, 6))
 	_empezar_partida()
 
 
@@ -166,16 +175,100 @@ func _empezar_partida() -> void:
 	ia.dificultad = Config.dificultad
 	reglas.multiplicador_ingreso = {"azul": 1.0, "rojo": Datos.DIFICULTADES[Config.dificultad]["ingreso"]}
 	reglas.iniciar(mapa)
+	_configurar_objetivos()
 	reglas.al_empezar_turno(equipo_actual)  # el azul cobra al empezar
 	mapa.niebla_activa = Config.niebla and not modo_prueba and tutorial == null
 	mapa.actualizar_vision("azul")
 	mapa.position = Vector2.ZERO
-	var cuartel := mapa.buscar_edificio("cuartel", "azul")
-	camara.position = _limitar_camara(mapa.celda_a_pos(cuartel) if mapa.en_mapa(cuartel) else Vector2.ZERO)
+	var centro_urbano := mapa.buscar_edificio("centro", "azul")
+	camara.position = _limitar_camara(mapa.celda_a_pos(centro_urbano) if mapa.en_mapa(centro_urbano) else Vector2.ZERO)
 	camara.reset_smoothing()
 	_actualizar_hud()
 	if not modo_prueba:
 		hud.mostrar_cartel("TU TURNO", Color(0.2, 0.45, 0.9))
+
+
+## Tregua y formas de ganar opcionales (Maravilla y Reliquias) según "Nueva partida".
+## El tutorial y las pruebas automáticas juegan sin ellas.
+func _configurar_objetivos() -> void:
+	var partida_normal := not modo_prueba and tutorial == null
+	reglas.turnos_tregua = Datos.TURNOS_TREGUA if partida_normal else 0
+	reglas.modo_maravilla = Config.maravilla and partida_normal
+	reglas.modo_reliquias = Config.reliquias and partida_normal
+	reglas.turno = numero_turno
+	if reglas.modo_reliquias:
+		reglas.colocar_reliquias()
+		if not modo_prueba:
+			hud.mostrar_aviso.call_deferred("Hay %d reliquias escondidas por el mapa, en lugares parejos para los dos reinos. ¡Explora para encontrarlas!" % Datos.NUM_RELIQUIAS, 5.0)
+
+
+## Texto corto de los objetivos para la barra de arriba.
+func _texto_objetivos() -> String:
+	if reglas.mapa == null:
+		return ""
+	var partes: Array[String] = []
+	if reglas.en_tregua():
+		partes.append("Tregua %d" % reglas.turnos_tregua_restantes())
+	if reglas.modo_reliquias and not reglas.reliquias.is_empty():
+		var halladas: int = reglas.reliquias_vistas["azul"].size()
+		partes.append("Reliquias %d/%d" % [reglas.reliquias_de("azul"), reglas.reliquias.size()]
+			+ (" (halladas %d)" % halladas if halladas < reglas.reliquias.size() else ""))
+	if reglas.modo_maravilla:
+		for e in ["azul", "rojo"]:
+			if reglas.maravilla_de(e) != null:
+				partes.append("Maravilla %s %d/%d" % ["tuya" if e == "azul" else "roja", reglas.turnos_maravilla[e], Datos.TURNOS_MARAVILLA])
+	return " · ".join(partes)
+
+
+## Avisos de objetivos al empezar tu turno (tregua, reliquias, Maravilla).
+func _avisar_objetivos() -> void:
+	if modo_prueba:
+		return
+	if reglas.turnos_tregua > 0 and numero_turno == reglas.turnos_tregua + 1:
+		hud.mostrar_aviso("¡Se acabó la tregua! Ya se pueden atacar y capturar los Centros Urbanos.", 5.0)
+	elif reglas.en_tregua():
+		hud.mostrar_aviso("Tregua: %d turno(s) más sin atacar Centros Urbanos. ¡Prepárate!" % reglas.turnos_tregua_restantes(), 3.0)
+	if reglas.modo_reliquias and reglas.turnos_reliquias["rojo"] > 0:
+		hud.mostrar_aviso("¡El rojo tiene todas las reliquias! Gana en %d turno(s) si no le quitas una." % (Datos.TURNOS_RELIQUIAS - reglas.turnos_reliquias["rojo"]), 5.0)
+	if reglas.modo_maravilla and reglas.maravilla_de("rojo") != null:
+		hud.mostrar_aviso("¡La Maravilla roja sigue en pie! Gana en %d turno(s) si no la destruyes." % (Datos.TURNOS_MARAVILLA - reglas.turnos_maravilla["rojo"]), 5.0)
+
+
+## Se construyó una Maravilla: cartel para los dos reinos.
+func anunciar_maravilla(equipo: String) -> void:
+	if modo_prueba:
+		return
+	Sonido.reproducir("victoria", -6.0)
+	if equipo == "azul":
+		Espectaculo.cartel(self, "¡MARAVILLA CONSTRUIDA!", Color(1, 0.85, 0.4), "Si resiste %d turnos, ganas la partida" % Datos.TURNOS_MARAVILLA)
+	else:
+		Espectaculo.cartel(self, "¡EL ROJO CONSTRUYÓ UNA MARAVILLA!", Color(1, 0.4, 0.3), "Destrúyela antes de %d turnos o perderás" % Datos.TURNOS_MARAVILLA)
+
+
+## El jugador encontró una reliquia escondida.
+func _avisar_reliquia_encontrada(equipo: String, celdas: Array) -> void:
+	_actualizar_hud()
+	if equipo != "azul" or modo_prueba:
+		return
+	for c in celdas:
+		var pos := mapa.celda_a_pos(c)
+		Efectos.onda(mapa, pos, 60.0, Color(1, 0.9, 0.5), 0.7)
+		Efectos.chispas(mapa, pos + Vector2(0, -16), 20, 1.8, Color(1, 0.9, 0.5), true)
+	Sonido.reproducir("coro", -8.0)
+	hud.mostrar_aviso("¡Encontraste una reliquia! Párate encima para tomarla.", 3.5)
+
+
+## Una unidad tomó una reliquia: destello dorado y aviso.
+func _celebrar_reliquia(celda: Vector2i, equipo: String) -> void:
+	_actualizar_hud()
+	if modo_prueba:
+		return
+	var pos := mapa.celda_a_pos(celda)
+	Efectos.onda(mapa, pos, 50.0, Color(1, 0.85, 0.35), 0.6)
+	Efectos.chispas(mapa, pos + Vector2(0, -14), 18, 1.8, Color(1, 0.9, 0.5), true)
+	Sonido.reproducir("captura")
+	var quien := "Tomaste" if equipo == "azul" else "El rojo tomó"
+	hud.mostrar_aviso("%s una reliquia (%d/%d)" % [quien, reglas.reliquias_de(equipo), reglas.reliquias.size()], 3.0)
 
 
 func _reiniciar_truco() -> void:
@@ -188,9 +281,10 @@ func continuar_partida() -> bool:
 	var datos := Guardado.leer()
 	if datos.is_empty():
 		return false
-	var generado := GeneradorMapa.new().generar(int(datos["semilla"]))
+	var generado := GeneradorMapa.new().generar(int(datos["semilla"]), str(datos.get("tamano", "mediano")))
 	if generado.is_empty():
 		return false
+	Config.tamano_mapa = str(datos.get("tamano", "mediano"))
 	semilla = int(datos["semilla"])
 	Config.dificultad = str(datos["dificultad"])
 	Config.niebla = bool(datos.get("niebla", false))
@@ -212,8 +306,8 @@ func continuar_partida() -> bool:
 	mapa.niebla_activa = Config.niebla
 	mapa.actualizar_vision("azul")
 	mapa.position = Vector2.ZERO
-	var cuartel := mapa.buscar_edificio("cuartel", "azul")
-	camara.position = _limitar_camara(mapa.celda_a_pos(cuartel) if mapa.en_mapa(cuartel) else Vector2.ZERO)
+	var centro_urbano := mapa.buscar_edificio("centro", "azul")
+	camara.position = _limitar_camara(mapa.celda_a_pos(centro_urbano) if mapa.en_mapa(centro_urbano) else Vector2.ZERO)
 	camara.reset_smoothing()
 	_actualizar_hud()
 	hud.set_guarda_al_salir(not modo_prueba)
@@ -315,6 +409,23 @@ func _en_pantalla(celda: Vector2i) -> Vector2:
 ## así que esto funciona igual en el PC y en el celular.
 ## Arrastrar el dedo mueve la cámara; un toque corto selecciona.
 func _unhandled_input(event: InputEvent) -> void:
+	# Pellizco con dos dedos: Android no manda gestos de zoom, solo los toques de cada dedo.
+	if event is InputEventScreenTouch:
+		if event.pressed:
+			_dedos[event.index] = event.position
+		else:
+			_dedos.erase(event.index)
+		_pellizco_dist = 0.0
+		if _dedos.size() >= 2:
+			# Con dos dedos ya no es un toque ni un arrastre de un dedo.
+			_arrastrando = true
+			_presion_larga_hecha = true
+		return
+	if event is InputEventScreenDrag:
+		_dedos[event.index] = event.position
+		if _dedos.size() >= 2:
+			_pellizcar()
+		return
 	if event is InputEventMagnifyGesture:
 		cambiar_zoom(event.factor)
 		return
@@ -336,6 +447,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				_toque_en_pantalla(event.position)
 			_presionado = false
 	elif event is InputEventMouseMotion and _presionado:
+		if _dedos.size() >= 2:
+			return  # el pellizco ya mueve la cámara
 		if not _arrastrando and event.position.distance_to(_inicio_toque) > UMBRAL_ARRASTRE:
 			_arrastrando = true
 		if _arrastrando:
@@ -347,10 +460,29 @@ const ZOOM_MAX := 2.0
 
 
 ## Acerca o aleja la cámara (rueda del ratón o pellizco en el celular).
-func cambiar_zoom(factor: float) -> void:
-	var z := clampf(camara.zoom.x * factor, ZOOM_MIN, ZOOM_MAX)
+## Si se da un punto de la pantalla, lo que está bajo ese punto se queda quieto.
+func cambiar_zoom(factor: float, foco := Vector2(-1, -1)) -> void:
+	var antes := camara.zoom.x
+	var z := clampf(antes * factor, ZOOM_MIN, ZOOM_MAX)
 	camara.zoom = Vector2(z, z)
+	if foco.x >= 0.0:
+		var desde_centro := foco - get_viewport_rect().size / 2.0
+		camara.position += desde_centro * (1.0 / antes - 1.0 / z)
 	camara.position = _limitar_camara(camara.position)
+
+
+## Dos dedos: separarlos acerca, juntarlos aleja y moverlos juntos desplaza el mapa.
+func _pellizcar() -> void:
+	var claves := _dedos.keys()
+	var a: Vector2 = _dedos[claves[0]]
+	var b: Vector2 = _dedos[claves[1]]
+	var dist := a.distance_to(b)
+	var medio := (a + b) / 2.0
+	if _pellizco_dist > 1.0 and dist > 1.0:
+		camara.position -= (medio - _pellizco_medio) / camara.zoom.x
+		cambiar_zoom(dist / _pellizco_dist, medio)
+	_pellizco_dist = dist
+	_pellizco_medio = medio
 
 
 func _toque_en_pantalla(pos: Vector2) -> void:
@@ -497,7 +629,7 @@ func _zona_ataque(u: Unidad, destinos: Array[Vector2i]) -> Array[Vector2i]:
 	var d := u.datos()
 	var origenes: Array[Vector2i] = destinos
 	if d["rango_min"] > 1 or d["movimiento"] == 0:
-		origenes = [u.celda]  # la artillería y la torreta atacan sin moverse
+		origenes = [u.celda]  # la asedio y la torre atacan sin moverse
 	var en_movimiento := {}
 	for c in destinos:
 		en_movimiento[c] = true
@@ -505,7 +637,7 @@ func _zona_ataque(u: Unidad, destinos: Array[Vector2i]) -> Array[Vector2i]:
 	for o in origenes:
 		for c in Hex.en_radio(o, d["rango_max"]):
 			var dist := Hex.distancia(o, c)
-			# Si ataca sin moverse (artillería), se muestra toda su zona aunque se cruce con el movimiento.
+			# Si ataca sin moverse (asedio), se muestra toda su zona aunque se cruce con el movimiento.
 			var tapada := en_movimiento.has(c) and origenes.size() > 1
 			if dist >= d["rango_min"] and mapa.en_mapa(c) and not tapada:
 				zona[c] = true
@@ -522,7 +654,7 @@ func _calcular_ataques(u: Unidad) -> Dictionary:
 		return resultado
 	var desde_posibles: Array[Vector2i] = []
 	if u.datos()["rango_min"] > 1 or u.datos()["movimiento"] == 0:
-		desde_posibles = [u.celda]  # la artillería no ataca después de moverse; la torreta no se mueve
+		desde_posibles = [u.celda]  # la asedio no ataca después de moverse; la torre no se mueve
 	else:
 		for d in alcance["destinos"]:
 			if mapa.unidad_en(d) == null or d == u.celda:  # no contar casillas con enemigos escondidos
@@ -679,6 +811,9 @@ func mover(u: Unidad, destino: Vector2i) -> void:
 		puntos.append(mapa.celda_a_pos(c))
 	mapa.mover_registro(u, final_)
 	await u.recorrer(puntos)
+	if is_instance_valid(u):
+		reglas.descubrir_reliquias(u.equipo)
+		reglas.tomar_reliquia(u)
 	u.ya_se_movio = true
 	if turno_ia:
 		u.marcar_usada(true)  # la IA no usa el menú
@@ -780,7 +915,7 @@ func _pedir_terminar_turno() -> void:
 	if not pendientes.is_empty():
 		cosas.append("%d unidad%s sin usar" % [pendientes.size(), "es" if pendientes.size() > 1 else ""])
 	if puede_comprar_algo():
-		cosas.append("dinero para comprar ($%d)" % reglas.creditos["azul"])
+		cosas.append("oro para comprar (%d)" % reglas.creditos["azul"])
 	if cosas.is_empty() or modo_prueba or tutorial != null:
 		terminar_turno()
 		return
@@ -800,7 +935,7 @@ func _alternar_dinero_infinito() -> void:
 	Sonido.reproducir("compra" if Reglas.dinero_infinito else "clic")
 	if Reglas.dinero_infinito:
 		uso_truco = true
-	hud.mostrar_aviso("Modo prueba: dinero infinito " + ("ACTIVADO (esta partida no da logros)" if Reglas.dinero_infinito else "desactivado (esta partida ya no da logros)" if uso_truco else "desactivado"), 2.5)
+	hud.mostrar_aviso("Modo prueba: oro infinito " + ("ACTIVADO (esta partida no da logros)" if Reglas.dinero_infinito else "desactivado (esta partida ya no da logros)" if uso_truco else "desactivado"), 2.5)
 
 
 # ---------------------------------------------------------------- efectos en el mapa
@@ -821,7 +956,7 @@ func _numero_flotante(pos: Vector2, texto: String, color: Color, tamano := 12) -
 	tween.tween_callback(etiqueta.queue_free)
 
 
-func _mostrar_dano_bombardeo(u: Unidad, dano: int) -> void:
+func _mostrar_dano_meteoros(u: Unidad, dano: int) -> void:
 	_numero_flotante(u.position, "-%d" % dano, Color(1, 0.35, 0.3))
 	if u.vida > 0:
 		u.destello()
@@ -836,21 +971,21 @@ func _mostrar_curacion(u: Unidad, cantidad: int) -> void:
 
 
 func _mostrar_dano_centro(equipo: String, dano: int, vida: int) -> void:
-	var centro := mapa.buscar_edificio("cuartel", equipo)
+	var centro := mapa.buscar_edificio("centro", equipo)
 	if not mapa.en_mapa(centro):
 		return
 	var pos := mapa.celda_a_pos(centro)
 	Sonido.reproducir("destruccion" if vida <= 0 else "golpe")
 	Efectos.explosion(mapa, pos, 1.6 if vida <= 0 else 0.7)
 	_numero_flotante(pos, "-%d" % dano, Color(1, 0.35, 0.3), 12)
-	_numero_flotante(pos + Vector2(0, -10), "Centro: %d/%d" % [vida, Datos.VIDA_CENTRO], Color(1, 0.85, 0.3), 9)
+	_numero_flotante(pos + Vector2(0, -10), "Centro: %d/%d" % [vida, reglas.vida_centro_max(equipo)], Color(1, 0.85, 0.3), 9)
 	sacudir_camara(2.5)
 
 
 func _avisar_base_temporal(equipo: String, celda: Vector2i) -> void:
 	if equipo != "azul":
 		return
-	hud.mostrar_aviso("Tu base no está disponible: ahora compras en este edificio (base temporal)", 3.0)
+	hud.mostrar_aviso("Tu cuartel no está disponible: ahora reclutas en este edificio", 3.0)
 	Efectos.chispas(mapa, mapa.celda_a_pos(celda), 16, 1.2, Color(1, 0.9, 0.35))
 
 
@@ -865,129 +1000,162 @@ func _celebrar_captura(celda: Vector2i, equipo: String) -> void:
 
 # ---------------------------------------------------------------- animaciones de habilidades
 
-## Bombardeo: un avión cruza la pantalla y suelta bombas sobre las 3 columnas del área.
-func animar_bombardeo(centro: Vector2i, equipo := "azul") -> void:
-	await enfocar_celda(centro)
-	var objetivo := mapa.celda_a_pos(centro)
-	var hacia := 1.0 if equipo == "azul" else -1.0
-	var mitad := get_viewport_rect().size.x / 2.0 + 30.0
-	# El dragón del equipo cruza volando (aleteando) y suelta las bombas.
-	var avion := Sprite2D.new()
-	var t := Hex.ANCHO
-	var cuadros := Arte.cuadros("helicoptero", equipo, "idle", false)
-	avion.texture = cuadros[0]
-	avion.centered = false
-	avion.offset = -Arte.ANCLA_UNIDAD
-	avion.flip_h = hacia > 0
-	avion.scale = Vector2(2.2, 2.2)
-	var aleteo := avion.create_tween().set_loops()
-	for i in cuadros.size():
-		aleteo.tween_callback(func(): avion.texture = cuadros[i])
-		aleteo.tween_interval(0.07)
-	avion.z_index = 25
-	var altura := objetivo.y - 130.0
-	var inicio_x := camara.position.x - mitad * hacia
-	var fin_x := camara.position.x + mitad * hacia
-	avion.position = Vector2(inicio_x, altura)
-	mapa.add_child(avion)
-	# Sombra del avión en el suelo.
-	var sombra := ColorRect.new()
-	sombra.color = Color(0, 0, 0, 0.3)
-	sombra.size = Vector2(70, 14)
-	sombra.z_index = 4
-	mapa.add_child(sombra)
-	var duracion := 1.3
+## Rectángulo del mapa que se ve en pantalla (con margen).
+func _vista_mundo() -> Rect2:
+	var vista := get_viewport_rect().size / camara.zoom
+	var centro := camara.get_screen_center_position()
+	return Rect2(centro - vista / 2.0 - Vector2(200, 200), vista + Vector2(400, 400))
+
+
+## Muestra el cartel grande de la habilidad y espera a que se vaya, para que después se vea la acción.
+func _anunciar(texto: String, color: Color, subtitulo := "", equipo := "") -> void:
+	if modo_prueba:
+		return
+	if equipo != "" and equipo != "azul":
+		subtitulo = "¡Cuidado! Lo lanza el enemigo"
+	Espectaculo.cartel(self, texto, color, subtitulo)
+	await get_tree().create_timer(1.3).timeout
+
+
+## Lleva la cámara hasta un punto del mapa.
+func _mover_camara(pos: Vector2, duracion := 0.45) -> void:
+	if modo_prueba:
+		return
 	var tw := create_tween()
-	tw.tween_method(func(x: float):
-		avion.position.x = x
-		sombra.position = Vector2(x - 35, objetivo.y + 6), inicio_x, fin_x, duracion)
-	Sonido.reproducir("paso", 4.0)
-	# Soltar una tanda de bombas cuando el avión pasa por cada columna.
-	for dx in [-1, 0, 1]:
-		var col_x: float = objetivo.x + dx * t * hacia
-		var momento: float = (col_x - inicio_x) / (fin_x - inicio_x) * duracion
-		get_tree().create_timer(maxf(0.0, momento)).timeout.connect(
-			_soltar_bombas.bind(centro + Vector2i(int(dx * hacia), 0), altura))
+	tw.tween_property(camara, "position", _limitar_camara(pos), duracion).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	await tw.finished
-	avion.queue_free()
-	sombra.queue_free()
-	await get_tree().create_timer(0.3).timeout
 
 
-func _soltar_bombas(columna: Vector2i, altura: float) -> void:
-	Sonido.reproducir("disparo", -6.0)
-	for dy in [-1, 0, 1]:
-		var c := columna + Vector2i(0, dy)
+## Oscurece el mapa (las unidades y el suelo); los efectos se dibujan encima.
+func _oscurecer(alfa: float, duracion: float, color := Color(0.03, 0.0, 0.08)) -> ColorRect:
+	var r := ColorRect.new()
+	# cubre todo el mapa con margen (la cámara se puede mover durante la habilidad)
+	var esquina := mapa.celda_a_pos(Vector2i(mapa.ancho, mapa.alto))
+	r.position = Vector2(-1500, -1500)
+	r.size = esquina + Vector2(3000, 3000)
+	r.color = Color(color, 0.0)
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	r.z_index = 18
+	mapa.add_child(r)
+	r.create_tween().tween_property(r, "color:a", alfa, duracion if not modo_prueba else 0.0)
+	return r
+
+
+func _aclarar(r: ColorRect, duracion := 0.6) -> void:
+	if not is_instance_valid(r):
+		return
+	var tw := r.create_tween()
+	tw.tween_property(r, "color:a", 0.0, duracion if not modo_prueba else 0.0)
+	tw.tween_callback(r.queue_free)
+
+
+func _esperar(segundos: float) -> void:
+	await get_tree().create_timer(0.0 if modo_prueba else segundos).timeout
+
+
+## Temblor largo de la cámara (sin bloquear).
+func _temblor(fuerza: float, segundos: float) -> void:
+	if modo_prueba:
+		return
+	var tw := create_tween()
+	var pasos := int(segundos / 0.04)
+	for i in pasos:
+		var f := fuerza * (0.6 + 0.4 * sin(i * 0.7))
+		tw.tween_property(camara, "offset", Vector2(randf_range(-f, f), randf_range(-f, f)), 0.04)
+	tw.tween_property(camara, "offset", Vector2.ZERO, 0.05)
+
+
+## Las casillas del área brillan de un color mientras dura la habilidad.
+func _marcar_area(celdas: Array, color: Color) -> Node2D:
+	var zona := Node2D.new()
+	zona.z_index = 19
+	mapa.add_child(zona)
+	for c in celdas:
 		if not mapa.en_mapa(c):
 			continue
-		var destino := mapa.celda_a_pos(c)
-		var bomba := ColorRect.new()
-		bomba.color = Color(0.15, 0.15, 0.15)
-		bomba.size = Vector2(8, 13)
-		bomba.position = Vector2(destino.x - 4, altura)
-		bomba.z_index = 24
-		mapa.add_child(bomba)
-		var tw := bomba.create_tween()
-		tw.tween_property(bomba, "position:y", destino.y - 6, 0.28).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
-		tw.tween_callback(func():
-			Efectos.explosion(mapa, destino, 0.8)
-			bomba.queue_free())
-	get_tree().create_timer(0.28).timeout.connect(Sonido.reproducir.bind("explosion", -2.0))
+		var r := Polygon2D.new()
+		r.color = color
+		r.polygon = Hex.poligono(c, 0.92)
+		zona.add_child(r)
+	var tw := zona.create_tween().set_loops(6)
+	tw.tween_property(zona, "modulate:a", 0.35, 0.25)
+	tw.tween_property(zona, "modulate:a", 1.0, 0.25)
+	return zona
 
 
-## Bomba nuclear: sirena y zona en rojo, cae el misil, destello blanco, onda expansiva y hongo.
-func animar_nuclear(centro: Vector2i) -> void:
+## Lluvia de meteoros: el cielo se oscurece, tiembla la tierra y caen meteoros de fuego sobre el área.
+func animar_meteoros(centro: Vector2i, equipo := "azul") -> void:
+	await enfocar_celda(centro)
+	await _anunciar("¡LLUVIA DE METEOROS!", Color(1, 0.55, 0.15), "El cielo arde sobre tus enemigos", equipo)
+	Sonido.reproducir("trueno")
+	var sombra := _oscurecer(0.7, 0.8, Color(0.1, 0.0, 0.02))
+	_temblor(2.5, 2.8)
+	var area: Array[Vector2i] = []
+	for c in Hex.en_radio(centro, 1):
+		if mapa.en_mapa(c):
+			area.append(c)
+	var zona := _marcar_area(area, Color(1, 0.25, 0.05, 0.4))
+	await _esperar(0.9)
+	# Un meteoro por casilla del área y algunos pequeños alrededor, uno detrás de otro.
+	var objetivos: Array = []
+	for c in area:
+		objetivos.append([mapa.celda_a_pos(c) + Vector2(randf_range(-6, 6), randf_range(-4, 4)), 13.0])
+	objetivos.shuffle()
+	for i in 5:
+		var extra := mapa.celda_a_pos(centro) + Vector2(randf_range(-150, 150), randf_range(-90, 90))
+		objetivos.insert(randi_range(0, objetivos.size()), [extra, 6.0])
+	for i in objetivos.size():
+		var destino: Vector2 = objetivos[i][0]
+		var radio: float = objetivos[i][1]
+		get_tree().create_timer(0.0 if modo_prueba else i * 0.16).timeout.connect(_caer_meteoro.bind(destino, radio))
+	await _esperar(objetivos.size() * 0.16 + 0.8)
+	zona.queue_free()
+	_aclarar(sombra, 0.8)
+	await _esperar(0.3)
+
+
+func _caer_meteoro(destino: Vector2, radio: float) -> void:
+	if modo_prueba:
+		return
+	var m := Espectaculo.meteoro(radio)
+	m.z_index = 26
+	var inicio := destino + Vector2(260, -520) * (1.0 + randf() * 0.2)
+	if radio > 10.0:
+		Sonido.reproducir("meteoro", -4.0)
+	await _volar(m, inicio, destino, 0.55, 0.0, false)
+	m.queue_free()
+	Efectos.explosion(mapa, destino, radio / 5.0)
+	Efectos.onda(mapa, destino, radio * 4.0, Color(1, 0.6, 0.2), 0.5)
+	Espectaculo.crater(mapa, destino + Vector2(0, 6), radio * 1.5, 3.0)
+	if radio > 10.0:
+		Sonido.reproducir("explosion", -2.0)
+		sacudir_camara(5.0, 6)
+
+
+## Cataclismo: el mundo se oscurece, suena el cuerno de guerra, cae un meteoro gigante,
+## destello, onda expansiva y columna de fuego.
+func animar_cataclismo(centro: Vector2i) -> void:
 	await enfocar_celda(centro)
 	var pos := mapa.celda_a_pos(centro)
-	# 1. Alarma: la zona afectada parpadea en rojo.
-	Sonido.reproducir("sirena")
-	var zona := Node2D.new()
-	zona.z_index = 7
-	mapa.add_child(zona)
-	for c in reglas.area_nuclear(centro):
-		var r := Polygon2D.new()
-		r.color = Color(1, 0.0, 0.0, 0.55)
-		r.polygon = Hex.poligono(c, 0.95)
-		zona.add_child(r)
-	var tw := zona.create_tween().set_loops(3)
-	tw.tween_property(zona, "modulate:a", 0.2, 0.3)
-	tw.tween_property(zona, "modulate:a", 1.0, 0.3)
-	await get_tree().create_timer(1.8).timeout
+	await _anunciar("¡CATACLISMO!", Color(1, 0.2, 0.15), "Nada sobrevive al fin del mundo", equipo_actual)
+	# 1. Oscuridad, trueno y cuerno de guerra; la zona afectada parpadea en rojo.
+	Sonido.reproducir("trueno")
+	Sonido.reproducir("cuerno", -2.0)
+	var sombra := _oscurecer(0.78, 1.0, Color(0.06, 0.0, 0.03))
+	_temblor(3.5, 2.6)
+	var zona := _marcar_area(reglas.area_cataclismo(centro).keys(), Color(1, 0.0, 0.0, 0.5))
+	await _esperar(2.0)
 	zona.queue_free()
-	# 2. Cae el misil con su estela de fuego.
-	var misil := Node2D.new()
-	misil.z_index = 26
-	var cuerpo := ColorRect.new()
-	cuerpo.color = Color(0.85, 0.87, 0.9)
-	cuerpo.size = Vector2(12, 40)
-	cuerpo.position = Vector2(-6, -40)
-	misil.add_child(cuerpo)
-	var punta := ColorRect.new()
-	punta.color = Color(0.9, 0.15, 0.1)
-	punta.size = Vector2(12, 9)
-	punta.position = Vector2(-6, 0)
-	misil.add_child(punta)
-	var estela := CPUParticles2D.new()
-	estela.amount = 30
-	estela.lifetime = 0.4
-	estela.direction = Vector2.UP
-	estela.spread = 15.0
-	estela.initial_velocity_min = 20.0
-	estela.initial_velocity_max = 40.0
-	estela.scale_amount_min = 4.0
-	estela.scale_amount_max = 8.0
-	estela.color = Color(1, 0.6, 0.2)
-	estela.position = Vector2(0, -40)
-	misil.add_child(estela)
-	misil.position = pos + Vector2(0, -get_viewport_rect().size.y)
-	mapa.add_child(misil)
-	Sonido.reproducir("canon", -4.0)
-	var caida := misil.create_tween()
-	caida.tween_property(misil, "position", pos, 0.7).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
-	await caida.finished
-	misil.queue_free()
+	# 2. Cae un meteoro gigante con su estela de fuego.
+	var meteoro := Espectaculo.meteoro(34.0)
+	meteoro.z_index = 26
+	Sonido.reproducir("meteoro")
+	if not modo_prueba:
+		await _volar(meteoro, pos + Vector2(380, -get_viewport_rect().size.y * 1.1), pos, 1.0, 0.0, false)
+	meteoro.queue_free()
+	_aclarar(sombra, 1.2)
 	# 3. ¡Boom! Destello blanco, temblor, ondas, explosiones y hongo de humo.
-	Sonido.reproducir("nuclear")
+	Sonido.reproducir("cataclismo", 4.0)
 	var capa := CanvasLayer.new()
 	capa.layer = 9
 	var destello := ColorRect.new()
@@ -1004,39 +1172,114 @@ func animar_nuclear(centro: Vector2i) -> void:
 		Efectos.onda(mapa, pos, 210.0 + k * 45, Color(1, 0.65 - k * 0.15, 0.2), 0.9 + k * 0.2)
 	Efectos.explosion(mapa, pos, 9.0)
 	Efectos.hongo(mapa, pos)
-	var celdas: Array = reglas.area_nuclear(centro).keys()
+	Espectaculo.crater(mapa, pos, 90.0, 4.0)
+	var celdas: Array = reglas.area_cataclismo(centro).keys()
 	celdas.shuffle()
 	for i in mini(14, celdas.size()):
 		get_tree().create_timer(0.05 * i).timeout.connect(
 			Efectos.explosion.bind(mapa, mapa.celda_a_pos(celdas[i]), 3.0))
+		if i % 4 == 2:
+			# explosiones secundarias que se oyen por encima del estruendo
+			get_tree().create_timer(0.25 + 0.12 * i).timeout.connect(Sonido.reproducir.bind("explosion", -3.0))
+		if i < 6:
+			get_tree().create_timer(0.3 + 0.15 * i).timeout.connect(
+				Espectaculo.crater.bind(mapa, mapa.celda_a_pos(celdas[i]), randf_range(14.0, 22.0), 4.0))
 	await get_tree().create_timer(1.3).timeout
 
 
-## Reparación: un corazón sube desde la unidad entre brillitos verdes.
-func animar_reparacion(u: Unidad) -> void:
+## Curación: cartel, todo se oscurece menos la unidad, aparece un círculo mágico que gira,
+## sube una columna de luz verde con chispas en espiral y la unidad se cura con un destello.
+## "aplicar" se llama en el momento del destello (ahí aparece el +5).
+func animar_curacion(u: Unidad, aplicar := Callable()) -> void:
 	await enfocar(u)
-	Sonido.reproducir("captura")
-	var corazon := Polygon2D.new()
-	var pts := PackedVector2Array()
-	for k in 24:
-		var a := TAU * k / 24.0
-		# curva clásica del corazón, escalada a unos 20 px
-		pts.append(Vector2(16.0 * pow(sin(a), 3), -(13.0 * cos(a) - 5.0 * cos(2 * a) - 2.0 * cos(3 * a) - cos(4 * a))) * 0.55)
-	corazon.polygon = pts
-	corazon.color = Color(0.95, 0.25, 0.3)
-	corazon.position = u.position + Vector2(0, -30)
-	corazon.z_index = 22
-	mapa.add_child(corazon)
-	Efectos.chispas(mapa, u.position + Vector2(0, 4), 18, 3.0, Color(0.4, 1, 0.5), true)
-	var tw := corazon.create_tween()
-	tw.tween_property(corazon, "position:y", corazon.position.y - 30, 0.7)
-	tw.parallel().tween_property(corazon, "modulate:a", 0.0, 0.7).set_delay(0.3)
-	tw.tween_callback(corazon.queue_free)
-	await get_tree().create_timer(0.5).timeout
+	await _anunciar("CURACIÓN", Color(0.5, 1, 0.6), "+%d de vida a una unidad" % Datos.VIDA_REPARACION, u.equipo)
+	Sonido.reproducir("curacion")
+	var sombra := _oscurecer(0.5, 0.4, Color(0.0, 0.05, 0.04))
+	u.z_index = 20
+	var base := u.position + Vector2(0, 4)
+	var circulo := Espectaculo.circulo_magico(Color(0.45, 1, 0.55))
+	circulo.position = base
+	circulo.z_index = 19
+	circulo.scale = Vector2.ZERO
+	mapa.add_child(circulo)
+	var tw := circulo.create_tween()
+	tw.tween_property(circulo, "scale", Vector2.ONE, 0.0 if modo_prueba else 0.45).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	var columna := Espectaculo.haz(36.0, Color(0.5, 1, 0.6))
+	columna.position = base
+	columna.z_index = 21
+	mapa.add_child(columna)
+	columna.create_tween().tween_property(columna, "abierto", 1.0, 0.0 if modo_prueba else 0.5).set_delay(0.0 if modo_prueba else 0.3)
+	# chispas que suben girando alrededor de la unidad
+	var espiral := CPUParticles2D.new()
+	espiral.position = base
+	espiral.z_index = 22
+	espiral.amount = 60
+	espiral.lifetime = 1.2
+	espiral.emission_shape = CPUParticles2D.EMISSION_SHAPE_SPHERE_SURFACE
+	espiral.emission_sphere_radius = 22.0
+	espiral.gravity = Vector2(0, -70)
+	espiral.orbit_velocity_min = 0.5
+	espiral.orbit_velocity_max = 0.8
+	espiral.initial_velocity_min = 0.0
+	espiral.initial_velocity_max = 5.0
+	espiral.scale_amount_min = 2.0
+	espiral.scale_amount_max = 3.5
+	var rampa := Gradient.new()
+	rampa.set_color(0, Color(0.6, 1, 0.6))
+	rampa.add_point(0.6, Color(1, 0.95, 0.5))
+	rampa.set_color(1, Color(1, 1, 0.8, 0.0))
+	espiral.color_ramp = rampa
+	mapa.add_child(espiral)
+	await _esperar(1.0)
+	# ¡destello! la unidad se cura
+	Efectos.onda(mapa, base, 60.0, Color(0.5, 1, 0.6), 0.6)
+	Efectos.onda(mapa, base, 36.0, Color(1, 1, 0.7), 0.4)
+	Efectos.chispas(mapa, u.position + Vector2(0, -12), 26, 2.6, Color(0.6, 1, 0.6), true)
+	if not modo_prueba:
+		Espectaculo.destello(self, Color(0.6, 1, 0.7, 0.25), 0.5)
+		var corazon := Polygon2D.new()
+		var pts := PackedVector2Array()
+		for k in 24:
+			var a := TAU * k / 24.0
+			pts.append(Vector2(16.0 * pow(sin(a), 3), -(13.0 * cos(a) - 5.0 * cos(2 * a) - 2.0 * cos(3 * a) - cos(4 * a))) * 0.8)
+		corazon.polygon = pts
+		corazon.color = Color(0.95, 0.25, 0.35)
+		corazon.position = u.position + Vector2(0, -40)
+		corazon.z_index = 23
+		mapa.add_child(corazon)
+		var tc := corazon.create_tween()
+		tc.tween_property(corazon, "scale", Vector2(1.4, 1.4), 0.15)
+		tc.tween_property(corazon, "scale", Vector2.ONE, 0.15)
+		tc.tween_property(corazon, "position:y", corazon.position.y - 30, 0.7)
+		tc.parallel().tween_property(corazon, "modulate:a", 0.0, 0.7).set_delay(0.3)
+		tc.tween_callback(corazon.queue_free)
+	if aplicar.is_valid():
+		aplicar.call()
+	await _esperar(1.0)
+	espiral.emitting = false
+	var tf := circulo.create_tween()
+	tf.tween_property(circulo, "modulate:a", 0.0, 0.0 if modo_prueba else 0.4)
+	tf.parallel().tween_property(columna, "abierto", 0.0, 0.0 if modo_prueba else 0.4)
+	tf.tween_callback(func():
+		circulo.queue_free()
+		columna.queue_free()
+		espiral.queue_free())
+	_aclarar(sombra, 0.5)
+	if is_instance_valid(u):
+		u.z_index = 0
+	await _esperar(0.4)
 
 
-## Marcha forzada: todas las unidades dan un saltito y levantan polvo.
+## Marcha forzada: entra el general gritando "¡Muévanse!" y todas tus unidades salen disparadas.
 func animar_marcha(equipo: String) -> void:
+	await _anunciar("¡MARCHA FORZADA!", Color(1, 0.85, 0.35), "+2 de movimiento a todas tus unidades", equipo)
+	Sonido.reproducir("tambores")
+	var capa: CanvasLayer = null
+	if not modo_prueba:
+		var edad_general: int = reglas.edad.get(equipo, 1)
+		capa = Espectaculo.general(self, Arte.cuadros("infanteria", equipo, "attack", false, edad_general),
+			["¡MUÉVANSE, HOLGAZANES!", "¡MARCHEN, MARCHEN!", "¡MÁS RÁPIDO, GUSANOS!"].pick_random())
+	await _esperar(0.7)
 	Sonido.reproducir("turno")
 	var i := 0
 	for u in mapa.unidades_de(equipo):
@@ -1044,24 +1287,54 @@ func animar_marcha(equipo: String) -> void:
 			continue
 		var base_y := u.position.y
 		var tw := u.create_tween()
-		tw.tween_interval(i * 0.04)
-		tw.tween_property(u, "position:y", base_y - 5, 0.1).set_ease(Tween.EASE_OUT)
-		tw.tween_property(u, "position:y", base_y, 0.12).set_ease(Tween.EASE_IN)
-		tw.tween_callback(Efectos.chispas.bind(mapa, u.position + Vector2(0, 6), 6, 1.0, Color(0.75, 0.7, 0.6)))
-		_numero_flotante(u.position, "+2", Color(1, 0.9, 0.4), 9)
+		tw.tween_interval(0.0 if modo_prueba else i * 0.06)
+		tw.tween_property(u, "position:y", base_y - 12, 0.12).set_ease(Tween.EASE_OUT)
+		tw.tween_property(u, "position:y", base_y, 0.14).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_BOUNCE)
+		tw.tween_callback(func():
+			Efectos.chispas(mapa, u.position + Vector2(0, 6), 10, 1.4, Color(0.78, 0.7, 0.55))
+			Espectaculo.rayas(mapa, u.position)
+			_numero_flotante(u.position, "+2 mov", Color(1, 0.9, 0.4), 11))
 		i += 1
-	await get_tree().create_timer(0.4 + i * 0.04).timeout
+	await _esperar(0.6 + i * 0.06)
+	Espectaculo.salir_general(capa)
+	await _esperar(0.3)
 
 
-## Radar: ondas verdes que salen del cuartel general.
-func animar_radar(equipo: String) -> void:
-	var cuartel := mapa.buscar_edificio("cuartel", equipo)
-	var origen := mapa.celda_a_pos(cuartel) if mapa.en_mapa(cuartel) else camara.position
-	for k in 3:
-		Sonido.reproducir("seleccion", -2.0)
-		Efectos.onda(mapa, origen, 520.0, Color(0.4, 1, 0.6), 1.2)
-		await get_tree().create_timer(0.25).timeout
-	await get_tree().create_timer(0.4).timeout
+## Ojo del halcón: cartel, un halcón cruza el cielo desde tu Centro Urbano y, a su paso,
+## se despeja la niebla (ves todo el mapa este turno).
+func animar_halcon(equipo: String) -> void:
+	await _anunciar("OJO DEL HALCÓN", Color(0.95, 0.85, 0.55), "Un halcón vigila todo el mapa este turno", equipo)
+	Sonido.reproducir("flecha", -2.0)
+	var vista := _vista_mundo()
+	var centro := camara.get_screen_center_position()
+	var y0 := centro.y + 10.0
+	var desde := Vector2(vista.position.x + 150, y0 + 40)
+	var hasta := Vector2(vista.end.x - 150, y0 - 60)
+	if equipo != "azul":
+		var tmp := desde
+		desde = hasta
+		hasta = tmp
+	var halcon := Espectaculo.halcon()
+	halcon.z_index = 26
+	halcon.scale = (Vector2(-1, 1) if hasta.x < desde.x else Vector2.ONE) * 1.8
+	if not modo_prueba:
+		# su sombra en el suelo
+		var sombra := Espectaculo.halcon(Color(0, 0, 0, 0.25))
+		sombra.z_index = 4
+		sombra.scale = halcon.scale * Vector2(1, 0.5) * 0.8
+		mapa.add_child(sombra)
+		var tw_s := sombra.create_tween()
+		tw_s.tween_method(func(k: float): sombra.position = desde.lerp(hasta, k) + Vector2(20, 70), 0.0, 1.0, 1.6)
+		tw_s.tween_callback(sombra.queue_free)
+		# las plumas que va dejando
+		var plumas := Espectaculo.estela(Color(0.85, 0.75, 0.55), 0.8, 20, 0.8)
+		plumas.gravity = Vector2(0, 40)
+		halcon.add_child(plumas)
+		await _volar(halcon, desde, hasta, 1.6, 50.0, false)
+		Sonido.reproducir("seleccion", -4.0)
+		Efectos.onda(mapa, hasta, 200.0, Color(1, 0.95, 0.7), 0.8)
+	halcon.queue_free()
+	await _esperar(0.2)
 
 
 # ---------------------------------------------------------------- combate
@@ -1077,70 +1350,178 @@ func ejecutar_ataque(atacante: Unidad, objetivo: Unidad) -> void:
 	reglas.atacar(atacante, objetivo)
 
 
-## Animación en el mapa: el atacante hace su ataque; los arqueros y magos lanzan un proyectil.
+## Animación en el mapa: el atacante hace su ataque. Los cuerpo a cuerpo dan un espadazo;
+## arqueros, magos, catapultas, torres y dragones lanzan su proyectil (aunque estén pegados).
 func _embestida(atacante: Unidad, objetivo: Unidad) -> void:
 	var espera := 0.0 if modo_prueba else 1.0
 	atacante.mirar_hacia(objetivo.position - atacante.position)
 	if is_instance_valid(objetivo):
 		objetivo.mirar_hacia(atacante.position - objetivo.position)
 	atacante.reproducir("attack")
-	await get_tree().create_timer(0.32 * espera).timeout
-	if not is_instance_valid(objetivo):
-		return
-	if Hex.distancia(atacante.celda, objetivo.celda) > 1:
-		Sonido.reproducir("canon")
-		if not modo_prueba:
-			await _lanzar_proyectil(atacante, objetivo)
+	var clase := tipo_de_ataque(atacante)
+	if clase == "espada":
+		Sonido.reproducir("espada", -2.0)
+		await get_tree().create_timer(0.3 * espera).timeout
+		if is_instance_valid(objetivo) and not modo_prueba:
+			_corte(objetivo)
+		await get_tree().create_timer(0.08 * espera).timeout
 	else:
-		Sonido.reproducir("disparo")
-		await get_tree().create_timer(0.12 * espera).timeout
+		await get_tree().create_timer(0.25 * espera).timeout
+		if not is_instance_valid(objetivo):
+			return
+		if not modo_prueba:
+			await _lanzar_proyectil(atacante, objetivo, clase)
 	if is_instance_valid(objetivo):
 		objetivo.reproducir("hit")
 		Efectos.chispas(mapa, objetivo.position + Vector2(0, -22), 12, 2.4)
 
 
-## Flecha (arqueros) o bola de energía (magos y otros) que viaja hasta el objetivo.
-func _lanzar_proyectil(atacante: Unidad, objetivo: Unidad) -> void:
-	var desde := atacante.position + Vector2(0, -26)
-	var hasta := objetivo.position + Vector2(0, -22)
-	var proyectil := Node2D.new()
-	proyectil.z_index = 15
-	if atacante.tipo == "antiaerea":   # arquero
-		var flecha := Line2D.new()
-		flecha.points = PackedVector2Array([Vector2(-9, 0), Vector2(9, 0)])
-		flecha.width = 2.0
-		flecha.default_color = Color(0.45, 0.3, 0.15)
-		proyectil.add_child(flecha)
-		var punta := Polygon2D.new()
-		punta.polygon = PackedVector2Array([Vector2(9, -3), Vector2(14, 0), Vector2(9, 3)])
-		punta.color = Color(0.85, 0.85, 0.9)
-		proyectil.add_child(punta)
-		proyectil.rotation = (hasta - desde).angle()
-	else:
-		var orbe := Polygon2D.new()
-		var puntos := PackedVector2Array()
-		for k in 16:
-			puntos.append(Vector2.from_angle(TAU * k / 16.0) * 6.0)
-		orbe.polygon = puntos
-		orbe.color = Color(0.7, 0.4, 1.0) if equipo_de(atacante) == "azul" else Color(1.0, 0.45, 0.3)
-		proyectil.add_child(orbe)
-		var brillo := CPUParticles2D.new()
-		brillo.amount = 14
-		brillo.lifetime = 0.3
-		brillo.spread = 180.0
-		brillo.gravity = Vector2.ZERO
-		brillo.initial_velocity_min = 8.0
-		brillo.initial_velocity_max = 20.0
-		brillo.scale_amount_min = 2.0
-		brillo.scale_amount_max = 3.5
-		brillo.color = orbe.color.lightened(0.4)
-		proyectil.add_child(brillo)
-	proyectil.position = desde
-	mapa.add_child(proyectil)
-	var tw := proyectil.create_tween()
-	tw.tween_property(proyectil, "position", hasta, 0.28)
+## Qué lanza cada unidad según su tipo y su edad.
+static func tipo_de_ataque(u: Unidad) -> String:
+	match u.tipo:
+		"arquero":
+			return ["flecha", "virote", "fuego_mago"][clampi(u.edad, 1, 3) - 1]
+		"torre":
+			return "arcano" if u.edad >= 3 else "flecha"
+		"catapulta":
+			return "roca_fuego" if u.edad >= 3 else "roca"
+		"dragon":
+			return "aliento" if u.edad >= 3 else "espada"   # el grifo ataca con la espada del jinete
+	return "espada"
+
+
+## Espadazo: media luna blanca sobre el enemigo.
+func _corte(objetivo: Unidad) -> void:
+	var c := Espectaculo.corte()
+	c.position = objetivo.position + Vector2(0, -22)
+	c.rotation = randf_range(-0.4, 0.4)
+	c.z_index = 21
+	mapa.add_child(c)
+	var tw := c.create_tween()
+	tw.tween_property(c, "avance", 1.0, 0.25)
+	tw.tween_callback(c.queue_free)
+
+
+## Mueve un nodo de "desde" a "hasta" en arco (altura en píxeles) y lo gira según la curva.
+func _volar(nodo: Node2D, desde: Vector2, hasta: Vector2, duracion: float, altura := 0.0, girar := true) -> void:
+	nodo.position = desde
+	if nodo.get_parent() == null:
+		mapa.add_child(nodo)
+	var tw := nodo.create_tween()
+	tw.tween_method(func(k: float):
+		nodo.position = desde.lerp(hasta, k) + Vector2(0, -4.0 * altura * k * (1.0 - k))
+		if girar:
+			nodo.rotation = ((hasta - desde) + Vector2(0, -4.0 * altura * (1.0 - 2.0 * k))).angle(), 0.0, 1.0, duracion)
 	await tw.finished
-	proyectil.queue_free()
+
+
+## Proyectil de cada unidad: flecha en arco, virote, bola de fuego, rayo arcano, roca o aliento de dragón.
+func _lanzar_proyectil(atacante: Unidad, objetivo: Unidad, clase := "flecha") -> void:
+	var alto_boca := -42.0 if atacante.es_aerea() else -26.0
+	var desde := atacante.position + Vector2(0, alto_boca)
+	var hasta := objetivo.position + Vector2(0, -20)
+	var distancia := desde.distance_to(hasta)
+	match clase:
+		"flecha":
+			Sonido.reproducir("disparo", -2.0)
+			var f := Espectaculo.flecha()
+			f.z_index = 21
+			await _volar(f, desde, hasta, 0.32 + distancia / 1400.0, 22.0 + distancia * 0.18)
+			f.queue_free()
+		"virote":
+			Sonido.reproducir("disparo", -2.0)
+			var v := Espectaculo.flecha(15.0, Color(0.25, 0.2, 0.18), Color(0.7, 0.72, 0.78), Color(0.6, 0.1, 0.1))
+			v.z_index = 21
+			var raya := Line2D.new()
+			raya.width = 1.5
+			raya.default_color = Color(1, 1, 1, 0.5)
+			raya.points = PackedVector2Array([desde, desde])
+			raya.z_index = 20
+			mapa.add_child(raya)
+			var tw_r := raya.create_tween()
+			tw_r.tween_method(func(k: float): raya.points = PackedVector2Array([desde.lerp(hasta, maxf(0.0, k - 0.35)), desde.lerp(hasta, k)]), 0.0, 1.0, 0.18)
+			tw_r.tween_property(raya, "modulate:a", 0.0, 0.15)
+			tw_r.tween_callback(raya.queue_free)
+			await _volar(v, desde, hasta, 0.18, 3.0)
+			v.queue_free()
+		"fuego_mago", "arcano":
+			var fuego := clase == "fuego_mago"
+			Sonido.reproducir("fuego", -1.0)
+			var color := Color(1, 0.45, 0.1) if fuego else Color(0.65, 0.35, 1.0)
+			var o := Espectaculo.orbe(color, 11.0 if fuego else 8.0)
+			o.z_index = 21
+			mapa.add_child(o)
+			var e := Espectaculo.estela(color, 1.8, 60, 0.45)
+			o.add_child(e)
+			await _volar(o, desde, hasta, 0.38 if fuego else 0.3, 18.0 if fuego else 4.0, false)
+			e.emitting = false
+			e.reparent(mapa)
+			get_tree().create_timer(0.6).timeout.connect(e.queue_free)
+			o.queue_free()
+			if fuego:
+				Efectos.explosion(mapa, hasta, 1.8)
+				Efectos.onda(mapa, hasta, 40.0, Color(1, 0.6, 0.2), 0.4)
+				Sonido.reproducir("explosion", -6.0)
+			else:
+				Efectos.chispas(mapa, hasta, 22, 2.2, Color(0.75, 0.5, 1.0))
+				Efectos.onda(mapa, hasta, 34.0, Color(0.75, 0.5, 1.0), 0.4)
+		"roca", "roca_fuego":
+			Sonido.reproducir("canon", -3.0)
+			var r := Node2D.new()
+			r.z_index = 21
+			r.add_child(Espectaculo.roca(6.5, Color(0.5, 0.45, 0.4)))
+			var estela_r: CPUParticles2D = null
+			if clase == "roca_fuego":
+				r.add_child(Espectaculo.orbe(Color(1, 0.4, 0.05), 6.0, Color(1, 0.7, 0.2)))
+				r.move_child(r.get_child(1), 0)
+				estela_r = Espectaculo.estela(Color(1, 0.4, 0.05), 1.2, 50, 0.5)
+				r.add_child(estela_r)
+			mapa.add_child(r)
+			var giro := r.create_tween()
+			giro.tween_property(r, "rotation", TAU * 2, 0.6)
+			await _volar(r, desde, hasta, 0.6, 70.0 + distancia * 0.25, false)
+			if estela_r:
+				estela_r.emitting = false
+				estela_r.reparent(mapa)
+				get_tree().create_timer(0.7).timeout.connect(estela_r.queue_free)
+			r.queue_free()
+			Efectos.explosion(mapa, hasta, 1.5 if clase == "roca_fuego" else 0.8)
+			Sonido.reproducir("explosion", -5.0)
+			Espectaculo.crater(mapa, objetivo.position, 12.0, 1.2)
+			sacudir_camara(2.0)
+		"aliento":
+			Sonido.reproducir("fuego")
+			var llamas := CPUParticles2D.new()
+			llamas.position = desde
+			llamas.z_index = 21
+			llamas.amount = 160
+			llamas.lifetime = 0.45
+			llamas.direction = (hasta - desde).normalized()
+			llamas.spread = 9.0
+			llamas.gravity = Vector2(0, -20)
+			llamas.initial_velocity_min = distancia / 0.4 * 0.85
+			llamas.initial_velocity_max = distancia / 0.4 * 1.05
+			llamas.scale_amount_min = 6.0
+			llamas.scale_amount_max = 13.0
+			var curva := Curve.new()
+			curva.add_point(Vector2(0, 0.35))
+			curva.add_point(Vector2(1, 1.0))
+			llamas.scale_amount_curve = curva
+			var rampa := Gradient.new()
+			rampa.set_color(0, Color(1, 1, 0.7))
+			rampa.add_point(0.3, Color(1, 0.6, 0.1))
+			rampa.add_point(0.7, Color(0.9, 0.2, 0.05, 0.8))
+			rampa.set_color(1, Color(0.25, 0.2, 0.2, 0.0))
+			llamas.color_ramp = rampa
+			var m := CanvasItemMaterial.new()
+			m.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
+			llamas.material = m
+			mapa.add_child(llamas)
+			await get_tree().create_timer(0.35).timeout
+			Efectos.explosion(mapa, hasta, 1.6)
+			await get_tree().create_timer(0.25).timeout
+			llamas.emitting = false
+			get_tree().create_timer(0.5).timeout.connect(llamas.queue_free)
 
 
 func equipo_de(u: Unidad) -> String:
@@ -1324,7 +1705,7 @@ func _abrir_compra() -> void:
 	evento.emit("tienda", null)
 	estado = Estado.MENU
 	_mostrar_menu([
-		["$%d   Población %d/%d" % [reglas.creditos[equipo_actual], reglas.poblacion(equipo_actual), reglas.limite_poblacion(equipo_actual)], null],
+		["%d oro   Población %d/%d" % [reglas.creditos[equipo_actual], reglas.poblacion(equipo_actual), reglas.limite_poblacion(equipo_actual)], null],
 		[_texto_edad(), null],
 		["Unidades", _menu_unidades],
 		["Habilidades", _menu_habilidades],
@@ -1342,7 +1723,7 @@ func _texto_mejora() -> String:
 		return "Centro Urbano al máximo"
 	var sig: Dictionary = Datos.EDADES[reglas.edad[equipo_actual]]
 	var motivo := reglas.motivo_no_mejora(equipo_actual)
-	return "Subir a %s  $%d" % [sig["nombre"], reglas.costo_mejora(equipo_actual)] + ("  (%s)" % motivo if motivo != "" else "")
+	return "Subir a %s  · %d oro" % [sig["nombre"], reglas.costo_mejora(equipo_actual)] + ("  (%s)" % motivo if motivo != "" else "")
 
 
 ## Sube el Centro Urbano a la siguiente edad: desbloquea unidades y cambia las habilidades.
@@ -1350,33 +1731,40 @@ func _mejorar_centro() -> void:
 	if not reglas.mejorar_centro(equipo_actual):
 		return
 	Sonido.reproducir("captura")
-	var cuartel := mapa.buscar_edificio("cuartel", equipo_actual)
-	if mapa.en_mapa(cuartel):
-		var pos := mapa.celda_a_pos(cuartel)
+	var centro_urbano := mapa.buscar_edificio("centro", equipo_actual)
+	if mapa.en_mapa(centro_urbano):
+		var pos := mapa.celda_a_pos(centro_urbano)
 		Efectos.chispas(mapa, pos, 28, 3.0, Color(1, 0.85, 0.3), true)
 		_numero_flotante(pos + Vector2(0, -50), Datos.EDADES[reglas.edad[equipo_actual] - 1]["nombre"], Color(1, 0.9, 0.4), 14)
 	_cerrar_menu()
 
 
+## Nombre de una unidad en la edad actual del equipo (Grifo en la Imperial, Dragón ancestral en la Arcana).
+func _nombre_tienda(tipo: String) -> String:
+	return Datos.nombre_unidad(tipo, reglas.edad[equipo_actual])
+
+
 func _menu_unidades() -> void:
-	var opciones: Array = [["Unidades  ($%d)" % reglas.creditos[equipo_actual], null]]
+	var opciones: Array = [["Unidades  (%d oro)" % reglas.creditos[equipo_actual], null]]
 	for tipo in Datos.UNIDADES:
 		var d: Dictionary = Datos.UNIDADES[tipo]
 		var motivo := reglas.motivo_no_compra(tipo, equipo_actual)
-		var texto := "%s  $%d" % [d["nombre"], d["precio"]] + ("  (%s)" % motivo if motivo != "" else "")
+		if motivo == "Obsoleta":
+			continue
+		var texto := "%s  · %d oro" % [_nombre_tienda(tipo), reglas.precio_de(tipo, equipo_actual)] + ("  (%s)" % motivo if motivo != "" else "")
 		opciones.append([texto, _detalle_unidad.bind(tipo)])
 	opciones.append(["Volver", _abrir_compra])
 	_mostrar_menu(opciones)
 
 
 func _menu_habilidades() -> void:
-	var opciones: Array = [["Habilidades  ($%d) · %s" % [reglas.creditos[equipo_actual], Datos.EDADES[reglas.edad[equipo_actual] - 1]["nombre"]], null]]
+	var opciones: Array = [["Habilidades  (%d oro) · %s" % [reglas.creditos[equipo_actual], Datos.EDADES[reglas.edad[equipo_actual] - 1]["nombre"]], null]]
 	for nombre in Datos.habilidades_de_edad(reglas.edad[equipo_actual]):
 		var h: Dictionary = Datos.HABILIDADES[nombre]
 		if h.get("solo_niebla", false) and not mapa.niebla_activa:
 			continue
 		var precio := reglas.precio_habilidad(nombre, equipo_actual)
-		var texto := "%s  $%d" % [h["nombre"], precio]
+		var texto := "%s  · %d oro" % [h["nombre"], precio]
 		opciones.append([texto, _detalle_habilidad.bind(nombre)])
 	opciones.append(["Volver", _abrir_compra])
 	_mostrar_menu(opciones)
@@ -1387,7 +1775,8 @@ func _detalle_unidad(tipo: String) -> void:
 	var d: Dictionary = Datos.UNIDADES[tipo]
 	var rango := str(d["rango_min"]) if d["rango_min"] == d["rango_max"] else "%d-%d" % [d["rango_min"], d["rango_max"]]
 	var opciones: Array = [
-		["%s  ·  $%d" % [d["nombre"], d["precio"]], null],
+		["%s  ·  %d oro" % [_nombre_tienda(tipo), reglas.precio_de(tipo, equipo_actual)], null],
+		["De la %s: pega x%.1f y recibe x%.2f" % [Datos.EDADES[reglas.edad[equipo_actual] - 1]["nombre"], Datos.TIER_DANO[reglas.edad[equipo_actual] - 1], Datos.TIER_RECIBIDO[reglas.edad[equipo_actual] - 1]], null],
 		["♥%d · Mov %d · Alcance %s%s" % [d["vida_max"], d["movimiento"], rango, " · Vuela" if d.get("aerea", false) else ""], null],
 		["Fuerte contra: " + Datos.nombres(Datos.gana_a(tipo)), null],
 		["Débil contra: " + Datos.nombres(Datos.pierde_contra(tipo)), null],
@@ -1397,15 +1786,20 @@ func _detalle_unidad(tipo: String) -> void:
 	for t in Datos.UNIDADES:
 		var base: int = Datos.dano_base(tipo, t)
 		var dano := int(round(base / 10.0))
-		var texto := "%s —" % Datos.UNIDADES[t]["nombre"] if base == 0 else "%s %d (%d)" % [Datos.UNIDADES[t]["nombre"], dano, int(ceil(dano * Reglas.MULT_CRITICO))]
+		var texto := "%s —" % _nombre_tienda(t) if base == 0 else "%s %d (%d)" % [_nombre_tienda(t), dano, int(ceil(dano * Reglas.MULT_CRITICO))]
 		linea.append(texto)
 		if linea.size() == 2:
 			opciones.append(["   " + "  ·  ".join(linea), null])
 			linea = []
-	if d.get("construccion", false):
+	if tipo == "maravilla":
+		opciones.append(["Si resiste %d turnos, ganas. Se construye cerca del centro del mapa (en tu mitad)." % Datos.TURNOS_MARAVILLA, null])
+	elif tipo == "muro":
+		opciones.append(["No ataca: bloquea el paso y aguanta mucho. Las catapultas lo rompen rápido.", null])
+		opciones.append(["Hasta %d casillas de tu Centro Urbano. No cuenta para la población." % Datos.DISTANCIA_MURO, null])
+	elif d.get("construccion", false):
 		opciones.append(["Solo junto a tu Centro Urbano. No se mueve.", null])
 	var motivo := reglas.motivo_no_compra(tipo, equipo_actual)
-	opciones.append(["Comprar $%d" % d["precio"] + ("  (%s)" % motivo if motivo != "" else ""), _comprar.bind(tipo), motivo != ""])
+	opciones.append(["Comprar · %d oro" % reglas.precio_de(tipo, equipo_actual) + ("  (%s)" % motivo if motivo != "" else ""), _comprar.bind(tipo), motivo != ""])
 	opciones.append(["Volver", _menu_unidades])
 	_mostrar_menu(opciones)
 
@@ -1414,23 +1808,28 @@ func _detalle_unidad(tipo: String) -> void:
 func _detalle_habilidad(nombre: String) -> void:
 	var h: Dictionary = Datos.HABILIDADES[nombre]
 	var precio := reglas.precio_habilidad(nombre, equipo_actual)
-	var opciones: Array = [["%s  ·  $%d" % [h["nombre"], precio], null], [h["texto"], null]]
+	var opciones: Array = [["%s  ·  %d oro" % [h["nombre"], precio], null], [h["texto"], null]]
 	match nombre:
-		"bombardeo", "flechas":
+		"meteoros", "flechas":
 			opciones.append(["%d de daño a cada enemigo del área. Deja mínimo 1 de vida." % h["dano"], null])
-		"nuclear":
+		"cataclismo":
 			opciones.append(["Centro: 10 de daño · cerca: 8 · borde: 5", null])
-		"reparacion":
+		"curacion":
 			opciones.append(["+%d de vida (sin pasar del máximo)" % Datos.VIDA_REPARACION, null])
 	opciones.append(["El precio sube 50%% con cada uso (usada %d veces)" % reglas.usos_habilidad[equipo_actual].get(nombre, 0), null])
-	opciones.append(["Usar $%d" % precio, _usar_habilidad.bind(nombre), not reglas.puede_pagar_habilidad(nombre, equipo_actual)])
+	opciones.append(["Usar · %d oro" % precio, _usar_habilidad.bind(nombre), not reglas.puede_pagar_habilidad(nombre, equipo_actual)])
 	opciones.append(["Volver", _menu_habilidades])
 	_mostrar_menu(opciones)
 
 
 func _comprar(tipo: String) -> void:
+	if tipo == "muro":
+		# como en Age of Empires: se toca dónde empieza y dónde termina, y se levanta todo el tramo
+		_apuntar(reglas.celdas_construccion(equipo_actual, "muro"), "Muro: toca dónde EMPIEZA", _muro_inicio)
+		return
 	if Datos.UNIDADES[tipo].get("construccion", false):
-		_apuntar(reglas.celdas_torreta(equipo_actual), "Toca dónde construir la torreta", _construir_torreta)
+		var nombre := Datos.nombre_unidad(tipo, reglas.edad[equipo_actual]).to_lower()
+		_apuntar(reglas.celdas_construccion(equipo_actual, tipo), "Toca dónde construir: " + nombre, _construir.bind(tipo))
 		return
 	if reglas.comprar(tipo, equipo_actual):
 		Sonido.reproducir("compra")
@@ -1438,54 +1837,111 @@ func _comprar(tipo: String) -> void:
 	_cerrar_menu()
 
 
-func _construir_torreta(celda: Vector2i) -> void:
-	if reglas.comprar("torreta", equipo_actual, celda):
+var _muro_desde := Vector2i(-1, -1)
+var _muro_previsto := Vector2i(-1, -1)
+
+
+func _muro_inicio(celda: Vector2i) -> void:
+	_muro_desde = celda
+	_muro_previsto = Vector2i(-1, -1)
+	var precio := reglas.precio_de("muro", equipo_actual)
+	_apuntar(reglas.celdas_construccion(equipo_actual, "muro"),
+		"Ahora toca dónde TERMINA (%d oro por casilla; la misma casilla = un solo tramo)" % precio, _muro_fin)
+	resaltado.etiquetas[celda] = "▶"
+	resaltado.queue_redraw()
+
+
+## Casillas de la línea donde de verdad se puede levantar muro (libres, en zona y con oro).
+func _tramo_de_muro(hasta: Vector2i) -> Array[Vector2i]:
+	var validas := reglas.celdas_construccion(equipo_actual, "muro")
+	var tramo: Array[Vector2i] = []
+	var oro: int = reglas.creditos[equipo_actual]
+	var precio := reglas.precio_de("muro", equipo_actual)
+	for c in Hex.linea(_muro_desde, hasta):
+		if c in validas and oro >= precio:
+			tramo.append(c)
+			oro -= precio
+	return tramo
+
+
+## Primer toque en el final: muestra la línea y lo que cuesta. Segundo toque: la levanta,
+## en todas las casillas válidas de la línea, hasta donde alcance el oro.
+func _muro_fin(celda: Vector2i) -> void:
+	if celda != _muro_previsto and not modo_prueba:
+		_muro_previsto = celda
+		var tramo := _tramo_de_muro(celda)
+		_apuntar(reglas.celdas_construccion(equipo_actual, "muro"), "", _muro_fin)
+		resaltado.mostrar(tramo, Color(0.95, 0.75, 0.35, 0.6), _muro_desde)
+		_mostrar_menu([["Muro de %d casilla(s) · %d oro" % [tramo.size(), tramo.size() * reglas.precio_de("muro", equipo_actual)], null],
+			["Toca otra vez el final para construir, u otra casilla para cambiarlo", null],
+			["Cancelar", _cerrar_menu]], celda)
+		Sonido.reproducir("seleccion", -6.0)
+		return
+	var validas := reglas.celdas_construccion(equipo_actual, "muro")
+	var puestos := 0
+	var gastado := 0
+	for c in Hex.linea(_muro_desde, celda):
+		if not c in validas:
+			continue
+		var precio := reglas.precio_de("muro", equipo_actual)
+		if reglas.comprar("muro", equipo_actual, c):
+			puestos += 1
+			gastado += precio
+			Efectos.chispas(mapa, mapa.celda_a_pos(c), 10, 1.4, Color(0.78, 0.7, 0.55))
+	if puestos > 0:
 		Sonido.reproducir("compra")
-		evento.emit("compra", "torreta")
+		evento.emit("compra", "muro")
+		hud.mostrar_aviso("Levantaste %d tramo(s) de muro (%d oro)" % [puestos, gastado], 3.0)
+	else:
+		hud.mostrar_aviso("No se pudo construir ahí (sin oro o casillas ocupadas)", 3.0)
+	_actualizar_hud()
+
+
+func _construir(celda: Vector2i, tipo := "torre") -> void:
+	if reglas.comprar(tipo, equipo_actual, celda):
+		if tipo == "maravilla":
+			anunciar_maravilla(equipo_actual)
+		Sonido.reproducir("compra")
+		Efectos.chispas(mapa, mapa.celda_a_pos(celda), 14, 1.6, Color(0.78, 0.7, 0.55))
+		evento.emit("compra", tipo)
 
 
 func _usar_habilidad(nombre: String) -> void:
 	match nombre:
-		"reparacion":
+		"curacion":
 			var heridas: Array[Vector2i] = []
 			for u in mapa.unidades_de(equipo_actual):
 				if u.vida < u.datos()["vida_max"]:
 					heridas.append(u.celda)
-			_apuntar(heridas, "Toca la unidad a reparar", _reparar)
-		"bombardeo":
-			_apuntar(_celdas_visibles(), "Bombardeo: toca dónde caerá (7 casillas)", _bombardear.bind("bombardeo"), true, _area_bombardeo.bind("bombardeo"))
+			_apuntar(heridas, "Toca la unidad a curar", _reparar)
+		"meteoros":
+			_apuntar(_celdas_visibles(), "Lluvia de meteoros: toca dónde caerán (7 casillas)", _bombardear.bind("meteoros"), true, _area_meteoros.bind("meteoros"))
 		"marcha":
 			_cerrar_menu()
 			if reglas.usar_marcha(equipo_actual):
 				estado = Estado.MOVIENDO
 				await animar_marcha(equipo_actual)
 				estado = Estado.LIBRE
-		"nuclear":
+		"cataclismo":
 			var visibles: Array[Vector2i] = []
 			for y in mapa.alto:
 				for x in mapa.ancho:
 					if mapa.se_ve(Vector2i(x, y)):
 						visibles.append(Vector2i(x, y))
-			_apuntar(visibles, "Bomba nuclear: toca el centro (¡también le pega a lo tuyo!)", _lanzar_nuclear, true, reglas.area_nuclear)
-		"radar":
+			_apuntar(visibles, "Cataclismo: toca el centro (¡también le pega a lo tuyo!)", _lanzar_cataclismo, true, reglas.area_cataclismo)
+		"halcon":
 			_cerrar_menu()
-			if reglas.usar_radar(equipo_actual):
+			if reglas.usar_halcon(equipo_actual):
 				estado = Estado.MOVIENDO
-				await animar_radar(equipo_actual)
+				await animar_halcon(equipo_actual)
 				estado = Estado.LIBRE
 		"flechas":
-			_apuntar(_celdas_visibles(), "Lluvia de flechas: toca dónde caerán (7 casillas)", _bombardear.bind("flechas"), true, _area_bombardeo.bind("flechas"))
-		"muralla":
-			_apuntar(_celdas_de_unidades(func(u): return true), "Toca la unidad a proteger", _efecto_en_unidad.bind("muralla"))
-		"aliento":
-			_apuntar(_celdas_de_unidades(func(u): return u.ya_se_movio or u.ya_ataco), "Toca la unidad que vuelve a actuar", _efecto_en_unidad.bind("aliento"))
-		"ascenso":
-			_apuntar(_celdas_de_unidades(func(u): return u.rango < Unidad.MAX_RANGO), "Toca la unidad a ascender", _efecto_en_unidad.bind("ascenso"))
+			_apuntar(_celdas_visibles(), "Lluvia de flechas: toca dónde caerán (7 casillas)", _bombardear.bind("flechas"), true, _area_meteoros.bind("flechas"))
 		"asedio":
 			_apuntar(_celdas_enemigas(), "Fuego de asedio: toca un enemigo", _efecto_en_unidad.bind("asedio"))
-		"paralisis":
-			_apuntar(_celdas_enemigas(), "Parálisis: toca un enemigo", _efecto_en_unidad.bind("paralisis"))
-		"grito", "bendicion", "blindaje", "paracaidistas":
+		"rayo":
+			_apuntar(_celdas_enemigas(), "Rayo celestial: toca un enemigo", _efecto_en_unidad.bind("rayo"))
+		"grito":
 			_cerrar_menu()
 			estado = Estado.MOVIENDO
 			await _efecto_global(nombre, equipo_actual)
@@ -1520,7 +1976,7 @@ func _celdas_enemigas() -> Array[Vector2i]:
 
 
 ## Área del bombardeo / lluvia de flechas: la casilla y sus 6 vecinas; solo daña enemigos y no destruye.
-func _area_bombardeo(centro: Vector2i, nombre := "bombardeo") -> Dictionary:
+func _area_meteoros(centro: Vector2i, nombre := "meteoros") -> Dictionary:
 	var area := {}
 	for c in Hex.en_radio(centro, 1):
 		if mapa.en_mapa(c):
@@ -1531,49 +1987,38 @@ func _area_bombardeo(centro: Vector2i, nombre := "bombardeo") -> Dictionary:
 
 
 ## Primero la animación y después el efecto, para que el daño aparezca cuando caen las bombas.
-func _bombardear(centro: Vector2i, nombre := "bombardeo") -> void:
+func _bombardear(centro: Vector2i, nombre := "meteoros") -> void:
 	if not reglas.puede_pagar_habilidad(nombre, equipo_actual):
 		return
 	estado = Estado.MOVIENDO
 	if nombre == "flechas":
 		await animar_flechas(centro)
 	else:
-		await animar_bombardeo(centro, equipo_actual)
-	reglas.usar_bombardeo(equipo_actual, centro, nombre)
+		await animar_meteoros(centro, equipo_actual)
+	reglas.usar_meteoros(equipo_actual, centro, nombre)
 	estado = Estado.LIBRE
 
 
-## Habilidades que se aplican a una sola unidad (muralla, segundo aliento, ascenso, asedio, parálisis).
+## Habilidades que se aplican a una sola unidad (fuego de asedio y rayo celestial).
 func _efecto_en_unidad(celda: Vector2i, nombre: String) -> void:
 	var u := mapa.unidad_en(celda)
 	if u == null or not reglas.puede_pagar_habilidad(nombre, equipo_actual):
 		return
 	estado = Estado.MOVIENDO
-	await enfocar(u)
 	var color := Color(0.5, 0.8, 1.0)
 	var texto := ""
 	var ok := false
 	match nombre:
-		"muralla":
-			ok = reglas.usar_muralla(equipo_actual, u)
-			texto = "+%d defensa" % Datos.DEFENSA_MURALLA
-		"aliento":
-			ok = reglas.usar_aliento(equipo_actual, u)
-			texto = "¡Otra vez!"
-			color = Color(1, 0.9, 0.4)
-		"ascenso":
-			ok = reglas.usar_ascenso(equipo_actual, u)
-			texto = "¡Ascenso!"
-			color = Color(1, 0.85, 0.3)
 		"asedio":
 			await _animar_asedio(u)
 			ok = reglas.usar_asedio(equipo_actual, u)
 			texto = ""
-		"paralisis":
-			ok = reglas.usar_paralisis(equipo_actual, u)
-			texto = "Paralizado"
-			color = Color(0.6, 0.8, 1.0)
-	if ok:
+		"rayo":
+			var resultado := [false]
+			await animar_rayo(u, func(): resultado[0] = reglas.usar_rayo(equipo_actual, u))
+			ok = resultado[0]
+			color = Color(0.7, 0.85, 1.0)
+	if ok and is_instance_valid(u) and u.vida > 0:
 		Sonido.reproducir("captura")
 		Efectos.chispas(mapa, u.position + Vector2(0, -10), 18, 2.5, color, true)
 		if texto != "":
@@ -1582,108 +2027,283 @@ func _efecto_en_unidad(celda: Vector2i, nombre: String) -> void:
 	estado = Estado.LIBRE
 
 
-## Habilidades sin objetivo: grito de guerra, bendición, blindaje y paracaidistas.
+## Habilidades sin objetivo: grito de guerra.
 func _efecto_global(nombre: String, equipo: String) -> void:
-	var unidades := mapa.unidades_de(equipo)
-	var color := Color(1, 0.9, 0.4)
-	var texto := ""
-	var ok := false
+	if not reglas.puede_pagar_habilidad(nombre, equipo):
+		return
 	match nombre:
 		"grito":
-			ok = reglas.usar_grito(equipo)
-			texto = "¡Grito de guerra!"
-			color = Color(1, 0.6, 0.3)
-		"bendicion":
-			ok = reglas.usar_bendicion(equipo)
-			texto = "Bendición"
-			color = Color(0.5, 1, 0.6)
-		"blindaje":
-			ok = reglas.usar_blindaje(equipo)
-			texto = "Blindaje"
-			color = Color(0.6, 0.8, 1.0)
-		"paracaidistas":
-			var nuevas := reglas.usar_paracaidistas(equipo)
-			ok = not nuevas.is_empty()
-			unidades = []
-			for n in nuevas:
-				unidades.append(n)
-			texto = "¡Paracaidistas!"
-	if not ok:
-		return
-	Sonido.reproducir("turno")
+			if reglas.usar_grito(equipo):
+				await animar_grito(equipo)
+
+
+## Grito de guerra: tambores, la pantalla se tiñe de rojo y cada unidad lanza una onda de furia.
+func animar_grito(equipo: String) -> void:
+	await _anunciar("¡GRITO DE GUERRA!", Color(1, 0.35, 0.2), "Tus unidades pegan 25 % más este turno", equipo)
+	Sonido.reproducir("grito", 3.0)
+	Sonido.reproducir("tambores", -2.0)
+	if not modo_prueba:
+		Espectaculo.destello(self, Color(0.8, 0.05, 0.0, 0.35), 0.9)
+	_temblor(2.0, 0.8)
 	var i := 0
-	for u in unidades:
+	for u in mapa.unidades_de(equipo):
 		if not u.visible:
 			continue
-		get_tree().create_timer(0.05 * i).timeout.connect(Efectos.chispas.bind(mapa, u.position + Vector2(0, -10), 12, 2.0, color, true))
+		var unidad := u
+		get_tree().create_timer(0.0 if modo_prueba else 0.06 * i).timeout.connect(func():
+			if not is_instance_valid(unidad):
+				return
+			Efectos.onda(mapa, unidad.position + Vector2(0, -10), 48.0, Color(1, 0.3, 0.15), 0.5)
+			Efectos.chispas(mapa, unidad.position + Vector2(0, -10), 16, 2.2, Color(1, 0.35, 0.15), true)
+			unidad.destello(Color(1, 0.4, 0.3))
+			var y := unidad.position.y
+			var tw := unidad.create_tween()
+			tw.tween_property(unidad, "position:y", y - 8, 0.1)
+			tw.tween_property(unidad, "position:y", y, 0.12))
 		i += 1
-	if not unidades.is_empty():
-		_numero_flotante(unidades[0].position + Vector2(0, -40), texto, color, 12)
-	await get_tree().create_timer(0.6 if not modo_prueba else 0.0).timeout
+	await _esperar(1.1 + 0.06 * i)
 
 
-## Una bola de fuego cae sobre el enemigo elegido.
+## Rayo celestial: se oscurece todo, nubes negras se juntan sobre el enemigo, relampaguean
+## y de la nada cae un rayo gigante que lo parte. "aplicar" se llama en el momento del rayo.
+func animar_rayo(objetivo: Unidad, aplicar := Callable()) -> void:
+	await _anunciar("¡RAYO CELESTIAL!", Color(0.65, 0.85, 1.0), "El cielo se cierra sobre tu enemigo", equipo_actual)
+	var pos := objetivo.position
+	# la cámara mira un poco arriba del enemigo, donde se juntan las nubes
+	if not modo_prueba:
+		var tw_c := create_tween()
+		tw_c.tween_property(camara, "position", _limitar_camara(pos + Vector2(0, -60)), 0.45).set_trans(Tween.TRANS_SINE)
+		await tw_c.finished
+	var sombra := _oscurecer(0.72, 0.7, Color(0.02, 0.03, 0.09))
+	Sonido.reproducir("trueno", -8.0)
+	# 1. Nubes negras que llegan de los lados y se juntan arriba del enemigo.
+	var nubes: Array[Sprite2D] = []
+	var tex := Ambiente.textura_suave(64, 0.95)
+	for i in 12:
+		var n := Sprite2D.new()
+		n.texture = tex
+		n.z_index = 27
+		n.modulate = Color(0.36, 0.38, 0.47, 0.0)
+		var lado := -1.0 if i % 2 == 0 else 1.0
+		var destino := pos + Vector2(randf_range(-70, 70), -150 + randf_range(-22, 22))
+		n.position = destino + Vector2(lado * randf_range(220, 320), randf_range(-40, 40))
+		n.scale = Vector2(randf_range(1.9, 2.8), randf_range(0.9, 1.3))
+		mapa.add_child(n)
+		nubes.append(n)
+		var tw := n.create_tween().set_parallel()
+		tw.tween_property(n, "position", destino, 0.0 if modo_prueba else randf_range(0.9, 1.3)).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		tw.tween_property(n, "modulate:a", 0.92, 0.0 if modo_prueba else 0.6)
+	await _esperar(1.3)
+	# 2. Relámpagos dentro de las nubes.
+	for k in 3:
+		for n in nubes:
+			n.modulate = Color(0.8, 0.85, 1.0, 0.95) if randf() < 0.5 else n.modulate
+		await _esperar(0.06)
+		for n in nubes:
+			n.modulate = Color(0.36, 0.38, 0.47, 0.92)
+		await _esperar(0.22)
+	# 3. ¡El rayo!
+	Sonido.reproducir("trueno", 4.0)
+	Sonido.reproducir("explosion", -2.0)
+	if not modo_prueba:
+		Espectaculo.destello(self, Color(0.85, 0.92, 1.0, 0.85), 0.45)
+	sacudir_camara(9.0, 16)
+	var rayos: Array[Node2D] = []
+	for k in 3:
+		var r := _dibujar_rayo(pos + Vector2(randf_range(-30, 30), -165), pos + Vector2(0, -6))
+		rayos.append(r)
+	if aplicar.is_valid():
+		aplicar.call()
+	Efectos.explosion(mapa, pos, 2.2)
+	Efectos.onda(mapa, pos, 110.0, Color(0.6, 0.8, 1.0), 0.6)
+	Efectos.chispas(mapa, pos + Vector2(0, -8), 30, 3.2, Color(0.75, 0.9, 1.0), true)
+	Espectaculo.crater(mapa, pos + Vector2(0, 3), 20.0, 3.0)
+	# el rayo parpadea unas veces antes de apagarse
+	for k in 4:
+		await _esperar(0.07)
+		for r in rayos:
+			r.visible = not r.visible
+	await _esperar(0.15)
+	for r in rayos:
+		r.queue_free()
+	# 4. Las nubes se deshacen.
+	for n in nubes:
+		var tw := n.create_tween().set_parallel()
+		tw.tween_property(n, "modulate:a", 0.0, 0.0 if modo_prueba else 0.9)
+		tw.tween_property(n, "position:y", n.position.y - 30, 0.0 if modo_prueba else 0.9)
+		tw.chain().tween_callback(n.queue_free)
+	_aclarar(sombra, 0.8)
+	await _esperar(0.6)
+
+
+## Rayo quebrado de "desde" a "hasta", con ramitas, resplandor azul y centro blanco.
+func _dibujar_rayo(desde: Vector2, hasta: Vector2) -> Node2D:
+	var raiz := Node2D.new()
+	raiz.z_index = 28
+	mapa.add_child(raiz)
+	var puntos := PackedVector2Array([desde])
+	var pasos := 9
+	for i in range(1, pasos):
+		var t := float(i) / pasos
+		var p := desde.lerp(hasta, t)
+		p.x += randf_range(-16, 16) * (1.0 - t * 0.6)
+		puntos.append(p)
+	puntos.append(hasta)
+	for capa in [[18.0, Color(0.45, 0.65, 1.0, 0.25)], [8.0, Color(0.7, 0.85, 1.0, 0.7)], [3.0, Color(1, 1, 1, 1)]]:
+		var l := Line2D.new()
+		l.points = puntos
+		l.width = capa[0]
+		l.default_color = capa[1]
+		l.joint_mode = Line2D.LINE_JOINT_ROUND
+		l.begin_cap_mode = Line2D.LINE_CAP_ROUND
+		l.end_cap_mode = Line2D.LINE_CAP_ROUND
+		raiz.add_child(l)
+	# ramitas
+	for i in 4:
+		var base := puntos[randi_range(2, pasos - 2)]
+		var rama := PackedVector2Array([base])
+		var dir := Vector2(randf_range(-1, 1), randf_range(0.4, 1.0)).normalized()
+		for j in 3:
+			rama.append(rama[-1] + dir * randf_range(10, 18) + Vector2(randf_range(-6, 6), 0))
+		var l := Line2D.new()
+		l.points = rama
+		l.width = 2.0
+		l.default_color = Color(0.8, 0.9, 1.0, 0.85)
+		raiz.add_child(l)
+	return raiz
+
+
+## Fuego de asedio: cartel, la cámara va al Centro Urbano, de ahí sale una bola de fuego gigante,
+## la cámara la sigue por el cielo y revienta sobre el enemigo.
 func _animar_asedio(objetivo: Unidad) -> void:
-	var bola := Polygon2D.new()
-	var pts := PackedVector2Array()
-	for k in 14:
-		pts.append(Vector2.from_angle(TAU * k / 14.0) * 5.0)
-	bola.polygon = pts
-	bola.color = Color(1.0, 0.55, 0.15)
+	await _anunciar("¡FUEGO DE ASEDIO!", Color(1, 0.6, 0.2), "Las catapultas del castillo apuntan al enemigo", equipo_actual)
+	var hasta := objetivo.position + Vector2(0, -12)
+	var centro_urbano := mapa.buscar_edificio("centro", equipo_actual)
+	var desde_castillo := mapa.en_mapa(centro_urbano) and mapa.se_ve(centro_urbano)
+	var desde: Vector2
+	if desde_castillo:
+		desde = mapa.celda_a_pos(centro_urbano) + Vector2(0, -40)
+		await _mover_camara(desde, 0.5)
+	else:
+		var lado := -1.0 if equipo_actual == "azul" else 1.0
+		desde = hasta + Vector2(lado * 420, -120)
+		await enfocar(objetivo)
+	var bola := Node2D.new()
 	bola.z_index = 24
-	bola.position = objetivo.position + Vector2(-60, -150)
-	mapa.add_child(bola)
-	Sonido.reproducir("disparo")
-	var tw := bola.create_tween()
-	tw.tween_property(bola, "position", objetivo.position + Vector2(0, -12), 0.3 if not modo_prueba else 0.01).set_ease(Tween.EASE_IN)
-	await tw.finished
+	bola.add_child(Espectaculo.orbe(Color(1, 0.45, 0.08), 13.0, Color(1, 0.85, 0.4)))
+	bola.add_child(Espectaculo.roca(9.0, Color(0.35, 0.22, 0.15)))
+	var e := Espectaculo.estela(Color(1, 0.4, 0.05), 2.0, 80, 0.7)
+	bola.add_child(e)
+	if not modo_prueba:
+		Sonido.reproducir("canon")
+		if desde_castillo:
+			Efectos.explosion(mapa, desde + Vector2(0, 20), 1.2)
+			sacudir_camara(3.0, 5)
+		await _esperar(0.15)
+		Sonido.reproducir("fuego")
+		var distancia := desde.distance_to(hasta)
+		var duracion := clampf(distancia / 420.0, 0.8, 1.7)
+		# la cámara acompaña a la bola en su vuelo
+		var tw_c := create_tween()
+		tw_c.tween_method(func(k: float): camara.position = _limitar_camara(desde.lerp(hasta, k)), 0.0, 1.0, duracion).set_trans(Tween.TRANS_SINE)
+		await _volar(bola, desde, hasta, duracion, 120.0 + distancia * 0.2, false)
+		e.emitting = false
+		e.reparent(mapa)
+		get_tree().create_timer(0.9).timeout.connect(e.queue_free)
 	bola.queue_free()
-	Efectos.explosion(mapa, objetivo.position + Vector2(0, -12), 1.6)
-	Sonido.reproducir("explosion", -3.0)
+	Efectos.explosion(mapa, hasta, 2.8)
+	Efectos.onda(mapa, hasta, 80.0, Color(1, 0.55, 0.2), 0.6)
+	Espectaculo.crater(mapa, objetivo.position + Vector2(0, 4), 24.0, 2.5)
+	Sonido.reproducir("explosion")
+	sacudir_camara(6.0, 10)
+	await _esperar(0.3)
 
 
-## Lluvia de flechas: muchas flechas caen del cielo sobre el área.
-func animar_flechas(centro: Vector2i) -> void:
-	await enfocar_celda(centro)
-	Sonido.reproducir("disparo")
-	var celdas: Array[Vector2i] = []
+## Lluvia de flechas: cartel, la cámara va al Centro Urbano y de ahí sale la andanada hacia el cielo;
+## después la cámara va al objetivo y las flechas caen en tres oleadas y se quedan clavadas.
+func animar_flechas(centro: Vector2i, equipo := "") -> void:
+	if equipo == "":
+		equipo = equipo_actual
+	await _anunciar("¡LLUVIA DE FLECHAS!", Color(1, 0.85, 0.4), "¡Arqueros, disparen!", equipo)
+	var destino_pos := mapa.celda_a_pos(centro)
+	var centro_urbano := mapa.buscar_edificio("centro", equipo)
+	var desde_castillo := mapa.en_mapa(centro_urbano) and mapa.se_ve(centro_urbano)
+	var sombra := _oscurecer(0.3, 0.4)
+	var lado := -1.0 if equipo == "azul" else 1.0
+	if desde_castillo:
+		var origen := mapa.celda_a_pos(centro_urbano) + Vector2(0, -34)
+		lado = -1.0 if destino_pos.x >= origen.x else 1.0
+		await _mover_camara(origen, 0.5)
+		Sonido.reproducir("lluvia_flechas")
+		# 1. La andanada sale del castillo hacia el cielo.
+		if not modo_prueba:
+			for i in 34:
+				var f := Espectaculo.flecha(16.0)
+				f.z_index = 25
+				var ini := origen + Vector2(randf_range(-26, 26), randf_range(-10, 12))
+				var fin := ini + Vector2(-lado * randf_range(90, 200), -480)
+				get_tree().create_timer(i * 0.018).timeout.connect(func():
+					_volar(f, ini, fin, 0.55, 0.0)
+					get_tree().create_timer(0.56).timeout.connect(f.queue_free))
+		await _esperar(0.9)
+		await _mover_camara(destino_pos, 0.55)
+	else:
+		await enfocar_celda(centro)
+		Sonido.reproducir("lluvia_flechas")
+		await _esperar(0.4)
+	var area: Array[Vector2i] = []
 	for c in Hex.en_radio(centro, 1):
 		if mapa.en_mapa(c):
-			celdas.append(c)
-	for i in 18:
-		var destino := mapa.celda_a_pos(celdas[i % celdas.size()]) + Vector2(randf_range(-9, 9), randf_range(-5, 5))
-		var flecha := Line2D.new()
-		flecha.points = PackedVector2Array([Vector2(0, 0), Vector2(-3, -12)])
-		flecha.width = 1.5
-		flecha.default_color = Color(0.85, 0.75, 0.5)
-		flecha.z_index = 24
-		flecha.position = destino + Vector2(-20, -120)
-		mapa.add_child(flecha)
-		var tw := flecha.create_tween()
-		tw.tween_interval(0.03 * i if not modo_prueba else 0.0)
-		tw.tween_property(flecha, "position", destino, 0.25 if not modo_prueba else 0.01).set_ease(Tween.EASE_IN)
-		tw.tween_callback(func():
-			Efectos.chispas(mapa, destino, 3, 0.8, Color(0.9, 0.8, 0.5))
-			flecha.queue_free())
-	await get_tree().create_timer(0.9 if not modo_prueba else 0.0).timeout
+			area.append(c)
+	var zona := _marcar_area(area, Color(1, 0.2, 0.1, 0.35))
+	# 2. Caen en tres oleadas sobre las 7 casillas.
+	var direccion := Vector2(-lado * 0.35, 1.0).normalized()
+	for ola in 3:
+		if not modo_prueba:
+			for i in 36:
+				var c: Vector2i = area[randi() % area.size()]
+				var destino := mapa.celda_a_pos(c) + Vector2(randf_range(-20, 20), randf_range(-11, 11))
+				var f := Espectaculo.flecha(17.0)
+				f.z_index = 25
+				var inicio := destino - direccion * randf_range(520, 640)
+				get_tree().create_timer(randf() * 0.35).timeout.connect(_caer_flecha.bind(f, inicio, destino))
+		Sonido.reproducir("flecha", -4.0)
+		await _esperar(0.33)
+		sacudir_camara(1.5, 4)
+	await _esperar(0.6)
+	zona.queue_free()
+	_aclarar(sombra, 0.5)
+	await _esperar(0.2)
 
 
-func _lanzar_nuclear(centro: Vector2i) -> void:
-	if not reglas.puede_pagar_habilidad("nuclear", equipo_actual):
+func _caer_flecha(f: Node2D, inicio: Vector2, destino: Vector2) -> void:
+	await _volar(f, inicio, destino, 0.28, 0.0)
+	# queda clavada (más corta, como si entrara en la tierra) y se desvanece
+	f.scale = Vector2(0.7, 1.0)
+	f.z_index = 8
+	if randf() < 0.3:
+		Efectos.chispas(mapa, destino, 3, 0.8, Color(0.75, 0.65, 0.45))
+	var tw := f.create_tween()
+	tw.tween_interval(1.4)
+	tw.tween_property(f, "modulate:a", 0.0, 0.5)
+	tw.tween_callback(f.queue_free)
+
+
+func _lanzar_cataclismo(centro: Vector2i) -> void:
+	if not reglas.puede_pagar_habilidad("cataclismo", equipo_actual):
 		return
 	estado = Estado.MOVIENDO
-	await animar_nuclear(centro)
-	reglas.usar_nuclear(equipo_actual, centro)
+	await animar_cataclismo(centro)
+	reglas.usar_cataclismo(equipo_actual, centro)
 	estado = Estado.LIBRE
 
 
 func _reparar(celda: Vector2i) -> void:
 	var u := mapa.unidad_en(celda)
-	if u == null or not reglas.puede_pagar_habilidad("reparacion", equipo_actual):
+	if u == null or not reglas.puede_pagar_habilidad("curacion", equipo_actual):
 		return
 	estado = Estado.MOVIENDO
-	await animar_reparacion(u)
-	reglas.usar_reparacion(equipo_actual, u)
+	await animar_curacion(u, reglas.usar_curacion.bind(equipo_actual, u))
 	estado = Estado.LIBRE
 
 
@@ -1715,7 +2335,7 @@ func _previsualizar_area(centro: Vector2i) -> void:
 	for c in area:
 		var u := _unidad_visible(c)
 		if u != null:
-			var no_destruye := _al_apuntar != _lanzar_nuclear  # solo la bomba nuclear destruye
+			var no_destruye := _al_apuntar != _lanzar_cataclismo  # solo la bomba nuclear destruye
 			var dano: int = mini(area[c], u.vida - 1) if no_destruye else mini(area[c], u.vida)
 			resaltado.etiquetas[c] = ("✖" if dano >= u.vida else "-%d" % dano)
 			afectadas += 1
@@ -1740,6 +2360,7 @@ func terminar_turno() -> void:
 	equipo_actual = "rojo" if equipo_actual == "azul" else "azul"
 	if equipo_actual == "azul":
 		numero_turno += 1
+	reglas.turno = numero_turno
 	for u in mapa.unidades_de(equipo_actual):
 		u.reiniciar_turno()
 	reglas.al_empezar_turno(equipo_actual)
@@ -1760,6 +2381,7 @@ func terminar_turno() -> void:
 			terminar_turno()
 	else:
 		evento.emit("turno_azul", numero_turno)
+		_avisar_objetivos()
 		_autoguardar()
 		if not modo_prueba:
 			await hud.mostrar_cartel("TU TURNO", Color(0.2, 0.45, 0.9))
@@ -1791,14 +2413,16 @@ func terminar_partida(ganador: String) -> void:
 		texto += "\n★ Logro nuevo: %s" % Progreso.nombre_de(nuevos[0])
 	elif nuevos.size() > 1:
 		texto += "\n★ %d logros nuevos (míralos en Logros)" % nuevos.size()
-	hud.mostrar_fin(ganador, texto)
+	hud.mostrar_fin(ganador, texto, reglas.motivo_victoria)
 
 
 ## Cómo ganó "ganador": "conquista" (capturó el Centro Urbano), "demolicion" (lo destruyó)
 ## o "aniquilacion" (se quedó sin ejército).
 func _motivo_victoria(ganador: String) -> String:
+	if reglas.motivo_victoria in ["maravilla", "reliquias"]:
+		return reglas.motivo_victoria
 	var rival := reglas.otro_equipo(ganador)
-	var centro: Vector2i = reglas._cuarteles.get(rival, Vector2i(-1, -1))
+	var centro: Vector2i = reglas._centros_urbanos.get(rival, Vector2i(-1, -1))
 	if mapa.en_mapa(centro) and mapa.dueno_en(centro) != rival:
 		return "conquista"
 	if reglas.vida_centro.get(rival, 1) <= 0:
@@ -1816,12 +2440,12 @@ func _texto_estadisticas(sin_compradas := false, nota := "") -> String:
 		["", "Tú", "Rojo"],
 		["Unidades destruidas", a["destruidas"], r["destruidas"]],
 		["Unidades perdidas", a["perdidas"], r["perdidas"]],
-		["Ciudades capturadas", a["capturadas"], r["capturadas"]],
+		["Aldeas capturadas", a["capturadas"], r["capturadas"]],
 	]
 	if not sin_compradas:
 		filas.append(["Unidades compradas", a["compradas"], r["compradas"]])
 	filas.append(["Habilidades usadas", a["habilidades"], r["habilidades"]])
-	filas.append(["Dinero gastado", "$%d" % a["gastado"], "$%d" % r["gastado"]])
+	filas.append(["Oro gastado", "%d" % a["gastado"], "%d" % r["gastado"]])
 	var texto := "Turnos: %d · %s%s\n" % [numero_turno, Datos.DIFICULTADES[Config.dificultad]["nombre"],
 		" · sin logros (%s)" % nota if nota != "" else ""]
 	for f in filas:
@@ -1831,9 +2455,12 @@ func _texto_estadisticas(sin_compradas := false, nota := "") -> String:
 
 func _actualizar_hud() -> void:
 	var quien := "Tú" if equipo_actual == "azul" else "Rojo"
-	var texto := "Turno %d · %s\n$%d · Pob %d/%d   (Rojo $%d)" % [numero_turno, quien,
+	var texto := "Turno %d · %s\n%d oro · Pob %d/%d   (Rojo %d oro)" % [numero_turno, quien,
 		reglas.creditos.get("azul", 0), reglas.poblacion("azul") if reglas.mapa else 0,
 		reglas.limite_poblacion("azul") if reglas.mapa else 0, reglas.creditos.get("rojo", 0)]
+	var objetivos := _texto_objetivos()
+	if objetivos != "":
+		texto = texto.replace("\n", " · " + objetivos + "\n")
 	hud.mostrar_estado(texto)
 
 

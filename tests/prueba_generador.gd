@@ -16,30 +16,43 @@ func _initialize() -> void:
 	var distintos := {}
 	var total_ciudades := 0
 	for semilla in CUANTOS:
-		var res := GeneradorMapa.new().generar(semilla)
+		var tamano: String = GeneradorMapa.TAMANOS.keys()[semilla % 3]
+		var res := GeneradorMapa.new().generar(semilla, tamano)
 		revisar(not res.is_empty(), "semilla %d: se generó" % semilla)
 		if res.is_empty():
 			continue
 		var lineas: Array = res["lineas"]
 		distintos["\n".join(lineas)] = true
-		revisar(lineas.size() == GeneradorMapa.ALTO, "semilla %d: alto" % semilla)
+		revisar(lineas.size() == GeneradorMapa.TAMANOS[tamano][1], "semilla %d: alto" % semilla)
 		var mapa := GameMap.new()
 		mapa.cargar_desde_texto(lineas)
-		revisar(mapa.ancho == GeneradorMapa.ANCHO, "semilla %d: ancho" % semilla)
+		revisar(mapa.ancho == GeneradorMapa.TAMANOS[tamano][0], "semilla %d: ancho" % semilla)
+		# De esquina a esquina: el azul abajo a la izquierda, el rojo arriba a la derecha.
+		var cu_azul := mapa.buscar_edificio("centro", "azul")
+		var cu_rojo := mapa.buscar_edificio("centro", "rojo")
+		revisar(cu_azul.x < mapa.ancho / 3 and cu_azul.y > mapa.alto * 2 / 3, "semilla %d: el azul empieza abajo a la izquierda" % semilla)
+		revisar(cu_rojo.x > mapa.ancho * 2 / 3 and cu_rojo.y < mapa.alto / 3, "semilla %d: el rojo arriba a la derecha" % semilla)
+		revisar(mapa.espejo(cu_azul) == cu_rojo, "semilla %d: los Centros Urbanos son gemelos" % semilla)
 		for equipo in ["azul", "rojo"]:
-			revisar(mapa.buscar_edificio("cuartel", equipo).x >= 0, "semilla %d: cuartel %s" % [semilla, equipo])
-			revisar(mapa.buscar_edificio("base", equipo).x >= 0, "semilla %d: base %s" % [semilla, equipo])
+			revisar(mapa.buscar_edificio("centro", equipo).x >= 0, "semilla %d: cuartel %s" % [semilla, equipo])
+			revisar(mapa.buscar_edificio("cuartel", equipo).x >= 0, "semilla %d: base %s" % [semilla, equipo])
 		var ciudades := mapa.edificios_de("neutral").size()
 		total_ciudades += ciudades
 		revisar(ciudades >= 6, "semilla %d: al menos 6 ciudades (hay %d)" % [semilla, ciudades])
 
-		# Simetría
+		# Simetría girada: cada casilla y su gemela tienen el mismo terreno (y vecinos gemelos).
 		for y in mapa.alto:
 			for x in mapa.ancho:
-				var a := mapa.terreno_en(Vector2i(x, y))
-				var b := mapa.terreno_en(Vector2i(mapa.ancho - 1 - x, y))
-				if a != b:
+				var c := Vector2i(x, y)
+				var e := mapa.espejo(c)
+				if not mapa.en_mapa(e):
+					revisar(mapa.terreno_en(c) == "montana", "semilla %d: casilla sin pareja (%d,%d) es montaña" % [semilla, x, y])
+					continue
+				if mapa.terreno_en(c) != mapa.terreno_en(e):
 					revisar(false, "semilla %d: no es simétrico en (%d,%d)" % [semilla, x, y])
+				for v in Hex.vecinos(c):
+					if mapa.en_mapa(v) and mapa.en_mapa(mapa.espejo(v)) and Hex.distancia(mapa.espejo(v), e) != 1:
+						revisar(false, "semilla %d: los vecinos no se corresponden en (%d,%d)" % [semilla, x, y])
 
 		# Unidades: 3 por bando, en terreno válido y sin repetir casilla
 		var unidades: Array = res["unidades"]
@@ -52,8 +65,8 @@ func _initialize() -> void:
 			revisar(mapa.dueno_en(u["celda"]) == "", "semilla %d: unidad encima de un edificio" % semilla)
 			usadas[u["celda"]] = true
 
-		# Un tanque puede llegar desde la base azul hasta el cuartel rojo
-		revisar(_tanque_llega(mapa, mapa.buscar_edificio("base", "azul"), mapa.buscar_edificio("cuartel", "rojo")),
+		# Un caballería puede llegar desde la base azul hasta el cuartel rojo
+		revisar(_caballeria_llega(mapa, mapa.buscar_edificio("cuartel", "azul"), mapa.buscar_edificio("centro", "rojo")),
 			"semilla %d: hay camino al cuartel rojo" % semilla)
 		mapa.free()
 
@@ -67,8 +80,8 @@ func _initialize() -> void:
 	quit(fallos)
 
 
-func _tanque_llega(mapa: GameMap, desde: Vector2i, hasta: Vector2i) -> bool:
-	var costos: Dictionary = Datos.UNIDADES["tanque"]["costo_terreno"]
+func _caballeria_llega(mapa: GameMap, desde: Vector2i, hasta: Vector2i) -> bool:
+	var costos: Dictionary = Datos.UNIDADES["caballeria"]["costo_terreno"]
 	var vistas := {desde: true}
 	var cola: Array[Vector2i] = [desde]
 	while not cola.is_empty():

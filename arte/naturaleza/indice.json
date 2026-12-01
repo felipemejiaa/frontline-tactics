@@ -1,0 +1,522 @@
+{
+ "arbol3": {
+  "capa": "alto",
+  "region": [
+   0,
+   0,
+   102,
+   234
+  ],
+  "ancla": [
+   51,
+   216.2
+  ]
+ },
+ "arbol5": {
+  "capa": "alto",
+  "region": [
+   104,
+   0,
+   93,
+   199
+  ],
+  "ancla": [
+   46,
+   188.2
+  ]
+ },
+ "arbol2": {
+  "capa": "alto",
+  "region": [
+   199,
+   0,
+   107,
+   162
+  ],
+  "ancla": [
+   54,
+   155.2
+  ]
+ },
+ "arbol1": {
+  "capa": "alto",
+  "region": [
+   308,
+   0,
+   93,
+   144
+  ],
+  "ancla": [
+   45,
+   134.2
+  ]
+ },
+ "arbol4": {
+  "capa": "alto",
+  "region": [
+   403,
+   0,
+   73,
+   138
+  ],
+  "ancla": [
+   36,
+   127.2
+  ]
+ },
+ "seco2": {
+  "capa": "alto",
+  "region": [
+   478,
+   0,
+   82,
+   138
+  ],
+  "ancla": [
+   41,
+   130.2
+  ]
+ },
+ "pena1": {
+  "capa": "alto",
+  "region": [
+   562,
+   0,
+   144,
+   121
+  ],
+  "ancla": [
+   72,
+   85.2
+  ]
+ },
+ "seco1": {
+  "capa": "alto",
+  "region": [
+   708,
+   0,
+   82,
+   116
+  ],
+  "ancla": [
+   41,
+   109.2
+  ]
+ },
+ "pino4": {
+  "capa": "alto",
+  "region": [
+   792,
+   0,
+   92,
+   114
+  ],
+  "ancla": [
+   46,
+   101.2
+  ]
+ },
+ "pena2": {
+  "capa": "alto",
+  "region": [
+   886,
+   0,
+   126,
+   112
+  ],
+  "ancla": [
+   63,
+   84.2
+  ]
+ },
+ "pino3": {
+  "capa": "alto",
+  "region": [
+   0,
+   236,
+   67,
+   112
+  ],
+  "ancla": [
+   33,
+   104.2
+  ]
+ },
+ "pena3": {
+  "capa": "alto",
+  "region": [
+   69,
+   236,
+   104,
+   103
+  ],
+  "ancla": [
+   52,
+   76.2
+  ]
+ },
+ "pino2": {
+  "capa": "alto",
+  "region": [
+   175,
+   236,
+   88,
+   91
+  ],
+  "ancla": [
+   44,
+   86.2
+  ]
+ },
+ "pino1": {
+  "capa": "alto",
+  "region": [
+   265,
+   236,
+   74,
+   88
+  ],
+  "ancla": [
+   37,
+   83.2
+  ]
+ },
+ "roca1": {
+  "capa": "alto",
+  "region": [
+   341,
+   236,
+   68,
+   57
+  ],
+  "ancla": [
+   34,
+   40.2
+  ]
+ },
+ "roca2": {
+  "capa": "alto",
+  "region": [
+   411,
+   236,
+   58,
+   52
+  ],
+  "ancla": [
+   29,
+   39.2
+  ]
+ },
+ "planta_g": {
+  "capa": "alto",
+  "region": [
+   471,
+   236,
+   36,
+   45
+  ],
+  "ancla": [
+   18,
+   44.2
+  ]
+ },
+ "roca3": {
+  "capa": "alto",
+  "region": [
+   509,
+   236,
+   43,
+   43
+  ],
+  "ancla": [
+   22,
+   31.2
+  ]
+ },
+ "arbusto1": {
+  "capa": "alto",
+  "region": [
+   554,
+   236,
+   39,
+   36
+  ],
+  "ancla": [
+   19,
+   32.2
+  ]
+ },
+ "helecho": {
+  "capa": "alto",
+  "region": [
+   595,
+   236,
+   29,
+   19
+  ],
+  "ancla": [
+   15,
+   12.2
+  ]
+ },
+ "pasto3": {
+  "capa": "suelo",
+  "region": [
+   0,
+   0,
+   20,
+   43
+  ],
+  "ancla": [
+   10,
+   39.2
+  ]
+ },
+ "pasto1": {
+  "capa": "suelo",
+  "region": [
+   22,
+   0,
+   17,
+   32
+  ],
+  "ancla": [
+   9,
+   27.2
+  ]
+ },
+ "flores1": {
+  "capa": "suelo",
+  "region": [
+   41,
+   0,
+   20,
+   29
+  ],
+  "ancla": [
+   10,
+   26.2
+  ]
+ },
+ "flores2": {
+  "capa": "suelo",
+  "region": [
+   63,
+   0,
+   23,
+   27
+  ],
+  "ancla": [
+   12,
+   24.2
+  ]
+ },
+ "pasto4": {
+  "capa": "suelo",
+  "region": [
+   88,
+   0,
+   21,
+   24
+  ],
+  "ancla": [
+   10,
+   21.2
+  ]
+ },
+ "planta1": {
+  "capa": "suelo",
+  "region": [
+   111,
+   0,
+   24,
+   24
+  ],
+  "ancla": [
+   12,
+   22.2
+  ]
+ },
+ "trebol1": {
+  "capa": "suelo",
+  "region": [
+   137,
+   0,
+   16,
+   24
+  ],
+  "ancla": [
+   8,
+   22.2
+  ]
+ },
+ "trebol2": {
+  "capa": "suelo",
+  "region": [
+   155,
+   0,
+   16,
+   22
+  ],
+  "ancla": [
+   8,
+   20.2
+  ]
+ },
+ "camino1": {
+  "capa": "suelo",
+  "region": [
+   173,
+   0,
+   20,
+   20
+  ],
+  "ancla": [
+   10,
+   10.2
+  ]
+ },
+ "camino2": {
+  "capa": "suelo",
+  "region": [
+   195,
+   0,
+   24,
+   20
+  ],
+  "ancla": [
+   12,
+   10.2
+  ]
+ },
+ "camino3": {
+  "capa": "suelo",
+  "region": [
+   221,
+   0,
+   26,
+   20
+  ],
+  "ancla": [
+   13,
+   10.2
+  ]
+ },
+ "flor1": {
+  "capa": "suelo",
+  "region": [
+   0,
+   45,
+   10,
+   19
+  ],
+  "ancla": [
+   5,
+   18.2
+  ]
+ },
+ "flor2": {
+  "capa": "suelo",
+  "region": [
+   12,
+   45,
+   10,
+   18
+  ],
+  "ancla": [
+   5,
+   18.2
+  ]
+ },
+ "pasto2": {
+  "capa": "suelo",
+  "region": [
+   24,
+   45,
+   16,
+   16
+  ],
+  "ancla": [
+   8,
+   15.2
+  ]
+ },
+ "planta2": {
+  "capa": "suelo",
+  "region": [
+   42,
+   45,
+   24,
+   16
+  ],
+  "ancla": [
+   12,
+   8.2
+  ]
+ },
+ "hongo2": {
+  "capa": "suelo",
+  "region": [
+   68,
+   45,
+   14,
+   11
+  ],
+  "ancla": [
+   7,
+   8.2
+  ]
+ },
+ "guijarro2": {
+  "capa": "suelo",
+  "region": [
+   84,
+   45,
+   12,
+   10
+  ],
+  "ancla": [
+   6,
+   5.2
+  ]
+ },
+ "hongo1": {
+  "capa": "suelo",
+  "region": [
+   98,
+   45,
+   10,
+   9
+  ],
+  "ancla": [
+   5,
+   7.2
+  ]
+ },
+ "guijarro3": {
+  "capa": "suelo",
+  "region": [
+   110,
+   45,
+   10,
+   7
+  ],
+  "ancla": [
+   5,
+   4.2
+  ]
+ },
+ "guijarro1": {
+  "capa": "suelo",
+  "region": [
+   122,
+   45,
+   10,
+   6
+  ],
+  "ancla": [
+   5,
+   3.2
+  ]
+ }
+}

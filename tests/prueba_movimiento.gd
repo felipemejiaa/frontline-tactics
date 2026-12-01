@@ -23,32 +23,32 @@ func _initialize() -> void:
 	print("Mapa")
 	for fila in GameMap.MAPA_PRUEBA:
 		revisar(fila.length() == mapa.ancho, "fila de %d casillas" % fila.length())
-	revisar(mapa.buscar_edificio("cuartel", "azul") != Vector2i(-1, -1), "hay cuartel azul")
-	revisar(mapa.buscar_edificio("cuartel", "rojo") != Vector2i(-1, -1), "hay cuartel rojo")
+	revisar(mapa.buscar_edificio("centro", "azul") != Vector2i(-1, -1), "hay cuartel azul")
+	revisar(mapa.buscar_edificio("centro", "rojo") != Vector2i(-1, -1), "hay cuartel rojo")
 	for u in mapa.unidades.values():
 		var costo: int = u.datos()["costo_terreno"][mapa.terreno_en(u.celda)]
 		revisar(costo >= 0, "%s %s empieza en terreno válido %s" % [u.tipo, u.equipo, u.celda])
 
 	print("Alcance")
-	var tanque: Unidad = mapa.unidad_en(Vector2i(3, 2))
-	var alc := mapa.calcular_alcance(tanque)
+	var caballeria: Unidad = mapa.unidad_en(Vector2i(3, 2))
+	var alc := mapa.calcular_alcance(caballeria)
 	var destinos: Array[Vector2i] = alc["destinos"]
-	revisar(tanque.celda in destinos, "puede quedarse en su sitio")
+	revisar(caballeria.celda in destinos, "puede quedarse en su sitio")
 	var montanas_ok := true
 	var rango_ok := true
 	for c in destinos:
 		if mapa.terreno_en(c) in ["montana", "agua", "bosque"]:
 			montanas_ok = false
-		if mapa.distancia(c, tanque.celda) > 5:
+		if mapa.distancia(c, caballeria.celda) > caballeria.movimiento():
 			rango_ok = false
 		var camino := mapa.camino_hasta(alc, c)
 		var gasto := 0
 		for paso in camino:
-			gasto += tanque.datos()["costo_terreno"][mapa.terreno_en(paso)]
-		if gasto > 5:
+			gasto += caballeria.datos()["costo_terreno"][mapa.terreno_en(paso)]
+		if gasto > caballeria.movimiento():
 			rango_ok = false
-	revisar(montanas_ok, "el tanque no entra a montaña, bosque ni agua")
-	revisar(rango_ok, "ningún camino gasta más de 5 de movimiento")
+	revisar(montanas_ok, "el caballería no entra a montaña, bosque ni agua")
+	revisar(rango_ok, "ningún camino gasta más movimiento del que tiene")
 
 	var inf: Unidad = mapa.unidad_en(Vector2i(2, 4))
 	var alc_i := mapa.calcular_alcance(inf)

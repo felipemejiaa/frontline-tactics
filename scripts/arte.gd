@@ -10,13 +10,19 @@ const ANCLA_UNIDAD := Vector2(128, 151)
 const ANIMACIONES := {
 	"idle": [6, true], "walk": [6, true], "attack": [8, false], "hit": [4, false], "death": [6, false],
 }
-## Qué modelo dibuja cada unidad del juego (el mago ya está renderizado para la siguiente unidad).
-const PERSONAJE := {
-	"infanteria": "caballero", "tanque": "caballeria", "artilleria": "catapulta",
-	"antiaerea": "arquero", "helicoptero": "dragon", "torreta": "torre",
+## Qué modelo dibuja cada unidad según su edad (si falta el dibujo de una edad se usa la anterior).
+const PERSONAJE_EDAD := {
+	"infanteria": ["vikingo", "caballero", "dorado"],
+	"caballeria": ["jinete", "jinete2", "jinete3"],
+	"catapulta": ["catapulta", "catapulta", "catapulta2"],
+	"arquero": ["arquero", "ballestero", "mago"],
+	"dragon": ["dragon", "grifo", "dragon2"],
+	"torre": ["torre", "torre", "torre3"],
+	"muro": ["muro", "muro2", "muro3"],
+	"maravilla": ["maravilla", "maravilla", "maravilla"],
 }
 ## Ajuste de tamaño de algunos modelos (el caballero se veía grande).
-const AJUSTE_TAMANO := {"infanteria": 0.78}
+const AJUSTE_TAMANO := {}
 const COLOR_EDIFICIO := {"azul": "blue", "rojo": "red", "neutral": "yellow", "verde": "green"}
 
 static var _tiles := {}
@@ -29,27 +35,58 @@ static func tile(nombre: String) -> Texture2D:
 	return _tiles[nombre]
 
 
-## Textura base de una casilla (pasto o agua).
-static func base_de(terreno: String) -> Texture2D:
-	return tile("agua" if terreno == "agua" else "hierba")
+## Dibujo de un edificio (Centro Urbano, cuartel o aldea) según su dueño y edad, o null.
+static func _con_edad(prefijo: String, respaldo: String, color: String) -> String:
+	if ResourceLoader.exists("res://arte/tiles/%s%s.png" % [prefijo, color]):
+		return prefijo + color
+	return respaldo + color
 
 
-## Decoración que va encima (árboles, montañas, edificios) o null.
-static func deco_de(terreno: String, celda: Vector2i, dueno: String) -> Texture2D:
+static func deco_de(terreno: String, celda: Vector2i, dueno: String, edad := 1) -> Texture2D:
 	var variante := (celda.x * 7 + celda.y * 13) % 2
 	match terreno:
-		"bosque": return tile("bosque_a" if variante == 0 else "bosque_b")
-		"montana": return tile("montana" if variante == 0 else "montana_b")
-		"cuartel": return tile("edif_castle_" + COLOR_EDIFICIO.get(dueno, "yellow"))
-		"base": return tile("edif_barracks_" + COLOR_EDIFICIO.get(dueno, "yellow"))
-		"ciudad": return tile("edif_%s_%s" % ["home_A" if variante == 0 else "home_B", COLOR_EDIFICIO.get(dueno, "yellow")])
+		"centro":
+			var color: String = COLOR_EDIFICIO.get(dueno, "yellow")
+			var nombre := "edif_castle%s_%s" % ["" if edad <= 1 else str(edad), color]
+			if edad > 1 and not ResourceLoader.exists("res://arte/tiles/%s.png" % nombre):
+				nombre = "edif_castle_" + color
+			return tile(nombre)
+		"cuartel":
+			var cb: String = COLOR_EDIFICIO.get(dueno, "yellow")
+			return tile(_con_edad("edif_barracks%s_" % ("" if edad <= 1 else str(edad)), "edif_barracks_", cb))
+		"aldea":
+			var cc: String = COLOR_EDIFICIO.get(dueno, "yellow")
+			if edad > 1:
+				return tile(_con_edad("edif_home%d_" % edad, "edif_home_A_" if variante == 0 else "edif_home_B_", cc))
+			return tile("edif_%s_%s" % ["home_A" if variante == 0 else "home_B", cc])
 	return null
 
 
 ## Cuadros de una animación de una unidad: Array[Texture2D].
 ## Si "atras" es true se usa la vista de espaldas (solo existe para idle, walk y attack).
-static func cuadros(tipo: String, equipo: String, anim: String, atras := false) -> Array:
-	var personaje: String = PERSONAJE.get(tipo, "caballero")
+## Modelo de una unidad en una edad; si todavía no tiene dibujo propio, usa el de la edad anterior.
+static func _personaje(tipo: String, edad: int) -> String:
+	for e in range(clampi(edad, 1, 3), 0, -1):
+		var nombre: String = PERSONAJE_EDAD[tipo][e - 1]
+		if ResourceLoader.exists("res://arte/unidades/%s_azul_idle_0.png" % nombre):
+			return nombre
+	return PERSONAJE_EDAD[tipo][0]
+
+
+static var _piezas := {}
+
+
+## Pieza del muro que se une (poste o tramo): arte/muros/<nombre>.png
+static func pieza_muro(nombre: String) -> Texture2D:
+	if not _piezas.has(nombre):
+		_piezas[nombre] = load("res://arte/muros/%s.png" % nombre)
+	return _piezas[nombre]
+
+
+static func cuadros(tipo: String, equipo: String, anim: String, atras := false, edad := 1, variante := "") -> Array:
+	var personaje: String = _personaje(tipo, edad)
+	if variante != "" and ResourceLoader.exists("res://arte/unidades/%s%s_%s_idle_0.png" % [personaje, variante, equipo]):
+		personaje += variante
 	var sufijo := "_b" if atras and anim in ["idle", "walk", "attack"] else ""
 	var clave := "%s_%s_%s%s" % [personaje, equipo, anim, sufijo]
 	if not _frames.has(clave):

@@ -76,20 +76,20 @@ func _initialize() -> void:
 	m.reglas.unidad_atacada.emit(u1, u2, 3, true)
 	revisar(Progreso.tiene("golpe_critico"), "un crítico da 'Golpe de suerte'")
 	m.reglas.unidad_atacada.emit(u2, u1, 3, true)
-	m.reglas.habilidad_usada.emit("nuclear", "rojo")
-	revisar(not Progreso.tiene("nuclear"), "lo que hace el rojo no cuenta")
-	m.reglas.habilidad_usada.emit("nuclear", "azul")
-	revisar(Progreso.tiene("nuclear"), "la bomba nuclear da 'El botón rojo'")
+	m.reglas.habilidad_usada.emit("cataclismo", "rojo")
+	revisar(not Progreso.tiene("cataclismo"), "lo que hace el rojo no cuenta")
+	m.reglas.habilidad_usada.emit("cataclismo", "azul")
+	revisar(Progreso.tiene("cataclismo"), "la Cataclismo da 'El botón rojo'")
 	u1.rango = 3
 	m._revisar_veteranos()
-	revisar(Progreso.tiene("veterano"), "3 estrellas dan 'Veterano de guerra'")
+	revisar(Progreso.tiene("veterano"), "3 estrellas dan 'Héroe del reino'")
 
 	print("Motivo de la victoria")
 	revisar(m._motivo_victoria("azul") == "aniquilacion", "sin Centro caído: aniquilación")
 	m.reglas.vida_centro["rojo"] = 0
 	revisar(m._motivo_victoria("azul") == "demolicion", "Centro sin vida: demolición")
 	m.reglas.vida_centro["rojo"] = 30
-	var centro_rojo: Vector2i = m.reglas._cuarteles["rojo"]
+	var centro_rojo: Vector2i = m.reglas._centros_urbanos["rojo"]
 	m.mapa.cambiar_dueno(centro_rojo, "azul")
 	revisar(m._motivo_victoria("azul") == "conquista", "Centro capturado: conquista")
 	m.mapa.cambiar_dueno(centro_rojo, "rojo")

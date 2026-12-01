@@ -8,7 +8,8 @@ extends RefCounted
 ## cambió desde entonces (dueños de edificios, unidades, dinero, vida de los Centros, etc.).
 
 const ARCHIVO := "user://partida.json"
-const VERSION := 1
+## 2: mapas de esquina a esquina (los guardados de antes ya no se pueden rehacer).
+const VERSION := 2
 
 
 static func existe() -> bool:
@@ -27,6 +28,7 @@ static func capturar(main: Node) -> Dictionary:
 	var datos := {
 		"version": VERSION,
 		"semilla": main.semilla,
+		"tamano": Config.tamano_mapa,
 		"dificultad": Config.dificultad,
 		"niebla": mapa.niebla_activa,
 		"turno": main.numero_turno,
@@ -41,7 +43,16 @@ static func capturar(main: Node) -> Dictionary:
 		"captura": [],
 		"base_temporal": {},
 		"explorado": [],
+		"tregua": reglas.turnos_tregua,
+		"modo_maravilla": reglas.modo_maravilla,
+		"modo_reliquias": reglas.modo_reliquias,
+		"reliquias": [],
+		"turnos_reliquias": reglas.turnos_reliquias.duplicate(),
+		"turnos_maravilla": reglas.turnos_maravilla.duplicate(),
 	}
+	for c in reglas.reliquias:
+		datos["reliquias"].append([c.x, c.y, reglas.reliquias[c],
+			reglas.reliquia_vista("azul", c), reglas.reliquia_vista("rojo", c)])
 	# El truco del dinero infinito no se guarda: se guarda el dinero de verdad.
 	if Reglas._creditos_antes_del_truco >= 0:
 		datos["creditos"]["azul"] = Reglas._creditos_antes_del_truco
@@ -49,7 +60,7 @@ static func capturar(main: Node) -> Dictionary:
 		datos["duenos"].append([c.x, c.y, mapa.duenos[c]])
 	for u in mapa.unidades.values():
 		datos["unidades"].append({"tipo": u.tipo, "equipo": u.equipo, "x": u.celda.x, "y": u.celda.y,
-			"vida": u.vida, "rango": u.rango, "movio": u.ya_se_movio, "ataco": u.ya_ataco, "bono": u.bono_mov, "def": u.bono_def, "paral": u.paralizada})
+			"vida": u.vida, "rango": u.rango, "movio": u.ya_se_movio, "ataco": u.ya_ataco, "bono": u.bono_mov, "edad": u.edad, "def": u.bono_def, "paral": u.paralizada})
 	for c in reglas._captura:
 		var u := mapa.unidad_en(c)
 		if u != null:
@@ -94,6 +105,17 @@ static func leer() -> Dictionary:
 	return datos
 
 
+## Nombres internos viejos (de cuando el juego era de guerra moderna) → nombres actuales,
+## para poder seguir partidas guardadas antes del cambio.
+const NOMBRES_VIEJOS := {"tanque": "caballeria", "helicoptero": "dragon", "artilleria": "catapulta",
+	"antiaerea": "arquero", "torreta": "torre", "bombardeo": "meteoros", "nuclear": "cataclismo",
+	"reparacion": "curacion", "radar": "halcon"}
+
+
+static func nombre_actual(nombre: String) -> String:
+	return NOMBRES_VIEJOS.get(nombre, nombre)
+
+
 ## Texto corto para el botón "Continuar".
 static func resumen() -> String:
 	var d := leer()
@@ -107,28 +129,49 @@ static func resumen() -> String:
 static func aplicar(main: Node, datos: Dictionary) -> void:
 	var reglas: Reglas = main.reglas
 	var mapa: GameMap = main.mapa
+	reglas.turno = int(datos.get("turno", 1))
+	reglas.turnos_tregua = int(datos.get("tregua", 0))
+	reglas.modo_maravilla = bool(datos.get("modo_maravilla", false))
+	reglas.modo_reliquias = bool(datos.get("modo_reliquias", false))
+	reglas.reliquias = {}
+	reglas.reliquias_vistas = {"azul": {}, "rojo": {}}
+	for r in datos.get("reliquias", []):
+		var c := Vector2i(int(r[0]), int(r[1]))
+		reglas.reliquias[c] = str(r[2])
+		if r.size() > 4:
+			if r[3]:
+				reglas.reliquias_vistas["azul"][c] = true
+			if r[4]:
+				reglas.reliquias_vistas["rojo"][c] = true
+	mapa.reliquias = reglas.reliquias
+	mapa.reliquias_vistas = reglas.reliquias_vistas["azul"]
+	for e in Reglas.EQUIPOS:
+		reglas.turnos_reliquias[e] = int(datos.get("turnos_reliquias", {}).get(e, 0))
+		reglas.turnos_maravilla[e] = int(datos.get("turnos_maravilla", {}).get(e, 0))
 	for e in Reglas.EQUIPOS:
 		reglas.creditos[e] = int(datos["creditos"].get(e, 0))
 		reglas.vida_centro[e] = int(datos.get("vida_centro", {}).get(e, Datos.VIDA_CENTRO))
 		reglas.edad[e] = clampi(int(datos.get("edad", {}).get(e, 1)), 1, Datos.EDAD_MAX)
+		mapa.poner_edad(e, reglas.edad[e])
 		var usos: Dictionary = datos.get("usos_habilidad", {}).get(e, {})
 		reglas.usos_habilidad[e] = {}
 		for nombre in usos:
-			reglas.usos_habilidad[e][nombre] = int(usos[nombre])
+			reglas.usos_habilidad[e][nombre_actual(str(nombre))] = int(usos[nombre])
 		var est: Dictionary = datos.get("estadisticas", {}).get(e, {})
 		for clave in est:
 			reglas.estadisticas[e][clave] = int(est[clave])
-		if mapa.en_mapa(reglas._cuarteles[e]):
-			mapa.mostrar_vida_centro(reglas._cuarteles[e], float(reglas.vida_centro[e]) / Datos.VIDA_CENTRO)
+		if mapa.en_mapa(reglas._centros_urbanos[e]):
+			mapa.mostrar_vida_centro(reglas._centros_urbanos[e], float(reglas.vida_centro[e]) / reglas.vida_centro_max(e))
 		reglas.creditos_cambiados.emit(e, reglas.creditos[e])
 	for d in datos["duenos"]:
 		mapa.cambiar_dueno(Vector2i(int(d[0]), int(d[1])), str(d[2]))
 	for u in mapa.unidades.values().duplicate():
 		mapa.eliminar_unidad(u)
 	for d in datos["unidades"]:
-		var u := mapa.crear_unidad(str(d["tipo"]), str(d["equipo"]), Vector2i(int(d["x"]), int(d["y"])))
+		var u := mapa.crear_unidad(nombre_actual(str(d["tipo"])), str(d["equipo"]), Vector2i(int(d["x"]), int(d["y"])))
 		u.vida = int(d["vida"])
 		u.rango = int(d.get("rango", 0))
+		u.edad = int(d.get("edad", 1))
 		# Si guardaste a mitad de turno, cada unidad recuerda si ya se movió o atacó.
 		u.ya_se_movio = bool(d.get("movio", false))
 		u.ya_ataco = bool(d.get("ataco", false))

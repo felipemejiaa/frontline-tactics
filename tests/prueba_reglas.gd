@@ -28,20 +28,20 @@ func _initialize() -> void:
 	revisar(reglas.creditos["azul"] == Reglas.CREDITOS_INICIALES + mapa.ingreso_de("azul"), "el azul cobra al empezar")
 
 	print("Combate (piedra, papel o tijera)")
-	var tanque := mapa.crear_unidad("tanque", "azul", Vector2i(6, 6))
+	var caballeria := mapa.crear_unidad("caballeria", "azul", Vector2i(6, 6))
 	var inf := mapa.crear_unidad("infanteria", "rojo", Vector2i(7, 6))
-	var d_ventaja := reglas.calcular_dano(tanque, inf)
-	var d_desventaja := reglas.calcular_dano(inf, tanque)
-	revisar(d_ventaja > d_desventaja, "el tanque le pega más a la infantería (%d) que al revés (%d)" % [d_ventaja, d_desventaja])
-	reglas.atacar(tanque, inf)
+	var d_ventaja := reglas.calcular_dano(caballeria, inf)
+	var d_desventaja := reglas.calcular_dano(inf, caballeria)
+	revisar(d_ventaja > d_desventaja, "el caballería le pega más a la infantería (%d) que al revés (%d)" % [d_ventaja, d_desventaja])
+	reglas.atacar(caballeria, inf)
 	revisar(inf.vida < 10, "la infantería recibió daño")
-	revisar(tanque.vida < 10, "hubo contraataque")
-	revisar(tanque.ya_ataco, "el tanque queda usado")
-	tanque.reiniciar_turno()
-	reglas.atacar(tanque, inf)
+	revisar(caballeria.vida < 10 or inf.vida <= 0, "hubo contraataque (salvo que un crítico la haya matado)")
+	revisar(caballeria.ya_ataco, "el caballería queda usado")
+	caballeria.reiniciar_turno()
+	reglas.atacar(caballeria, inf)
 	await process_frame
 	revisar(not is_instance_valid(inf) or mapa.unidad_en(Vector2i(7, 6)) == null, "con la vida en 0 la unidad desaparece")
-	mapa.eliminar_unidad(tanque)
+	mapa.eliminar_unidad(caballeria)
 	await process_frame
 
 	print("Menú de acciones con toques")
@@ -52,7 +52,7 @@ func _initialize() -> void:
 	revisar(main.estado == main.Estado.LIBRE and not main.menu.visible and mi_inf.ya_ataco,
 		"sin enemigos cerca, la unidad termina sola (sin tener que darle Esperar)")
 	mi_inf.reiniciar_turno()
-	var vecino := mapa.crear_unidad("artilleria", "rojo", Vector2i(4, 6))
+	var vecino := mapa.crear_unidad("catapulta", "rojo", Vector2i(4, 6))
 	main.tocar_celda(mi_inf.celda)
 	main.tocar_celda(Vector2i(3, 6))
 	await create_timer(0.6).timeout
@@ -92,11 +92,11 @@ func _initialize() -> void:
 
 	print("Artillería")
 	var art: Unidad = mapa.unidad_en(Vector2i(1, 6))
-	var lejos := mapa.crear_unidad("tanque", "rojo", Vector2i(3, 6))
+	var lejos := mapa.crear_unidad("caballeria", "rojo", Vector2i(3, 6))
 	var pegado := mapa.crear_unidad("infanteria", "rojo", Vector2i(1, 7))
 	main.tocar_celda(art.celda)
-	revisar(main.ataques_posibles.has(lejos.celda) and main.ataques_posibles[lejos.celda] == art.celda, "la artillería ataca de lejos sin moverse")
-	revisar(not main.ataques_posibles.has(pegado.celda), "la artillería no puede atacar a una unidad pegada")
+	revisar(main.ataques_posibles.has(lejos.celda) and main.ataques_posibles[lejos.celda] == art.celda, "la catapulta ataca de lejos sin moverse")
+	revisar(not main.ataques_posibles.has(pegado.celda), "la catapulta no puede atacar a una unidad pegada")
 	main.deseleccionar()
 	mapa.eliminar_unidad(lejos)
 	mapa.eliminar_unidad(pegado)
@@ -116,19 +116,19 @@ func _initialize() -> void:
 	reglas.capturar(capturadora)
 	revisar(mapa.dueno_en(Vector2i(3, 0)) == "azul", "al segundo turno la ciudad es azul")
 	revisar(not mapa.progreso_captura.has(Vector2i(3, 0)), "al terminar, la barra desaparece")
-	revisar(mapa.ingreso_de("azul") == 3 * 500, "cada edificio da $500 (3 edificios = $1500)")
+	revisar(mapa.ingreso_de("azul") == 3 * Datos.INGRESO_POR_EDIFICIO, "cada edificio da $%d" % Datos.INGRESO_POR_EDIFICIO)
 
 	print("Compra")
-	revisar(not reglas.comprar("tanque", "azul"), "sin créditos suficientes no se puede comprar un tanque")
-	reglas.creditos["azul"] = 5000
+	revisar(not reglas.comprar("caballeria", "azul"), "sin créditos suficientes no se puede comprar un caballería")
+	reglas.creditos["azul"] = 15000
 	var antes: int = reglas.creditos["azul"]
-	revisar(reglas.comprar("tanque", "azul"), "se puede comprar un tanque en la base")
-	revisar(mapa.unidad_en(Vector2i(0, 1)) != null and mapa.unidad_en(Vector2i(0, 1)).tipo == "tanque", "el tanque aparece en la base")
-	revisar(reglas.creditos["azul"] == antes - 3000, "se cobraron 3000")
+	revisar(reglas.comprar("caballeria", "azul"), "se puede comprar un caballería en la base")
+	revisar(mapa.unidad_en(Vector2i(0, 1)) != null and mapa.unidad_en(Vector2i(0, 1)).tipo == "caballeria", "el caballería aparece en la base")
+	revisar(reglas.creditos["azul"] == antes - reglas.precio_de("caballeria", "azul"), "se cobró el precio de la edad")
 	revisar(not reglas.comprar("infanteria", "azul"), "no se puede comprar con la base ocupada")
 
 	print("Suerte")
-	var a := mapa.crear_unidad("tanque", "azul", Vector2i(5, 0))
+	var a := mapa.crear_unidad("caballeria", "azul", Vector2i(5, 0))
 	var resultados := {}
 	for i in 40:
 		var b := mapa.crear_unidad("infanteria", "rojo", Vector2i(5, 1))
@@ -153,7 +153,7 @@ func _initialize() -> void:
 			criticos[1] += 1
 	reglas.unidad_atacada.connect(contar)
 	for i in 300:
-		var b := mapa.crear_unidad("tanque", "rojo", Vector2i(5, 1))
+		var b := mapa.crear_unidad("caballeria", "rojo", Vector2i(5, 1))
 		a.reiniciar_turno()
 		a.vida = 10
 		a.rango = 0  # sin estrellas: 10 % de críticos

@@ -13,7 +13,6 @@ func revisar(condicion: bool, mensaje: String) -> void:
 
 
 func _initialize() -> void:
-	Reglas.edad_inicial = 3
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	main.modo_prueba = true
 	root.add_child(main)
@@ -52,34 +51,39 @@ func _initialize() -> void:
 	mapa.crear_unidad("infanteria", "azul", Vector2i(0, 9))
 	mapa.crear_unidad("infanteria", "azul", Vector2i(1, 9))
 	mapa.crear_unidad("infanteria", "azul", Vector2i(2, 9))
-	var base_roja := mapa.buscar_edificio("base", "rojo")
+	var base_roja := mapa.buscar_edificio("cuartel", "rojo")
 	if mapa.unidad_en(base_roja) != null:
 		mapa.mover_registro(mapa.unidad_en(base_roja), Vector2i(15, 9))
 	ia._comprar_unidades()
 	revisar(mapa.unidades_de("rojo").size() == rojas_antes + 1, "con menos unidades que el jugador, sí compra")
 
 	print("Ataque")
-	# Poner una infantería azul justo al lado del tanque rojo: el tanque le gana, debe atacarla.
-	var tanque_rojo: Unidad = null
+	# Poner una infantería azul justo al lado del caballería rojo: el caballería le gana, debe atacarla.
+	var caballeria_rojo: Unidad = null
 	for u in mapa.unidades_de("rojo"):
-		if u.tipo == "tanque":
-			tanque_rojo = u
+		if u.tipo == "caballeria":
+			caballeria_rojo = u
 	var celda_victima := Vector2i(-1, -1)
-	for c in Hex.vecinos(tanque_rojo.celda):
+	for c in Hex.vecinos(caballeria_rojo.celda):
 		if mapa.en_mapa(c) and mapa.unidad_en(c) == null and mapa.terreno_en(c) in ["llanura", "bosque"]:
 			celda_victima = c
 			break
 	var victima := mapa.crear_unidad("infanteria", "azul", celda_victima)
+	# que solo el caballería la tenga al alcance (si no, la catapulta la puede rematar antes)
+	for otra in mapa.unidades_de("rojo"):
+		if otra != caballeria_rojo and mapa.distancia(otra.celda, celda_victima) <= 6:
+			mapa.eliminar_unidad(otra)
+	await process_frame
 	ataques.clear()
 	main.terminar_turno()
 	while main.turno_ia:
 		await process_frame
-	var ataco_al_tanque := false
+	var ataco_al_caballeria := false
 	for par in ataques:
-		if par[0] == tanque_rojo and par[1] == victima:
-			ataco_al_tanque = true
+		if par[0] == caballeria_rojo and par[1] == victima:
+			ataco_al_caballeria = true
 			revisar(par[2] == 1, "atacó desde una casilla vecina")
-	revisar(ataco_al_tanque, "el tanque rojo eligió atacar a la infantería")
+	revisar(ataco_al_caballeria, "el caballería rojo eligió atacar a la infantería")
 
 	print("\n%s" % ("TODO BIEN" if fallos == 0 else "%d FALLAS" % fallos))
 	quit(fallos)

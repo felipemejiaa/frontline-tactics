@@ -1,12 +1,13 @@
 class_name PanelAjustes
 extends ColorRect
-## Pantalla de ajustes: sonido, volumen, y vibración.
+## Pantalla de ajustes: sonido, volumen, música y vibración.
 ## Se usa tanto en el menú principal como en la pausa. Lo que se cambia se guarda en el teléfono.
 
 signal cerrado
 
 var _boton_sonido: Button
 var _boton_vibracion: Button
+var _boton_musica: Button
 var _etiqueta_volumen: Label
 var _deslizador: HSlider
 
@@ -44,6 +45,7 @@ func _init() -> void:
 	_deslizador.value_changed.connect(cambiar_volumen)
 	_deslizador.drag_ended.connect(func(_cambio): _guardar_con_ejemplo())
 	lista.add_child(_deslizador)
+	_boton_musica = _boton(lista, _alternar_musica)
 	_boton_vibracion = _boton(lista, _alternar_vibracion)
 	var volver := _boton(lista, cerrar)
 	volver.text = "Volver"
@@ -75,6 +77,7 @@ func cerrar() -> void:
 ## Pone en pantalla los valores actuales.
 func actualizar() -> void:
 	_boton_sonido.text = "Sonido: " + ("Sí" if Sonido.activado else "No")
+	_boton_musica.text = "Música: " + ("Sí" if Config.musica else "No")
 	_boton_vibracion.text = "Vibración: " + ("Sí" if Config.vibracion else "No")
 	_deslizador.set_value_no_signal(roundf(Config.volumen * 100.0))
 	_etiqueta_volumen.text = "Volumen: %d%%" % roundi(Config.volumen * 100.0)
@@ -83,6 +86,7 @@ func actualizar() -> void:
 func cambiar_volumen(valor: float) -> void:
 	Config.volumen = clampf(valor / 100.0, 0.0, 1.0)
 	_etiqueta_volumen.text = "Volumen: %d%%" % roundi(Config.volumen * 100.0)
+	Sonido.refrescar_musica()
 
 
 ## Al soltar el deslizador se guarda y suena un ejemplo para oír cómo quedó.
@@ -95,6 +99,14 @@ func _alternar_sonido() -> void:
 	Sonido.activado = not Sonido.activado
 	Config.guardar()
 	actualizar()
+	Sonido.refrescar_musica()
+
+
+func _alternar_musica() -> void:
+	Config.musica = not Config.musica
+	Config.guardar()
+	actualizar()
+	Sonido.refrescar_musica()
 
 
 func _alternar_vibracion() -> void:

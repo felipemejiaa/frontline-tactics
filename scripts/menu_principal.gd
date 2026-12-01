@@ -9,6 +9,7 @@ var _logros: PanelLogros
 
 
 func _ready() -> void:
+	_adornar_titulo()
 	Config.cargar()  # lee los ajustes guardados (volumen, dificultad, etc.)
 	# Conectar cada botón con la función que debe ejecutar al presionarlo.
 	%BotonJugar.pressed.connect(_on_jugar)
@@ -18,6 +19,7 @@ func _ready() -> void:
 	_crear_continuar()
 	_poner_mapa_de_fondo()
 	Sonido.iniciar()
+	Sonido.musica(true, "menu")
 
 
 ## Si hay una partida guardada, aparece "Continuar" arriba de todo, con el turno y la dificultad.
@@ -124,6 +126,10 @@ func _empezar() -> void:
 var _panel_partida: Control
 var _boton_dificultad: Button
 var _boton_niebla: Button
+var _boton_maravilla: Button
+var _boton_reliquias: Button
+var _boton_tamano: Button
+var _texto_victoria: Label
 var _texto_dificultad: Label
 
 
@@ -152,6 +158,28 @@ func _construir_panel_partida() -> void:
 	_texto_dificultad.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	lista.add_child(_texto_dificultad)
 	_boton_niebla = _boton(lista, "", _cambiar_niebla)
+	var fila_victoria := HBoxContainer.new()
+	fila_victoria.alignment = BoxContainer.ALIGNMENT_CENTER
+	lista.add_child(fila_victoria)
+	_boton_maravilla = _boton(fila_victoria, "", func():
+		Config.maravilla = not Config.maravilla
+		Config.guardar()
+		_actualizar_opciones())
+	_boton_reliquias = _boton(fila_victoria, "", func():
+		Config.reliquias = not Config.reliquias
+		Config.guardar()
+		_actualizar_opciones())
+	_boton_tamano = _boton(fila_victoria, "", func():
+		var orden := GeneradorMapa.TAMANOS.keys()
+		Config.tamano_mapa = orden[(orden.find(Config.tamano_mapa) + 1) % orden.size()]
+		Config.guardar()
+		_actualizar_opciones())
+	_texto_victoria = Label.new()
+	_texto_victoria.add_theme_font_size_override("font_size", 9)
+	_texto_victoria.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_texto_victoria.custom_minimum_size = Vector2(220, 0)
+	_texto_victoria.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	lista.add_child(_texto_victoria)
 	_boton(lista, "¡Empezar!", _empezar)
 	_boton(lista, "Volver", func(): _panel_partida.hide())
 
@@ -168,9 +196,9 @@ func _boton(padre: Control, texto: String, accion: Callable) -> Button:
 
 const ORDEN_DIFICULTAD := ["facil", "normal", "dificil"]
 const EXPLICACION := {
-	"facil": "La máquina gana menos dinero y a veces se equivoca.",
+	"facil": "El rival gana menos oro y a veces se equivoca.",
 	"normal": "Un rival equilibrado.",
-	"dificil": "Concentra el fuego, retira a sus heridos, usa habilidades y construye torretas.",
+	"dificil": "Concentra sus ataques, retira a sus heridos, usa habilidades y levanta muros y torres.",
 }
 
 
@@ -191,6 +219,19 @@ func _actualizar_opciones() -> void:
 	_boton_dificultad.text = "Dificultad: " + Datos.DIFICULTADES[Config.dificultad]["nombre"]
 	_texto_dificultad.text = EXPLICACION[Config.dificultad]
 	_boton_niebla.text = "Niebla de guerra: " + ("Sí" if Config.niebla else "No")
+	if _boton_maravilla:
+		_boton_maravilla.text = "Maravilla: " + ("Sí" if Config.maravilla else "No")
+		_boton_reliquias.text = "Reliquias: " + ("Sí" if Config.reliquias else "No")
+		_boton_tamano.text = "Mapa: " + GeneradorMapa.NOMBRES_TAMANO[Config.tamano_mapa]
+		_boton_tamano.custom_minimum_size.x = 100
+		_boton_maravilla.custom_minimum_size.x = 100
+		_boton_reliquias.custom_minimum_size.x = 100
+		var formas := ["conquistar o destruir el Centro Urbano"]
+		if Config.maravilla:
+			formas.append("una Maravilla que resista %d turnos" % Datos.TURNOS_MARAVILLA)
+		if Config.reliquias:
+			formas.append("las %d reliquias durante %d turnos" % [Datos.NUM_RELIQUIAS, Datos.TURNOS_RELIQUIAS])
+		_texto_victoria.text = "Se gana con: " + ", ".join(formas) + ". Los primeros %d turnos son de tregua." % Datos.TURNOS_TREGUA
 
 
 ## "Cómo jugar" abre el tutorial interactivo (una partida guiada paso a paso).
@@ -214,3 +255,28 @@ func _notification(what: int) -> void:
 			_panel_partida.hide()
 		else:
 			_on_salir()
+
+
+## Título con los estandartes de los dos reinos y un lema debajo.
+func _adornar_titulo() -> void:
+	var titulo: Label = $Centro/Lista/Titulo
+	var lista := titulo.get_parent()
+	var fila := HBoxContainer.new()
+	fila.alignment = BoxContainer.ALIGNMENT_CENTER
+	fila.add_theme_constant_override("separation", 10)
+	lista.add_child(fila)
+	lista.move_child(fila, titulo.get_index())
+	titulo.reparent(fila)
+	fila.add_child(Heraldica.Estandarte.new(Color(0.18, 0.36, 0.85)))
+	fila.move_child(fila.get_child(fila.get_child_count() - 1), 0)
+	fila.add_child(Heraldica.Estandarte.new(Color(0.82, 0.18, 0.15)))
+	titulo.add_theme_color_override("font_color", Color(1, 0.88, 0.55))
+	var lema := Label.new()
+	lema.text = "Acero, magia y estrategia por turnos"
+	lema.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	lema.add_theme_font_size_override("font_size", 11)
+	lema.add_theme_color_override("font_color", Color(0.98, 0.94, 0.82))
+	lema.add_theme_color_override("font_outline_color", Color(0.05, 0.06, 0.1))
+	lema.add_theme_constant_override("outline_size", 4)
+	lista.add_child(lema)
+	lista.move_child(lema, fila.get_index() + 1)

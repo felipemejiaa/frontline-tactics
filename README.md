@@ -36,7 +36,7 @@ El número es cuántos puntos de movimiento gasta entrar a esa casilla.
 ## Estrategia
 
 - **Nueva partida:** se elige dificultad (Fácil, Normal, Difícil) y niebla de guerra (Sí/No).
-- **Mapa de 30×18:** se arrastra con el dedo para moverlo.
+- **Mapa de 32×26:** se arrastra con el dedo para moverlo.
 - **Unidades:** Infantería, Tanque, Artillería, Helicóptero (vuela), Antiaérea y Torreta (solo junto a tu cuartel, no se mueve).
 - **Quién le gana a quién:** tabla de daño de Advanced Wars en `Datos.DANO_BASE`.
 - **Población:** máximo 3 unidades + 1 por cada edificio tuyo.
@@ -47,19 +47,30 @@ El número es cuántos puntos de movimiento gasta entrar a esa casilla.
 - **Enemigos:** al tocarlos se ve en naranja a dónde se mueven y en rojo hasta dónde atacan.
 - **Botones:** mantenerlos presionados muestra qué hacen. "Terminar turno" brilla cuando ya no te queda nada por hacer.
 - **Críticos:** 10 % (+5 % por estrella) de hacer x1.5 de daño. Tres sonidos: golpe, crítico y unidad destruida.
-- **Edades del Centro Urbano** (Tienda → Subir de edad: Imperial $3000, Industrial $6000). Cada edad desbloquea unidades y cambia las habilidades: Medieval (caballero, arquero, caballería), Imperial (+ catapulta y torre), Industrial (+ dragón).
-- **Habilidades** (Tienda): 2 comunes (Reparación, Marcha forzada) + 4 por edad. **Medieval:** Lluvia de flechas, Muralla, Grito de guerra, Segundo aliento. **Imperial:** Fuego de asedio, Bendición, Ascenso, Parálisis (y Radar con niebla). **Industrial:** Bombardeo, Blindaje, Paracaidistas y **Bomba nuclear** ($15000, radio 3, destruye en el centro y también le pega a lo tuyo). Cada uso sube el precio.
+- **Ataques:** los cuerpo a cuerpo dan un espadazo; arquero (flecha en arco), ballestero (virote), mago (bola de fuego), catapulta (roca, de fuego en la Arcana), torre (flecha o rayo arcano) y dragón (aliento de fuego) lanzan su proyectil.
+- **Habilidades con animación grande:** primero sale el cartel y después la acción: flechas y bola de fuego que salen del Centro Urbano (la cámara las sigue), círculo mágico de la Curación, lluvia real de flechas que se clavan, nubes negras y rayo gigante del Rayo celestial, el general que grita en la Marcha forzada, cielo oscuro y meteoros, y el Cataclismo.
+- **Mapas de esquina a esquina:** cada partida nueva tiene un mapa distinto (pequeño 29×21, mediano 37×29 o grande 45×33, a elegir en Nueva partida). El azul empieza abajo a la izquierda y el rojo arriba a la derecha: el mapa se genera por mitades y se copia girado media vuelta, así es exactamente justo y hay que cruzarlo entero. Puede tener un río a lo ancho con vados o lagos.
+- **Mapa limpio:** las reglas siguen siendo de casillas hexagonales, pero el mapa se dibuja como un terreno continuo: pasto con manchas y pinceladas, bosques tupidos, colinas de roca, lagos con orilla de arena y caminos de tierra que unen los edificios. La cuadrícula solo aparece al seleccionar una unidad. Los árboles que tapan una unidad se vuelven transparentes.
+- **Movimiento:** cada unidad camina casilla por casilla con un rebote y polvo en cada paso (a pie más lento, a caballo más rápido). Alcance por turno según velocidades históricas de marcha: caballería 6, vikingo y arquero 3, catapulta 2, voladores 6.
+- **Sonido medieval:** suenan al azar las pistas CC0 de `assets/musica/menu/` (tranquilas, en el menú) y `assets/musica/partida/` (con ritmo, en la partida), con un fundido al cambiar (ver CREDITOS.md); si la carpeta no está, una melodía de laúd, flauta, tambor y zanfona sintetizada con `herramientas/generar_sonidos.py`. Todos los efectos son grabaciones CC0 preparadas con `herramientas/preparar_sonidos.py`: golpes, espadas, arco, pasos, monedas, fuego, explosiones, rayos, curación, tambores, cuerno de guerra, un grito de guerra de varios guerreros y melodías cortas de turno, victoria y derrota (varias variantes por efecto, sin graves que saturen el parlante del celular).
+- **Grito de guerra:** además del +25 % de daño, las unidades del reino llevan un aura roja hasta su próximo turno.
+- **Cráteres:** las habilidades de fuego dejan cráteres quemados con tierra levantada que se borran despacio.
+- **Fluidez:** el juego va a 40 cuadros por segundo como máximo (más parejo en el celular).
+- **Edades del Centro Urbano** (Tienda → Subir de edad: Imperial 6000 de oro, Arcana 14000). Se empieza con 1000 de oro y cada edificio da 200 por turno. Cada edad desbloquea unidades y **cada unidad conserva la edad en que se compró**: la Imperial pega x1.4 y recibe x0.75, la Arcana pega x1.9 y recibe x0.55, y cuestan 1.5x y 2.2x. **Medieval:** vikingo, jinete, arquero. **Imperial:** caballero, caballería pesada, ballestero, catapulta, torre y grifo. **Arcana:** caballero dorado, caballería real, mago, catapulta de fuego (negra con herrajes de oro y bola encendida), torre arcana y dragón ancestral (obsidiana con cuernos de oro y ojos de fuego). Los edificios cambian de aspecto con la edad: el Centro Urbano es una torre blanca que crece en 3 fases (Ultimate Fantasy RTS). La moneda es el oro.
+- **Formas de ganar** (se eligen en Nueva partida): conquistar o destruir el Centro Urbano enemigo (60 de vida, +20 por edad; capturarlo toma 5 turnos), **Maravilla** (en la Edad Arcana, se construye en tu mitad cerca del medio del mapa; si resiste 8 turnos, ganas) y **Reliquias** (4 reliquias escondidas por el mapa en pares gemelos, igual de lejos para los dos reinos: cada reino las ve cuando una de sus unidades llega a 2 casillas; quien las controle todas 5 turnos seguidos, gana). Los primeros 6 turnos son de **tregua**: nadie puede atacar ni capturar Centros Urbanos.
+- **Muro** (Tienda, desde la Edad Medieval): empalizada, muro de piedra o muralla arcana según la edad. No se mueve ni ataca, tiene 20 de vida, bloquea el paso y **se une solo con tus muros vecinos** (poste + tramos), así que cualquier forma queda como una muralla continua. Se construye como en Age of Empires: en la Tienda eliges Muro, tocas dónde empieza y dónde termina, ves la línea y lo que cuesta, y vuelves a tocar para levantarlo y no cuenta para la población. Se construye hasta 4 casillas del Centro Urbano. Las catapultas lo rompen rápido; pon torres detrás para castigar al que lo golpea. La IA (normal y difícil) levanta muros cuando su Centro Urbano está en peligro.
+- **Habilidades** (Tienda): 2 comunes (Curación, Marcha forzada) + 2 por edad. **Medieval:** Lluvia de flechas, Grito de guerra. **Imperial:** Fuego de asedio, Lluvia de meteoros, Ojo del halcón. **Arcana:** Rayo celestial (8 de daño a un enemigo, puede destruirlo), Cataclismo.
 - **Fichas:** tocar una unidad muestra una ficha corta; mantenerla presionada muestra la completa.
 - **Niebla:** negro = sin explorar, gris = explorado sin vista. Pasar por donde hay un enemigo escondido es una emboscada.
 - **Centro Urbano** (el edificio con estrella dorada): se gana capturándolo (3 turnos de infantería) o destruyéndolo a golpes (unos 6 ataques; solo si no hay nadie encima). Al tocarlo con infantería sale un menú: **Ocupar y capturar** o **Golpear**; las demás unidades solo lo golpean. También se gana dejando al rival sin unidades y sin forma de comprar.
 - **Defensa en edificios propios:** una unidad dentro de un edificio de su equipo recibe menos daño (infantería +2 niveles, vehículos +1). Dejar un tanque en tu Centro Urbano impide que lo capturen o lo golpeen.
 - **Base temporal:** si pierdes tu base o el enemigo la está capturando, el juego elige al azar otro edificio tuyo para comprar.
 - **Continuar:** la partida se guarda sola al empezar cada turno tuyo y se borra al terminar. En el menú principal aparece "Continuar (Turno N · dificultad)".
-- **Ajustes** (menú principal y pausa): sonido, volumen, vibración. Todo se guarda en el celular, igual que la dificultad y la niebla.
+- **Ajustes** (menú principal y pausa): sonido, música, volumen, vibración. Todo se guarda en el celular, igual que la dificultad y la niebla.
 - **Logros y estadísticas** (menú principal): 13 logros y las estadísticas de todas tus partidas. No cuentan el tutorial ni las partidas con el truco del dinero.
 - **Halo:** lo que brilla es lo que todavía puedes usar (unidades y el lugar donde comprar). Antes de pasar turno, el juego avisa si quedan cosas por hacer.
 - **Tienda:** cada unidad y habilidad tiene su ficha (contra quién es fuerte o débil y cuánto daño hace, con crítico) antes de comprar.
-- **Habilidades de área** (flechas, bombardeo y nuclear): el primer toque muestra el área y el daño; otro toque en la misma casilla la lanza.
+- **Habilidades de área** (flechas, meteoros y Cataclismo): el primer toque muestra el área y el daño; otro toque en la misma casilla la lanza.
 - **Cómo jugar:** tutorial interactivo paso a paso (`scripts/tutorial.gd`).
 
 ## Estructura
@@ -70,21 +81,23 @@ scenes/main.tscn        La partida (mapa + HUD + menú de pausa + pantalla de fi
 scripts/menu_principal.gd   Lógica del menú de inicio
 scripts/hud.gd          Barra de arriba, letrero de turno, menú de pausa y pantalla de victoria/derrota
 scripts/efectos.gd      Chispas y explosiones (partículas)
-scripts/sonido.gd       Efectos de sonido (`Sonido.reproducir("disparo")`)
-assets/sonidos/         Sonidos generados con herramientas/generar_sonidos.py
+scripts/sonido.gd       Efectos de sonido y música (`Sonido.reproducir("disparo")`, `Sonido.musica(true)`)
+scripts/espectaculo.gd  Proyectiles, meteoros, haces de luz, carteles y el general de la Marcha forzada
+assets/sonidos/         Música y efectos (.wav sintetizados, .ogg grabados CC0)
 ui/tema.tres            Estilo de botones y paneles (se aplica a todo el juego)
 scripts/datos.gd        Datos de terrenos, unidades, ventajas, habilidades y dificultades
 scripts/config.gd       Opciones de la partida (dificultad, niebla, tutorial)
 scripts/tutorial.gd     Tutorial interactivo de "Cómo jugar"
 scripts/game_map.gd     Mapa, edificios y dueños, posiciones de las unidades y cálculo de movimiento
-scripts/generador_mapa.gd  Mapas aleatorios simétricos (26×15) con ciudades
+scripts/generador_mapa.gd  Mapas aleatorios simétricos (32×26) con aldeas
 scripts/unidad.gd       Una unidad: tipo, equipo, vida, si ya se movió
 scripts/resaltado.gd    Dibuja las casillas resaltadas y el cursor
+scripts/paisaje.gd      Mapa limpio: suelo continuo (suelo.gdshader) y vegetación; árboles transparentes si tapan una unidad
 scripts/main.gd         Toques en pantalla, selección y movimiento
 scripts/ia.gd           IA del enemigo (ataca, captura y compra)
 scripts/reglas.gd       Reglas: créditos, compra, combate, captura y victoria
 tests/                  Prueba automática del movimiento
-arte/                       Casillas, edificios y unidades prerrenderizados (ver CREDITOS.md)
+arte/                       Edificios, unidades y vegetación prerrenderizados (ver CREDITOS.md)
 ui/                         Tema de madera y pergamino y tipografía (ver CREDITOS.md)
 ```
 

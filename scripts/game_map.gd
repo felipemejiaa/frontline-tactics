@@ -22,7 +22,7 @@ const MAPA_PRUEBA := [
 	"..m....~~....b..",
 ]
 
-const EDIFICIOS := ["cuartel", "base", "ciudad"]
+const EDIFICIOS := ["centro", "cuartel", "aldea"]
 
 var ancho: int = 0
 var alto: int = 0
@@ -40,6 +40,19 @@ var vida_centros := {}
 var puntos_compra := {}
 ## Capa que se dibuja encima de las unidades: banderas de dueño y barras de captura.
 var _marcas := Marcas.new()
+## Reliquias (forma de ganar opcional): celda -> dueño ("" = de nadie). Las pone Reglas.
+var reliquias := {}:
+	set(v):
+		reliquias = v
+		if is_instance_valid(_capa_reliquias):
+			_capa_reliquias.queue_redraw()
+var _capa_reliquias := CapaReliquias.new()
+## Reliquias que ya encontró el jugador (las demás no se dibujan: están escondidas).
+var reliquias_vistas := {}:
+	set(v):
+		reliquias_vistas = v
+		if is_instance_valid(_capa_reliquias):
+			_capa_reliquias.queue_redraw()
 ## Zona de peligro: casillas que el enemigo puede atacar el próximo turno.
 var zona_peligro := {}
 var _capa_peligro := CapaPeligro.new()
@@ -50,9 +63,11 @@ var visible_ahora := {}
 var _capa_niebla := CapaNiebla.new()
 ## Decoraciones ordenadas por altura (celda -> Sprite2D).
 var _decos := {}
-var _aguas: Array[Sprite2D] = []
-var _material_agua: ShaderMaterial = Ambiente.material_agua()
 var _nubes: Ambiente.Nubes = null
+## Reinos con el Grito de guerra activo (sus unidades llevan un aura roja).
+var furia := {}
+## Suelo continuo y vegetación (el mapa "limpio", sin cuadrícula).
+var paisaje := Paisaje.new()
 
 
 func _ready() -> void:
@@ -61,11 +76,16 @@ func _ready() -> void:
 	_marcas.mapa = self
 	_marcas.z_index = 5
 	add_child(_marcas)
+	_capa_reliquias.mapa = self
+	_capa_reliquias.z_index = 1
+	add_child(_capa_reliquias)
 	_capa_peligro.mapa = self
 	add_child(_capa_peligro)
 	_capa_niebla.mapa = self
 	_capa_niebla.z_index = 6
 	add_child(_capa_niebla)
+	paisaje.mapa = self
+	add_child(paisaje)
 
 
 static func letra_a_terreno(letra: String) -> String:
@@ -73,9 +93,9 @@ static func letra_a_terreno(letra: String) -> String:
 		"b": return "bosque"
 		"m": return "montana"
 		"~": return "agua"
-		"H", "h": return "cuartel"
-		"F", "f": return "base"
-		"c": return "ciudad"
+		"H", "h": return "centro"
+		"F", "f": return "cuartel"
+		"c": return "aldea"
 		_: return "llanura"
 
 
@@ -113,6 +133,8 @@ func cargar_desde_texto(lineas: Array) -> void:
 				duenos[Vector2i(x, y)] = dueno
 		terrenos.append(fila)
 	_refrescar_decoraciones()
+	paisaje.construir()
+	paisaje.actualizar_transparencias()
 	if _nubes == null:
 		_nubes = Ambiente.Nubes.new()
 		_nubes.z_index = 4
@@ -200,6 +222,15 @@ func distancia(a: Vector2i, b: Vector2i) -> int:
 	return Hex.distancia(a, b)
 
 
+## La casilla "gemela" del otro bando. Los mapas generados son de esquina a esquina (giro de
+## media vuelta); los mapas viejos o de prueba, de izquierda a derecha (espejo horizontal).
+## Devuelve Vector2i(-1, -1) si no tiene pareja.
+func espejo(c: Vector2i) -> Vector2i:
+	if ancho % 2 == 1 and alto % 4 == 1:
+		return GeneradorMapa.espejo_de(c, ancho, alto)
+	return Vector2i(ancho - 1 - c.x, c.y)
+
+
 # ---------------------------------------------------------------- unidades
 
 func unidad_en(celda: Vector2i) -> Unidad:
@@ -222,7 +253,42 @@ func crear_unidad(tipo: String, equipo: String, celda: Vector2i) -> Unidad:
 	u.position = celda_a_pos(celda)
 	add_child(u)
 	unidades[celda] = u
+	if tipo == "muro":
+		actualizar_muros(celda)
+	paisaje.actualizar_transparencias()
 	return u
+
+
+## Dirección (0 a 5, de a 60 grados, 0 = derecha, en sentido horario en pantalla) de una casilla a otra vecina.
+func direccion_hex(desde: Vector2i, hacia: Vector2i) -> int:
+	var d := celda_a_pos(hacia) - celda_a_pos(desde)
+	var ang := rad_to_deg(atan2(d.y / Hex.ESC_Y, d.x))   # en el suelo (la cámara aplasta el eje vertical)
+	return posmod(int(round(ang / 60.0)), 6)
+
+
+## Recalcula hacia dónde sale cada tramo de los muros en "celda" y alrededor:
+## un muro se une con los muros vecinos de su mismo reino. Si está solo, queda de lado
+## frente a su Centro Urbano; si tiene un solo vecino, sigue derecho hacia el otro lado.
+func actualizar_muros(celda: Vector2i) -> void:
+	for c in [celda] + Hex.vecinos(celda):
+		var u: Unidad = unidades.get(c)
+		if u == null or u.tipo != "muro":
+			continue
+		var con: Array[int] = []
+		for v in Hex.vecinos(c):
+			var otro: Unidad = unidades.get(v)
+			if otro != null and otro.tipo == "muro" and otro.equipo == u.equipo:
+				con.append(direccion_hex(c, v))
+		if con.is_empty():
+			var centro := buscar_edificio("centro", u.equipo)
+			var k := 0
+			if en_mapa(centro) and centro != c:
+				var d := celda_a_pos(c) - celda_a_pos(centro)
+				k = posmod(int(round((rad_to_deg(atan2(d.y / Hex.ESC_Y, d.x)) + 90.0) / 60.0)), 6)
+			con = [k, (k + 3) % 6]
+		elif con.size() == 1:
+			con.append((con[0] + 3) % 6)
+		u.conexiones = con
 
 
 ## Actualiza el registro de posiciones (no anima; la animación la hace Unidad.recorrer).
@@ -230,11 +296,15 @@ func mover_registro(u: Unidad, destino: Vector2i) -> void:
 	unidades.erase(u.celda)
 	u.celda = destino
 	unidades[destino] = u
+	paisaje.actualizar_transparencias()
 
 
 func eliminar_unidad(u: Unidad) -> void:
 	unidades.erase(u.celda)
 	u.morir()
+	if u.tipo == "muro":
+		actualizar_muros(u.celda)
+	paisaje.actualizar_transparencias()
 
 
 # ---------------------------------------------------------------- movimiento
@@ -302,48 +372,16 @@ func camino_hasta(alcance: Dictionary, destino: Vector2i) -> Array[Vector2i]:
 
 # ---------------------------------------------------------------- dibujo
 
-func _draw() -> void:
-	if terrenos.is_empty():
-		return
-	for y in alto:
-		for x in ancho:
-			var celda := Vector2i(x, y)
-			if terreno_en(celda) == "agua":
-				continue   # el agua son sprites aparte, con brillo animado
-			var tex := Arte.base_de(terreno_en(celda))
-			draw_set_transform(Hex.centro(celda), 0.0, Vector2.ONE * Arte.ESC)
-			var v := 0.94 + 0.06 * fposmod(sin(celda.x * 12.9898 + celda.y * 78.233) * 43758.5453, 1.0)
-			draw_texture(tex, -Arte.ANCLA_TILE, Color(v, v, v))
-	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-
-
-## Crea (o actualiza) las imágenes que se ordenan por altura: árboles, montañas y edificios.
+## Crea (o actualiza) los edificios, que se ordenan por altura con las unidades.
+## (El suelo, los árboles y las rocas los dibuja el Paisaje.)
 func _refrescar_decoraciones() -> void:
 	for c in _decos:
 		_decos[c].queue_free()
 	_decos.clear()
-	for s in _aguas:
-		s.queue_free()
-	_aguas.clear()
-	for y in alto:
-		for x in ancho:
-			var c := Vector2i(x, y)
-			if terreno_en(c) != "agua":
-				continue
-			var a := Sprite2D.new()
-			a.texture = Arte.tile("agua")
-			a.centered = false
-			a.offset = -Arte.ANCLA_TILE
-			a.scale = Vector2.ONE * Arte.ESC
-			a.position = Hex.centro(c)
-			a.material = _material_agua
-			a.z_index = -1
-			add_child(a)
-			_aguas.append(a)
 	for y in alto:
 		for x in ancho:
 			var celda := Vector2i(x, y)
-			var tex := Arte.deco_de(terreno_en(celda), celda, dueno_en(celda))
+			var tex := Arte.deco_de(terreno_en(celda), celda, dueno_en(celda), edad_de(dueno_en(celda)))
 			if tex == null:
 				continue
 			var s := Sprite2D.new()
@@ -356,9 +394,25 @@ func _refrescar_decoraciones() -> void:
 			_decos[celda] = s
 
 
+## Edad del Centro Urbano de cada equipo (cambia el dibujo del castillo).
+var edades := {"azul": 1, "rojo": 1}
+
+
+func edad_de(equipo: String) -> int:
+	return edades.get(equipo, 1)
+
+
+## Cambia la edad de un equipo y redibuja su Centro Urbano.
+func poner_edad(equipo: String, edad: int) -> void:
+	edades[equipo] = edad
+	for c in _decos.keys():
+		if dueno_en(c) == equipo:
+			_actualizar_decoracion(c)
+
+
 func _actualizar_decoracion(celda: Vector2i) -> void:
 	if _decos.has(celda):
-		_decos[celda].texture = Arte.deco_de(terreno_en(celda), celda, dueno_en(celda))
+		_decos[celda].texture = Arte.deco_de(terreno_en(celda), celda, dueno_en(celda), edad_de(dueno_en(celda)))
 
 
 ## Dibuja, encima de las unidades, una banderita del color del dueño en cada edificio
@@ -377,7 +431,7 @@ class Marcas extends Node2D:
 			draw_rect(Rect2(base + Vector2(1, 1), Vector2(26 * fraccion, 2)), color)
 		# Vida del Centro Urbano si lo han golpeado.
 		for c in mapa.duenos:
-			if mapa.terreno_en(c) != "cuartel":
+			if mapa.terreno_en(c) != "centro":
 				continue
 			var vida: float = mapa.vida_centros.get(c, 1.0)
 			if vida < 1.0:
@@ -416,7 +470,7 @@ func actualizar_vision(equipo: String, revelar_todo := false) -> bool:
 		for u in unidades_de(equipo):
 			_marcar_radio(nuevo, u.celda, u.datos()["vision"])
 		for c in edificios_de(equipo):
-			_marcar_radio(nuevo, c, 2 if terreno_en(c) == "cuartel" else 1)
+			_marcar_radio(nuevo, c, 2 if terreno_en(c) == "centro" else 1)
 	for c in nuevo:
 		explorado[c] = true
 	var cambio := nuevo.size() != visible_ahora.size() or nuevo.keys() != visible_ahora.keys()
@@ -472,3 +526,43 @@ class CapaNiebla extends Node2D:
 					continue
 				var color := Color(0.05, 0.05, 0.08, 0.5) if mapa.explorado.has(c) else Color(0.02, 0.02, 0.04, 1.0)
 				draw_colored_polygon(Hex.poligono(c, 1.04), color)
+
+
+
+## Dibuja las reliquias que el jugador ya encontró: altar de piedra con un cáliz dorado
+## (modelos KayKit) que flota y brilla, y un anillo del color del reino que la controla.
+class CapaReliquias extends Node2D:
+	const COLORES := {"azul": Color(0.35, 0.65, 1.0), "rojo": Color(1.0, 0.35, 0.3), "": Color(1, 0.85, 0.35)}
+	## Punto de apoyo en el dibujo (píxeles de la imagen de 192 x 400) y alto del altar.
+	const ANCLA := Vector2(96, 248)
+	const ALTO_ALTAR := 30.0
+	var mapa: GameMap
+	var _base: Texture2D = load("res://arte/tiles/reliquia_base.png")
+	var _caliz: Texture2D = load("res://arte/tiles/reliquia_caliz.png")
+
+	func _process(_delta: float) -> void:
+		if not mapa.reliquias_vistas.is_empty():
+			queue_redraw()
+
+	func _draw() -> void:
+		var t := Time.get_ticks_msec() / 1000.0
+		for c in mapa.reliquias:
+			if not mapa.reliquias_vistas.has(c):
+				continue
+			var p := Hex.centro(c)
+			var dueno: String = mapa.reliquias[c]
+			var col: Color = COLORES.get(dueno, Color.WHITE)
+			# anillo en el suelo
+			draw_set_transform(p + Vector2(0, 4), 0.0, Vector2(1.0, 0.5))
+			draw_arc(Vector2.ZERO, 22.0, 0, TAU, 32, Color(col, 0.85), 3.0)
+			draw_circle(Vector2.ZERO, 20.0, Color(col, 0.15 + 0.08 * sin(t * 3.0)))
+			# altar y cáliz (el cáliz flota y tiene un brillo detrás)
+			var esc := Arte.ESC
+			var flota := -2.0 - sin(t * 2.0 + c.x) * 2.0
+			draw_set_transform(p, 0.0, Vector2(esc, esc))
+			draw_texture(_base, -ANCLA)
+			draw_set_transform(p + Vector2(0, flota - ALTO_ALTAR * esc), 0.0, Vector2.ONE)
+			draw_circle(Vector2(0, -6), 9.0 + sin(t * 3.0), Color(1, 0.9, 0.5, 0.22))
+			draw_set_transform(p + Vector2(0, flota - ALTO_ALTAR * esc), 0.0, Vector2(esc, esc))
+			draw_texture(_caliz, -ANCLA)
+			draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)

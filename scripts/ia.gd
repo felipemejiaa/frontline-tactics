@@ -4,7 +4,7 @@ extends Node
 ## por cada unidad, si le conviene atacar ataca; si no, avanza hacia su objetivo.
 ## Cómo juega depende de la dificultad (ver Datos.DIFICULTADES):
 ## - Fácil: gana menos dinero y a veces elige ataques al azar.
-## - Difícil: concentra el fuego, retira a sus heridos a curarse, usa habilidades y construye torretas.
+## - Difícil: concentra el fuego, retira a sus heridos a curarse, usa habilidades y construye torres.
 ## La IA ve todo el mapa aunque haya niebla (hace "trampa" para que alcance el tiempo).
 
 ## Se emite cuando la IA decide atacar (ya se movió a la casilla desde donde ataca).
@@ -38,6 +38,7 @@ func jugar_turno() -> void:
 	# Se compra al final: así la base ya quedó libre si una unidad salió de ella.
 	if not main.juego_terminado:
 		_subir_de_edad()
+		_construir_maravilla()
 		_comprar_unidades()
 
 
@@ -76,7 +77,7 @@ func _elegir_ataque(u: Unidad, destinos: Array[Vector2i]) -> Dictionary:
 	var opciones := []
 	for objetivo in _enemigos_de(u):
 		for desde in destinos:
-			# La artillería solo ataca sin moverse (como en Advanced Wars).
+			# La asedio solo ataca sin moverse (como en Advanced Wars).
 			if u.datos()["rango_min"] > 1 and desde != u.celda:
 				continue
 			if not main.reglas.puede_atacar_desde(u, desde, objetivo):
@@ -114,8 +115,10 @@ func _puntaje_ataque(_u: Unidad, objetivo: Unidad, desde: Vector2i, est: Diction
 			puntaje += 8.0
 	if est["muere"]:
 		puntaje -= 15.0
-	if objetivo.datos().get("construccion", false):
-		puntaje -= 3.0  # las torretas no se mueven: mejor pelear con lo que avanza
+	if objetivo.tipo == "maravilla":
+		puntaje += 25.0  # ¡hay que tumbarla antes de que gane!
+	elif objetivo.datos().get("construccion", false):
+		puntaje -= 3.0  # las torres no se mueven: mejor pelear con lo que avanza
 	puntaje += Datos.TERRENOS[mapa.terreno_en(desde)]["defensa"]
 	return puntaje
 
@@ -130,6 +133,41 @@ func _mejor_acercamiento(u: Unidad, destinos: Array[Vector2i]) -> Vector2i:
 	if u.datos()["movimiento"] == 0:
 		return u.celda
 	var objetivos: Array[Vector2i] = []
+	var reglas_r: Reglas = main.reglas
+	# Si el rival tiene una Maravilla, todos van por ella.
+	var maravilla_rival := reglas_r.maravilla_de(_equipo_rival()) if reglas_r.modo_maravilla else null
+	if maravilla_rival != null:
+		return _mas_cercano_a(u, destinos, [maravilla_rival.celda] as Array[Vector2i])
+	# Reliquias que no son nuestras (o sin nadie encima): las unidades rápidas y la mitad del resto van por ellas.
+	if reglas_r.modo_reliquias and (u.tipo in ["caballeria", "dragon"] or u.celda.y % 2 == 0):
+		var libres: Array[Vector2i] = []
+		for c in reglas_r.reliquias:
+			if not reglas_r.reliquia_vista(equipo, c):
+				continue  # la IA tampoco sabe dónde están las que no ha encontrado
+			var ocupante := mapa.unidad_en(c)
+			if reglas_r.reliquias[c] != equipo and (ocupante == null or ocupante == u or ocupante.equipo != equipo):
+				libres.append(c)
+		if not libres.is_empty():
+			return _mas_cercano_a(u, destinos, libres)
+		# si faltan por encontrar, explora: puntos repartidos por el mapa lejos de lo que ya vio
+		if reglas_r.reliquias_vistas[equipo].size() < reglas_r.reliquias.size() and u.tipo in ["caballeria", "dragon"]:
+			var zonas: Array[Vector2i] = []
+			for y in range(2, mapa.alto, 6):
+				for x in range(2, mapa.ancho, 6):
+					var c := Vector2i(x, y)
+					if not mapa.en_mapa(c) or mapa.distancia(u.celda, c) <= 1:
+						continue
+					var cerca_de_algo := false
+					for v in reglas_r.reliquias_vistas[equipo]:
+						if mapa.distancia(v, c) < 4:
+							cerca_de_algo = true
+					for propia in mapa.unidades_de(equipo):
+						if propia != u and mapa.distancia(propia.celda, c) < 3:
+							cerca_de_algo = true
+					if not cerca_de_algo:
+						zonas.append(c)
+			if not zonas.is_empty():
+				return _mas_cercano_a(u, destinos, zonas)
 	if u.tipo == "infanteria":
 		for c in mapa.duenos:
 			if mapa.dueno_en(c) != equipo:
@@ -203,15 +241,34 @@ func _distancias_desde(objetivos: Array[Vector2i], u: Unidad) -> Dictionary:
 ## Sube el Centro Urbano cuando le sobra el dinero (en fácil se queda en la Edad Imperial).
 func _subir_de_edad() -> void:
 	var reglas: Reglas = main.reglas
-	var tope := 2 if dificultad == "facil" else Datos.EDAD_MAX
-	var turno_minimo: int = 4 * reglas.edad[equipo] + 1
-	if reglas.edad[equipo] >= tope or main.numero_turno < turno_minimo:
-		return
-	if reglas.creditos[equipo] >= reglas.costo_mejora(equipo) + 1500:
+	if _quiere_subir() and reglas.creditos[equipo] >= reglas.costo_mejora(equipo):
 		reglas.mejorar_centro(equipo)
 
+
+## ¿Ya le toca subir de edad? Pasados unos turnos y con un mínimo de ejército, ahorra para mejorar.
+func _quiere_subir() -> bool:
+	var reglas: Reglas = main.reglas
+	var tope := 2 if dificultad == "facil" else Datos.EDAD_MAX
+	return reglas.edad[equipo] < tope and main.numero_turno >= 6 * reglas.edad[equipo] \
+		and mapa.unidades_de(equipo).size() >= 3
+
+
 ## Compra lo que le gana al tipo de enemigo más común; si le faltan soldados para capturar,
-## compra infantería. En difícil construye una torreta si el jugador se acerca a su cuartel.
+## compra infantería. En difícil construye una torre si el jugador se acerca a su cuartel.
+## Maravilla: en la Edad Arcana, con oro de sobra, la construye lo más lejos posible del enemigo.
+func _construir_maravilla() -> void:
+	var reglas: Reglas = main.reglas
+	if reglas.modo_maravilla and reglas.maravilla_de(equipo) == null \
+			and reglas.creditos[equipo] >= reglas.precio_de("maravilla", equipo) + 1000:
+		var celdas_w := reglas.celdas_construccion(equipo, "maravilla")
+		if not celdas_w.is_empty() and reglas.motivo_no_compra("maravilla", equipo) == "":
+			var lejos := _celda_lejos_de_amenaza(celdas_w)
+			if reglas.comprar("maravilla", equipo, lejos):
+				if main.has_method("anunciar_maravilla"):
+					main.anunciar_maravilla(equipo)
+				return
+
+
 func _comprar_unidades() -> void:
 	var reglas: Reglas = main.reglas
 	var mias := mapa.unidades_de(equipo).size()
@@ -219,11 +276,22 @@ func _comprar_unidades() -> void:
 	var margen := 3 if dificultad == "dificil" else 1  # para que sea justo
 	if mias >= config()["max_unidades"] or mias > del_jugador + margen - 1:
 		return
+	if _quiere_subir():  # ahorra para subir de edad
+		return
 
-	if dificultad == "dificil" and _cuartel_amenazado():
-		var celdas := reglas.celdas_torreta(equipo)
-		if not celdas.is_empty() and reglas.comprar("torreta", equipo, _celda_hacia_amenaza(celdas)):
+	if dificultad == "dificil" and _centro_urbano_amenazado():
+		var celdas := reglas.celdas_torre(equipo)
+		if not celdas.is_empty() and reglas.comprar("torre", equipo, _celda_hacia_amenaza(celdas)):
 			return
+	# Normal y difícil levantan hasta 2 muros hacia el enemigo cuando su Centro Urbano está en peligro.
+	if dificultad != "facil" and _centro_urbano_amenazado():
+		var muros := 0
+		for u in mapa.unidades_de(equipo):
+			if u.tipo == "muro":
+				muros += 1
+		var celdas_m := reglas.celdas_construccion(equipo, "muro")
+		if muros < 2 and not celdas_m.is_empty():
+			reglas.comprar("muro", equipo, _celda_hacia_amenaza(celdas_m))
 
 	var conteo := {}
 	for r in mapa.unidades_de(_equipo_rival()):
@@ -244,18 +312,31 @@ func _comprar_unidades() -> void:
 	for t in Datos.pierde_contra(mas_comun):
 		if not Datos.UNIDADES[t].get("construccion", false):
 			preferidos.append(t)
-	preferidos.append_array(["tanque", "infanteria"])
+	preferidos.append_array(["caballeria", "infanteria"])
 	for t in preferidos:
 		if reglas.comprar(t, equipo):
 			return
 
 
-func _cuartel_amenazado() -> bool:
-	var cuartel := mapa.buscar_edificio("cuartel", equipo)
+func _centro_urbano_amenazado() -> bool:
+	var centro_urbano := mapa.buscar_edificio("centro", equipo)
 	for e in mapa.unidades_de(_equipo_rival()):
-		if mapa.distancia(e.celda, cuartel) <= 6:
+		if mapa.distancia(e.celda, centro_urbano) <= 6:
 			return true
 	return false
+
+
+func _celda_lejos_de_amenaza(celdas: Array[Vector2i]) -> Vector2i:
+	var mejor := celdas[0]
+	var mejor_d := -1
+	for c in celdas:
+		var d := 9999
+		for e in mapa.unidades_de(_equipo_rival()):
+			d = mini(d, mapa.distancia(c, e.celda))
+		if d > mejor_d:
+			mejor_d = d
+			mejor = c
+	return mejor
 
 
 func _celda_hacia_amenaza(celdas: Array[Vector2i]) -> Vector2i:
@@ -285,31 +366,42 @@ func _usar_habilidades() -> void:
 		if cuenta > mejor_cuenta:
 			mejor_cuenta = cuenta
 			mejor_centro = e.celda
-	# En la Edad Medieval lanza flechas; en la Industrial, bombardea (en la Imperial no hay habilidad de área).
-	var area_habilidad := "flechas" if reglas.edad[equipo] == 1 else ("bombardeo" if reglas.edad[equipo] == 3 else "")
+	# En la Edad Medieval lanza flechas; en la Imperial, lluvia de meteoros (en la Arcana hay rayo y Cataclismo).
+	var area_habilidad := "flechas" if reglas.edad[equipo] == 1 else ("meteoros" if reglas.edad[equipo] == 2 else "")
 	if area_habilidad != "" and mejor_centro.x >= 0 and reglas.creditos[equipo] >= reglas.precio_habilidad(area_habilidad, equipo) + 1000:
 		if area_habilidad == "flechas":
 			if main.has_method("animar_flechas") and mapa.se_ve(mejor_centro):
-				await main.animar_flechas(mejor_centro)
-		elif main.has_method("animar_bombardeo"):
-			await main.animar_bombardeo(mejor_centro, equipo)
-		reglas.usar_bombardeo(equipo, mejor_centro, area_habilidad)
-	# Edad Imperial: bendición si varias unidades están heridas.
-	if reglas.edad[equipo] == 2:
-		var heridas := 0
-		for u in mapa.unidades_de(equipo):
-			if u.vida <= u.datos()["vida_max"] - 3:
-				heridas += 1
-		if heridas >= 3 and reglas.creditos[equipo] >= reglas.precio_habilidad("bendicion", equipo) + 1000:
-			reglas.usar_bendicion(equipo)
+				await main.animar_flechas(mejor_centro, equipo)
+		elif main.has_method("animar_meteoros"):
+			await main.animar_meteoros(mejor_centro, equipo)
+		reglas.usar_meteoros(equipo, mejor_centro, area_habilidad)
+	# Edad Arcana: rayo celestial sobre el enemigo más valioso que pueda destruir (o el más herido).
+	if reglas.edad[equipo] == 3 and reglas.creditos[equipo] >= reglas.precio_habilidad("rayo", equipo) + 1000:
+		var victima: Unidad = null
+		var mejor := 0.0
+		for e in mapa.unidades_de(_equipo_rival()):
+			if not mapa.se_ve(e.celda) and mapa.niebla_activa:
+				continue
+			var valor := float(e.datos()["precio"]) * (2.0 if e.vida <= Datos.HABILIDADES["rayo"]["dano"] else 0.6)
+			if valor > mejor:
+				mejor = valor
+				victima = e
+		if victima != null and mejor >= 1500.0:
+			if main.has_method("animar_rayo"):
+				var hecho := [false]
+				await main.animar_rayo(victima, func(): hecho[0] = reglas.usar_rayo(equipo, victima))
+				if not hecho[0]:
+					reglas.usar_rayo(equipo, victima)
+			else:
+				reglas.usar_rayo(equipo, victima)
 	# Bomba nuclear si tiene muchísimo dinero y 3 o más unidades del jugador juntas (sin propias cerca).
-	if reglas.edad[equipo] == 3 and reglas.creditos[equipo] >= reglas.precio_habilidad("nuclear", equipo) + 2000:
+	if reglas.edad[equipo] == 3 and reglas.creditos[equipo] >= reglas.precio_habilidad("cataclismo", equipo) + 2000:
 		var mejor_nuke := Vector2i(-1, -1)
 		var mejor_valor := 2
 		for e in mapa.unidades_de(_equipo_rival()):
 			var enemigos := 0
 			var propias := 0
-			for c in reglas.area_nuclear(e.celda):
+			for c in reglas.area_cataclismo(e.celda):
 				var u := mapa.unidad_en(c)
 				if u != null:
 					if u.equipo == equipo:
@@ -320,15 +412,16 @@ func _usar_habilidades() -> void:
 				mejor_valor = enemigos
 				mejor_nuke = e.celda
 		if mejor_nuke.x >= 0:
-			if main.has_method("animar_nuclear"):
-				await main.animar_nuclear(mejor_nuke)
-			reglas.usar_nuclear(equipo, mejor_nuke)
-	# Reparación a su unidad más valiosa si está muy herida.
+			if main.has_method("animar_cataclismo"):
+				await main.animar_cataclismo(mejor_nuke)
+			reglas.usar_cataclismo(equipo, mejor_nuke)
+	# Curación a su unidad más valiosa si está muy herida.
 	for u in mapa.unidades_de(equipo):
-		if u.vida <= 4 and u.datos()["precio"] >= 2500 and reglas.creditos[equipo] >= reglas.precio_habilidad("reparacion", equipo) + 1000:
-			if main.has_method("animar_reparacion") and mapa.se_ve(u.celda):
-				await main.animar_reparacion(u)
-			reglas.usar_reparacion(equipo, u)
+		if u.vida <= 4 and u.datos()["precio"] >= 2500 and reglas.creditos[equipo] >= reglas.precio_habilidad("curacion", equipo) + 1000:
+			if main.has_method("animar_curacion") and mapa.se_ve(u.celda):
+				await main.animar_curacion(u, reglas.usar_curacion.bind(equipo, u))
+			else:
+				reglas.usar_curacion(equipo, u)
 			break
 
 

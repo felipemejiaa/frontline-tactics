@@ -27,6 +27,40 @@ static func _a_cubo(c: Vector2i) -> Vector3i:
 	return Vector3i(q, -q - c.y, c.y)
 
 
+static func _de_cubo(c: Vector3i) -> Vector2i:
+	return Vector2i(c.x + (c.z - (c.z & 1)) / 2, c.z)
+
+
+## Casillas de una línea recta entre a y b (incluidas las dos), como el trazo de un muro.
+static func linea(a: Vector2i, b: Vector2i) -> Array[Vector2i]:
+	var lista: Array[Vector2i] = []
+	var n := distancia(a, b)
+	var ca := _a_cubo(a)
+	var cb := _a_cubo(b)
+	for i in n + 1:
+		var t := 0.0 if n == 0 else float(i) / n
+		# se corre un pelito para que los empates no salten de un lado a otro
+		var x := lerpf(ca.x + 1e-6, cb.x + 1e-6, t)
+		var y := lerpf(ca.y + 2e-6, cb.y + 2e-6, t)
+		var z := lerpf(ca.z - 3e-6, cb.z - 3e-6, t)
+		var rx := roundf(x)
+		var ry := roundf(y)
+		var rz := roundf(z)
+		var dx := absf(rx - x)
+		var dy := absf(ry - y)
+		var dz := absf(rz - z)
+		if dx > dy and dx > dz:
+			rx = -ry - rz
+		elif dy > dz:
+			ry = -rx - rz
+		else:
+			rz = -rx - ry
+		var c := _de_cubo(Vector3i(int(rx), int(ry), int(rz)))
+		if lista.is_empty() or lista[-1] != c:
+			lista.append(c)
+	return lista
+
+
 static func distancia(a: Vector2i, b: Vector2i) -> int:
 	var ca := _a_cubo(a)
 	var cb := _a_cubo(b)

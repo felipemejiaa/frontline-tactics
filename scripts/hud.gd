@@ -73,7 +73,7 @@ func _ready() -> void:
 func mostrar_turno(equipo: String, creditos: Dictionary = {}) -> void:
 	var texto := "Turno: " + ("Azul" if equipo == "azul" else "Rojo")
 	if not creditos.is_empty():
-		texto += "  |  Azul: $%d  Rojo: $%d" % [creditos.get("azul", 0), creditos.get("rojo", 0)]
+		texto += "  |  Azul: %d oro  Rojo: %d oro" % [creditos.get("azul", 0), creditos.get("rojo", 0)]
 	%EtiquetaTurno.text = texto
 
 
@@ -264,17 +264,29 @@ func mostrar_estado(texto: String) -> void:
 
 
 
-func mostrar_fin(ganador: String, estadisticas := "") -> void:
+func mostrar_fin(ganador: String, estadisticas := "", motivo := "conquista") -> void:
 	%EstadisticasFin.text = estadisticas
 	%EstadisticasFin.visible = estadisticas != ""
 	%MenuPausa.hide()
+	Sonido.musica(false)
 	Sonido.reproducir("victoria" if ganador == "azul" else "derrota")
+	var lista: Control = %TituloFin.get_parent()
+	for viejo in lista.get_children():
+		if viejo is Heraldica.Emblema:
+			viejo.queue_free()
+	var emblema: Control = Heraldica.Emblema.new(ganador == "azul")
+	lista.add_child(emblema)
+	lista.move_child(emblema, %TituloFin.get_index())
 	if ganador == "azul":
 		%TituloFin.text = "¡VICTORIA!"
-		%MensajeFin.text = "Derrotaste al ejército rojo."
+		%TituloFin.add_theme_color_override("font_color", Color(1, 0.86, 0.4))
+		%MensajeFin.text = {"maravilla": "Tu Maravilla resistió. ¡Tu reino será recordado por siempre!",
+			"reliquias": "Reuniste las reliquias sagradas. ¡Larga vida al rey!"}.get(motivo, "Derrotaste al reino rojo. ¡Larga vida al rey!")
 	else:
 		%TituloFin.text = "DERROTA"
-		%MensajeFin.text = "El ejército rojo te venció."
+		%TituloFin.add_theme_color_override("font_color", Color(0.85, 0.75, 0.7))
+		%MensajeFin.text = {"maravilla": "La Maravilla roja resistió. Tu reino cae en el olvido.",
+			"reliquias": "El rojo reunió las reliquias sagradas. Tu estandarte ha caído."}.get(motivo, "El reino rojo te venció. Tu estandarte ha caído.")
 	%PantallaFin.show()
 
 

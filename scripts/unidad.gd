@@ -20,6 +20,12 @@ var rango := 0:
 		queue_redraw()
 ## Movimiento extra de este turno (habilidad Marcha forzada).
 var bono_mov := 0
+## Edad en la que se compró (1 a 3): decide su aspecto, su fuerza y su resistencia.
+var edad := 1:
+	set(valor):
+		edad = clampi(valor, 1, Datos.EDAD_MAX)
+		if is_node_ready():
+			_poner_cuadro()
 ## Defensa extra temporal (Muralla, Blindaje) y parálisis (Parálisis).
 var bono_def := 0
 var paralizada := false
@@ -32,6 +38,16 @@ var halo := false:
 
 
 var _esc := Arte.ESC
+var _destellando := false
+var _furia_dibujada := false
+## Variante de dibujo (por si alguna unidad tiene dibujos alternativos).
+var variante := ""
+## Muro: direcciones (0 a 5, de a 60 grados) hacia donde sale un tramo de muro.
+## Las calcula GameMap según los muros vecinos del mismo reino, para que se unan.
+var conexiones: Array[int] = []:
+	set(v):
+		conexiones = v
+		queue_redraw()
 
 
 func _ready() -> void:
@@ -42,9 +58,10 @@ func _ready() -> void:
 	_esc = Arte.escala_de(tipo)
 	scale = Vector2.ONE * _esc
 	var sombra := Ambiente.sombra_unidad(0.18 if es_aerea() else 0.38)
-	# la sombra va en el suelo (el sprite está escalado y desplazado: se corrige aquí)
+	# La sombra va en el suelo, justo bajo los pies: el origen del sprite ya es el punto de apoyo
+	# (el "offset" solo mueve el dibujo, no a los hijos). Se compensa la escala del sprite.
 	sombra.scale = sombra.scale / _esc
-	sombra.position = Vector2.ZERO + Vector2(Arte.ANCLA_UNIDAD.x, Arte.ANCLA_UNIDAD.y + (14.0 if es_aerea() else 0.0))
+	sombra.position = Vector2(0, 2.0 / _esc)
 	add_child(sombra)
 	mirar_hacia(Vector2(1, 1) if equipo == "azul" else Vector2(-1, 1))
 	_poner_cuadro()
@@ -62,7 +79,11 @@ const FPS := 11.0
 
 
 func _poner_cuadro() -> void:
-	var lista := Arte.cuadros(tipo, equipo, anim, de_espaldas)
+	if tipo == "muro":
+		texture = null   # el muro se arma con piezas en _draw (poste + tramos)
+		queue_redraw()
+		return
+	var lista := Arte.cuadros(tipo, equipo, anim, de_espaldas, edad, variante)
 	var i := int(_tiempo * FPS)
 	if Arte.ANIMACIONES[anim][1]:
 		i = i % lista.size()
@@ -74,8 +95,8 @@ func _poner_cuadro() -> void:
 ## Gira la unidad hacia una dirección (en píxeles del mapa).
 ## Los dibujos sin espejo miran a la izquierda (de frente) o a la derecha (de espaldas).
 func mirar_hacia(dir: Vector2) -> void:
-	if dir.length() < 1.0:
-		return
+	if dir.length() < 1.0 or tipo == "muro":
+		return  # el muro no se voltea: su orientación ya está pensada para unirse con los otros
 	if dir.y < -5.0:
 		de_espaldas = true
 	elif dir.y > 5.0 or absf(dir.y) <= 5.0:
@@ -113,22 +134,43 @@ func es_aerea() -> bool:
 
 
 func nombre_con_rango() -> String:
-	return datos()["nombre"] + (" " + "★".repeat(rango) if rango > 0 else "")
+	return Datos.nombre_unidad(tipo, edad) + (" " + "★".repeat(rango) if rango > 0 else "")
 
 
-## Anima la unidad pasando por cada punto. Usar con: await unidad.recorrer(puntos)
+## Segundos que tarda cada tipo en cruzar una casilla (a pie más lento, a caballo más rápido).
+const SEGUNDOS_POR_CASILLA := {"infanteria": 0.42, "arquero": 0.4, "caballeria": 0.3, "catapulta": 0.46,
+	"dragon": 0.34}
+## Cuánto rebota al dar cada paso (en píxeles): los que vuelan planean sin rebotar.
+const REBOTE := {"infanteria": 2.5, "arquero": 2.5, "caballeria": 3.5, "catapulta": 1.5, "dragon": 0.0}
+## La prueba automática pone esto en false para no esperar.
+static var animar_pasos := true
+
+
+## Anima la unidad pasando por cada punto, paso a paso, con un pequeño rebote y polvo
+## en cada casilla (para que no parezca que flota). Usar con: await unidad.recorrer(puntos)
 func recorrer(puntos: Array[Vector2]) -> void:
 	if puntos.is_empty():
 		return
 	reproducir("walk")
+	var dur: float = SEGUNDOS_POR_CASILLA.get(tipo, 0.4) if animar_pasos else 0.02
+	var rebote: float = REBOTE.get(tipo, 2.0)
 	var tween := create_tween()
 	var anterior := position
 	for p in puntos:
-		tween.tween_callback(mirar_hacia.bind(p - anterior))
-		anterior = p
+		var desde := anterior
+		var hasta := p
+		tween.tween_callback(mirar_hacia.bind(hasta - desde))
 		tween.tween_callback(Sonido.reproducir.bind("paso", -6.0))
-		tween.tween_property(self, "position", p, 0.14)
+		# dos saltitos por casilla (dos pasos), el último aterriza justo en el centro
+		tween.tween_method(func(k: float):
+			position = desde.lerp(hasta, k) + Vector2(0, -absf(sin(k * TAU)) * rebote), 0.0, 1.0, dur)
+		if rebote > 0.0:
+			tween.tween_callback(func():
+				if is_inside_tree() and animar_pasos:
+					Efectos.chispas(get_parent(), position + Vector2(0, 4), 4, 0.7, Color(0.75, 0.68, 0.52)))
+		anterior = hasta
 	await tween.finished
+	position = anterior
 	if anim == "walk":
 		reproducir("idle")
 
@@ -144,12 +186,73 @@ func _process(delta: float) -> void:
 			anim_terminada.emit()
 			if anim != "death":
 				reproducir("idle")
-	if halo:
+	if tipo == "muro" and anim in ["hit", "death"]:
 		queue_redraw()
+	var con_furia := _con_furia()
+	if con_furia or _furia_dibujada:
+		_furia_dibujada = con_furia
+		queue_redraw()
+	if halo and not _destellando:
+		queue_redraw()
+		# la unidad misma brilla un poco (late con el halo)
+		var l := 1.12 + 0.13 * (0.5 + 0.5 * sin(Time.get_ticks_msec() / 220.0))
+		self_modulate = Color(l, l, l * 0.92)
+	elif not _destellando and self_modulate != Color.WHITE:
+		self_modulate = Color.WHITE
+
+
+## Orden de dibujo de los tramos: primero los que van hacia atrás (arriba en pantalla) y
+## los de los lados, luego el poste y al final los que van hacia adelante.
+const TRAMOS_ATRAS := [3, 4, 5, 0]
+const TRAMOS_ADELANTE := [1, 2]
+
+
+func _dibujar_muro() -> void:
+	var e := clampi(edad, 1, 3)
+	var desplazar := Vector2.ZERO
+	if anim == "hit" and _tiempo < 0.35:
+		desplazar.x = sin(_tiempo * 60.0) * 6.0
+	elif anim == "death":
+		desplazar.y = minf(_tiempo, 0.7) * 60.0   # se hunde mientras se desvanece
+	draw_set_transform(desplazar, 0.0, Vector2.ONE)
+	for k in TRAMOS_ATRAS:
+		if k in conexiones:
+			draw_texture(Arte.pieza_muro("seg%d_%d" % [e, k]), -Arte.ANCLA_UNIDAD)
+	draw_texture(Arte.pieza_muro("poste%d_%s" % [e, equipo]), -Arte.ANCLA_UNIDAD)
+	for k in TRAMOS_ADELANTE:
+		if k in conexiones:
+			draw_texture(Arte.pieza_muro("seg%d_%d" % [e, k]), -Arte.ANCLA_UNIDAD)
+
+
+## ¿Su reino usó el Grito de guerra este turno?
+func _con_furia() -> bool:
+	var m := get_parent() as GameMap
+	return m != null and m.furia.get(equipo, false) and vida > 0 and tipo not in ["muro", "maravilla", "torre"]
+
+
+## Aura roja del Grito de guerra: un resplandor que late en los pies y llamitas que suben.
+func _dibujar_furia() -> void:
+	var t := Time.get_ticks_msec() / 1000.0
+	var latido := 0.5 + 0.5 * sin(t * 6.0)
+	draw_set_transform(Vector2(0, 2) / _esc, 0.0, Vector2(1.0, 0.45) / _esc)
+	for k in 4:
+		draw_circle(Vector2.ZERO, 20.0 - k * 4.0 + latido * 2.0, Color(1, 0.12, 0.05, 0.08 + 0.05 * k))
+	draw_arc(Vector2.ZERO, 17.0 + latido * 2.0, 0, TAU, 32, Color(1, 0.3, 0.15, 0.55 + 0.35 * latido), 2.0)
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE / _esc)
+	for k in 7:
+		var fase := fmod(t * 0.9 + k * 0.143, 1.0)
+		var ang := k * TAU / 7.0 + t * 0.8
+		var pos := Vector2(cos(ang) * 13.0, sin(ang) * 5.0 + 2.0 - fase * 30.0)
+		draw_circle(pos, 2.2 * (1.0 - fase) + 0.6, Color(1, 0.35 + 0.4 * (1.0 - fase), 0.1, (1.0 - fase) * 0.85))
 
 
 func _draw() -> void:
+	if tipo == "muro":
+		_dibujar_muro()
 	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE / _esc)   # dibujar en píxeles del mapa
+	if _con_furia():
+		_dibujar_furia()
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE / _esc)
 	if halo:
 		var latido := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 220.0)
 		var p := Hex.poligono(Vector2i.ZERO, 0.8 + 0.1 * latido)
@@ -157,7 +260,25 @@ func _draw() -> void:
 		for i in p.size():
 			p[i] -= o
 		p.append(p[0])
-		draw_polyline(p, Color(1, 1, 0.75, 0.4 + 0.5 * latido), 2.0)
+		# relleno dorado suave + varios bordes (resplandor) + el borde brillante
+		var relleno := Hex.poligono(Vector2i.ZERO, 0.78)
+		for i in relleno.size():
+			relleno[i] -= o
+		draw_colored_polygon(relleno, Color(1, 0.9, 0.4, 0.12 + 0.14 * latido))
+		for k in 3:
+			var g := Hex.poligono(Vector2i.ZERO, 0.84 + 0.1 * latido + 0.05 * (k + 1))
+			for i in g.size():
+				g[i] -= o
+			g.append(g[0])
+			draw_polyline(g, Color(1, 0.85, 0.3, (0.3 - 0.09 * k) * (0.5 + 0.5 * latido)), 4.0 - k)
+		draw_polyline(p, Color(1, 1, 0.8, 0.6 + 0.4 * latido), 2.5)
+		# chispitas que suben alrededor
+		var tms := Time.get_ticks_msec() / 1000.0
+		for k in 4:
+			var fase := fmod(tms * 0.6 + k * 0.25, 1.0)
+			var ang := k * TAU / 4.0 + tms * 0.5
+			var pos := Vector2(cos(ang) * 14.0, sin(ang) * 6.0 - fase * 36.0)
+			draw_circle(pos, 1.6, Color(1, 0.95, 0.6, (1.0 - fase) * 0.9))
 	if vida > 0 and vida < datos()["vida_max"]:
 		var fuente := ThemeDB.fallback_font
 		var texto := str(vida)
@@ -185,15 +306,18 @@ func morir() -> void:
 
 ## Parpadeo de un color (rojo al recibir un golpe, verde al curarse).
 func destello(color := Color(1, 0.3, 0.3)) -> void:
+	_destellando = true
 	var tween := create_tween()
 	for i in 2:
 		tween.tween_property(self, "self_modulate", color, 0.08)
 		tween.tween_property(self, "self_modulate", Color.WHITE, 0.08)
+	tween.tween_callback(func(): _destellando = false)
 
 
 ## Gris = ya actuó este turno.
 func marcar_usada(usada: bool) -> void:
-	modulate = Color(0.5, 0.5, 0.5) if usada else Color.WHITE
+	# el muro nunca hace nada: no se oscurece para que no parezca "gastado"
+	modulate = Color(0.5, 0.5, 0.5) if usada and tipo != "muro" else Color.WHITE
 
 
 func reiniciar_turno() -> void:
