@@ -101,12 +101,19 @@ func _ready() -> void:
 	reglas.unidad_quemada.connect(func(u: Unidad, dano: int):
 		if mapa.se_ve(u.celda):
 			_numero_flotante(u.position, "-%d" % dano, Color(1, 0.55, 0.15))
-			Espectaculo.efimero(mapa, "flame6", u.position + Vector2(0, -20), 0.5, 1.1, Color(1, 0.45, 0.1), 0.6, 22))
+			_llamarada(u)
+			Sonido.reproducir("chisporroteo", -3.0))
+	reglas.unidad_envenenada.connect(func(u: Unidad, dano: int):
+		if is_instance_valid(u) and mapa.se_ve(u.celda):
+			_numero_flotante(u.position, "-%d" % dano, Color(0.6, 1.0, 0.35))
+			Efectos.chispas(mapa, u.position + Vector2(0, -16), 10, 1.4, Color(0.7, 0.4, 1.0), true)
+			Sonido.reproducir("burbujas", -3.0))
 	reglas.ciudad_capturada.connect(_celebrar_captura)
 	reglas.centro_danado.connect(_mostrar_dano_centro)
 	reglas.base_temporal_asignada.connect(_avisar_base_temporal)
 	reglas.milicia_activada.connect(_avisar_milicia)
 	reglas.unidad_se_cubre.connect(cubrirse)
+	reglas.estado_aplicado.connect(mostrar_estado)
 	reglas.edad_subida.connect(_avisar_edad)
 	reglas.reliquia_tomada.connect(_celebrar_reliquia)
 	reglas.reliquias_descubiertas.connect(_avisar_reliquia_encontrada)
@@ -815,7 +822,11 @@ func _texto_info(u: Unidad, completo := false) -> String:
 		var fuerza := int(100.0 * u.vida / d["vida_max"] * (1.0 + Reglas.BONO_RANGO * u.rango))
 		texto += "\nFuerza %d%% · %s" % [fuerza, texto_habilidades(d)]
 		if u.ardiendo > 0:
-			texto += " · Ardiendo (%d)" % u.ardiendo
+			texto += " · Quemado (%d)" % u.ardiendo
+		if u.envenenado > 0:
+			texto += " · Envenenado (%d)" % u.envenenado
+		if u.electrocutado:
+			texto += " · Electrocutado"
 		texto += "\nFuerte contra: %s\nDébil contra: %s" % [Datos.nombres(Datos.gana_a(u.tipo, u.edad), u.edad), Datos.nombres(Datos.pierde_contra(u.tipo, u.edad), u.edad)]
 		if u.equipo != equipo_actual:
 			texto += "\nNaranja: se mueve · Rojo: ataca"
@@ -1507,8 +1518,8 @@ func _embestida(atacante: Unidad, objetivo: Unidad) -> void:
 		if not modo_prueba:
 			await _lanzar_proyectil(atacante, objetivo, clase)
 	if is_instance_valid(objetivo):
-		if is_instance_valid(atacante) and reglas.se_cubre(objetivo) \
-				and reglas._es_proyectil(atacante, mapa.distancia(atacante.celda, objetivo.celda)):
+		var proyectil := is_instance_valid(atacante) and reglas._es_proyectil(atacante, mapa.distancia(atacante.celda, objetivo.celda))
+		if proyectil and reglas.se_cubre(objetivo):
 			cubrirse(objetivo)
 		else:
 			objetivo.reproducir("hit")
@@ -1532,6 +1543,25 @@ func cubrirse(u: Unidad) -> void:
 		Sonido.reproducir("choque", -6.0)
 	if not modo_prueba:
 		_numero_flotante(u.position + Vector2(0, -44), "¡Se cubre!", Color(0.7, 0.9, 1.0), 12)
+
+
+## Estado alterado: el ícono salta sobre la unidad con su nombre (quemado, envenenado...).
+func mostrar_estado(u: Unidad, estado: String) -> void:
+	if modo_prueba or not is_instance_valid(u) or not mapa.se_ve(u.celda):
+		return
+	Espectaculo.estado(mapa, u.position, estado)
+	u.destello(Espectaculo.ESTADOS.get(estado, {}).get("color", Color(1, 0.6, 0.2)))
+	Sonido.reproducir({"quemado": "chisporroteo", "envenenado": "burbujas", "electrocutado": "trueno"}.get(estado, "magia"), -4.0)
+	if estado == "quemado":
+		_llamarada(u)
+
+
+## Llamarada sobre una unidad que se quema (al prenderse y cada vez que el fuego le quita vida).
+func _llamarada(u: Unidad) -> void:
+	for i in 3:
+		Espectaculo.efimero(mapa, "flame6", u.position + Vector2(randf_range(-10, 10), -14 - i * 6),
+			Espectaculo._escala_para("flame6", 18.0), Espectaculo._escala_para("flame6", 40.0), Color(1, 0.5, 0.1), 0.5 + i * 0.1, 22)
+	Efectos.chispas(mapa, u.position + Vector2(0, -16), 12, 1.4, Color(1, 0.6, 0.2), true)
 
 
 ## Lo que suena al elegir una unidad propia: el guerrero contesta, el arco cruje, el caballo

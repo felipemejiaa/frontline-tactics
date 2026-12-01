@@ -533,3 +533,80 @@ static func cupula(padre: Node, pos: Vector2, radio := 26.0, color := Color(0.55
 		c.queue_redraw(), 0.0, 1.0, 0.2)
 	tw.tween_callback(c.queue_free)
 	return c
+
+
+## ---------------- Estados alterados (quemado, envenenado, electrocutado...) ----------------
+## Al quedar con un efecto, encima de la unidad salta su ícono con un destello, el nombre del
+## estado sube y se desvanece y salen partículas del color del efecto (como en Dark Souls).
+const ESTADOS := {
+	"quemado": {"texto": "¡QUEMADO!", "color": Color(1.0, 0.55, 0.15), "icono": "flame6", "particula": "flame5",
+		"subir": true},
+	"envenenado": {"texto": "¡ENVENENADO!", "color": Color(0.55, 0.95, 0.3), "icono": "twirl2", "particula": "circle5",
+		"subir": true},
+	"electrocutado": {"texto": "¡ELECTROCUTADO!", "color": Color(0.6, 0.85, 1.0), "icono": "spark2", "particula": "star4",
+		"subir": false},
+}
+
+
+## Tamaño en píxeles de pantalla → escala para un sprite de arte/efectos/.
+static func _escala_para(nombre: String, pixeles: float) -> float:
+	return pixeles / float(textura(nombre).get_width())
+
+
+static func estado(padre: Node, pos: Vector2, tipo: String) -> void:
+	if not ESTADOS.has(tipo):
+		return
+	var e: Dictionary = ESTADOS[tipo]
+	var color: Color = e["color"]
+	var cabeza := pos + Vector2(0, -34)
+	# 1. destello redondo detrás del ícono
+	efimero(padre, "light3", cabeza, _escala_para("light3", 10.0), _escala_para("light3", 40.0), color, 0.5, 30)
+	# 2. el ícono salta (crece de más y vuelve), late y se va
+	var icono := Sprite2D.new()
+	icono.texture = textura(e["icono"])
+	icono.modulate = color.lightened(0.35)
+	icono.material = _aditivo()
+	# copia sin brillo detrás, para que el ícono se lea también sobre el pasto claro
+	var sombra := Sprite2D.new()
+	sombra.texture = icono.texture
+	sombra.modulate = Color(color.darkened(0.5), 0.9)
+	sombra.scale = Vector2.ONE * 1.12
+	sombra.show_behind_parent = true
+	icono.add_child(sombra)
+	icono.position = cabeza
+	icono.z_index = 31
+	var base := _escala_para(e["icono"], 30.0)
+	icono.scale = Vector2.ZERO
+	padre.add_child(icono)
+	var tw := icono.create_tween()
+	tw.tween_property(icono, "scale", Vector2.ONE * base * 1.4, 0.16).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.tween_property(icono, "scale", Vector2.ONE * base, 0.12)
+	tw.tween_property(icono, "scale", Vector2.ONE * base * 1.12, 0.18)
+	tw.tween_property(icono, "scale", Vector2.ONE * base, 0.18)
+	tw.tween_interval(0.35)
+	tw.tween_property(icono, "modulate:a", 0.0, 0.3)
+	tw.tween_callback(icono.queue_free)
+	# 3. el nombre del estado sube y se desvanece
+	var letrero := Label.new()
+	letrero.text = e["texto"]
+	letrero.add_theme_font_size_override("font_size", 9)
+	letrero.add_theme_color_override("font_color", color.lightened(0.25))
+	letrero.add_theme_color_override("font_outline_color", Color(0.08, 0.04, 0.02))
+	letrero.add_theme_constant_override("outline_size", 4)
+	letrero.z_index = 32
+	padre.add_child(letrero)
+	letrero.reset_size()
+	letrero.position = cabeza + Vector2(-letrero.size.x / 2.0, -30)
+	letrero.modulate.a = 0.0
+	var tl := letrero.create_tween()
+	tl.tween_property(letrero, "modulate:a", 1.0, 0.12)
+	tl.parallel().tween_property(letrero, "position:y", letrero.position.y - 8, 0.9).set_ease(Tween.EASE_OUT)
+	tl.tween_property(letrero, "modulate:a", 0.0, 0.3)
+	tl.tween_callback(letrero.queue_free)
+	# 4. partículas del color del efecto alrededor del cuerpo
+	if e["subir"]:
+		Efectos.chispas(padre, pos + Vector2(0, -12), 14, 1.6, color, true)
+	else:
+		for i in 3:   # chispazos que saltan alrededor
+			var p := pos + Vector2(randf_range(-12, 12), randf_range(-30, -6))
+			efimero(padre, "trace6", p, _escala_para("trace6", 8.0), _escala_para("trace6", 26.0), color, 0.25 + i * 0.08, 30, PI)

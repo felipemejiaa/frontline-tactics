@@ -9,6 +9,8 @@ signal creditos_cambiados(equipo: String, cantidad: int)
 signal unidad_atacada(atacante: Unidad, objetivo: Unidad, dano: int, especial: bool)
 ## Una unidad que arde (habilidad Fuego) pierde vida al empezar su turno.
 signal unidad_quemada(u: Unidad, dano: int)
+## El veneno le quitó vida al empezar su turno (puede haberla matado).
+signal unidad_envenenada(u: Unidad, dano: int)
 signal unidad_danada(objetivo: Unidad, dano: int)      # daño que no viene de un ataque (bombardeo)
 signal unidad_curada(unidad: Unidad, cantidad: int)
 signal ciudad_capturada(celda: Vector2i, equipo: String)
@@ -23,6 +25,8 @@ signal reliquias_descubiertas(equipo: String, celdas: Array)
 signal milicia_activada(equipo: String)
 ## Una unidad con Escudo o Cúpula se cubrió de la Lluvia de flechas (para la animación).
 signal unidad_se_cubre(u: Unidad)
+## Una unidad quedó con un estado alterado ("quemado", "envenenado", "electrocutado"...).
+signal estado_aplicado(u: Unidad, estado: String)
 
 # ---- Valores que puedes ajustar ----
 const EQUIPOS := ["azul", "rojo"]
@@ -138,6 +142,20 @@ func al_empezar_turno(equipo: String) -> void:
 			if u.vida > 1:
 				u.vida -= 1
 				unidad_quemada.emit(u, 1)
+		if u.electrocutado:
+			# Electrocutado: ya puede contraatacar otra vez, pero este turno se mueve menos
+			u.electrocutado = false
+			u.bono_mov -= Datos.MOV_ELECTROCUTADO
+		if u.envenenado > 0:
+			# Veneno: pierde 1 de vida y se va pasando. A diferencia del fuego, sí puede matar.
+			u.envenenado -= 1
+			u.vida -= 1
+			unidad_envenenada.emit(u, 1)
+			if u.vida <= 0:
+				estadisticas[u.equipo]["perdidas"] += 1
+				estadisticas[otro_equipo(u.equipo)]["destruidas"] += 1
+				_quitar(u)
+				continue
 		u.bono_def = 0   # Muralla y Blindaje duran hasta el próximo turno de su dueño
 		if u.paralizada:
 			u.paralizada = false
@@ -459,14 +477,36 @@ func _golpe(atacante: Unidad, vida_atacante: int, celda_atacante: Vector2i,
 	if not atacante.tiene("perforante"):
 		puntos += objetivo.datos()["defensa"]
 	dano *= 1.0 - minf(puntos * Datos.DEFENSA_POR_PUNTO, Datos.DEFENSA_MAXIMA)
-	if se_cubre(objetivo) and _es_proyectil(atacante, distancia):
-		dano *= 0.5
+	if _es_proyectil(atacante, distancia):
+		dano *= factor_cubierto(objetivo)
 	return {"dano": maxi(1, int(round(dano))), "especial": a["especial"]}
 
 
-## ¿Se cubre de flechas, virotes y magia? (Escudo del caballero, Cúpula mágica del mago)
+## ¿Se cubre de flechas, virotes y magia? (Escudo del caballero, Cúpula mágica del mago,
+## Escudo de madera del vikingo)
 func se_cubre(u: Unidad) -> bool:
-	return u.tiene("escudo") or u.tiene("cupula")
+	return u.tiene("escudo") or u.tiene("cupula") or u.tiene("escudo_madera")
+
+
+## Parte del daño de flechas, virotes y magia que le llega (1 = todo).
+func factor_cubierto(u: Unidad) -> float:
+	if u.tiene("escudo") or u.tiene("cupula"):
+		return 0.5
+	if u.tiene("escudo_madera"):
+		return 1.0 - Datos.PARA_ESCUDO_MADERA
+	return 1.0
+
+
+## ¿Puede contestar un ataque? (electrocutado no contraataca)
+func puede_contestar(defensor: Unidad, desde: Vector2i, atacante: Unidad) -> bool:
+	return not defensor.electrocutado and puede_atacar_desde(defensor, desde, atacante)
+
+
+## Deja a una unidad envenenada (para las futuras hechiceras).
+func envenenar(u: Unidad, turnos := Datos.TURNOS_VENENO) -> void:
+	if is_instance_valid(u) and u.vida > 0 and not u.datos().get("construccion", false):
+		u.envenenado = maxi(u.envenenado, turnos)
+		estado_aplicado.emit(u, "envenenado")
 
 
 ## Puntos de defensa que da el lugar: los del terreno, más un bono si está dentro de un
@@ -504,9 +544,9 @@ func _defensor_primero(atacante: Unidad, objetivo: Unidad) -> bool:
 ## enemigo pega antes por Arrollar).
 func estimar(atacante: Unidad, objetivo: Unidad, desde: Vector2i) -> Dictionary:
 	var fantasma := _fantasma(atacante, desde)
-	var puede_contestar := puede_atacar_desde(objetivo, objetivo.celda, fantasma)
+	var contesta := puede_contestar(objetivo, objetivo.celda, fantasma)
 	var flanqueo := aliados_flanqueando(atacante.equipo, objetivo.celda, desde, atacante)
-	if puede_contestar and _defensor_primero(atacante, objetivo):
+	if contesta and _defensor_primero(atacante, objetivo):
 		var contra_primero: int = _golpe(objetivo, objetivo.vida, objetivo.celda, atacante, desde, true)["dano"]
 		var vida_que_queda := atacante.vida - contra_primero
 		if vida_que_queda <= 0:
@@ -518,7 +558,7 @@ func estimar(atacante: Unidad, objetivo: Unidad, desde: Vector2i) -> Dictionary:
 	var g := _golpe(atacante, atacante.vida, desde, objetivo, objetivo.celda)
 	var vida_restante: int = objetivo.vida - g["dano"]
 	var contra := 0
-	if vida_restante > 0 and puede_contestar:
+	if vida_restante > 0 and contesta:
 		contra = _golpe(objetivo, vida_restante, objetivo.celda, atacante, desde, true)["dano"]
 	return {"dano": g["dano"], "contra": contra, "destruye": vida_restante <= 0,
 		"muere": contra >= atacante.vida, "flanqueo": flanqueo, "especial": g["especial"], "primero": false}
@@ -539,7 +579,7 @@ func atacar(atacante: Unidad, objetivo: Unidad) -> void:
 	if terminada or atacante.ya_ataco or not puede_atacar(atacante, objetivo):
 		return
 	# Arrollar: si el defensor lo tiene (y el atacante no), pega él primero.
-	if _defensor_primero(atacante, objetivo) and puede_atacar(objetivo, atacante):
+	if _defensor_primero(atacante, objetivo) and puede_contestar(objetivo, objetivo.celda, atacante):
 		_pegar(objetivo, atacante, true)
 		if not is_instance_valid(atacante) or atacante.vida <= 0:
 			revisar_victoria()
@@ -547,7 +587,7 @@ func atacar(atacante: Unidad, objetivo: Unidad) -> void:
 		_pegar(atacante, objetivo)
 	else:
 		_pegar(atacante, objetivo)
-		if is_instance_valid(objetivo) and objetivo.vida > 0 and puede_atacar(objetivo, atacante):
+		if is_instance_valid(objetivo) and objetivo.vida > 0 and puede_contestar(objetivo, objetivo.celda, atacante):
 			_pegar(objetivo, atacante, true)   # contraataque
 	if is_instance_valid(atacante) and atacante.vida > 0:
 		marcar_lista(atacante)
@@ -564,6 +604,7 @@ func _pegar(quien: Unidad, a_quien: Unidad, contra := false) -> void:
 		_destruir(a_quien, quien)
 	elif quien.tiene("fuego"):
 		a_quien.ardiendo = Datos.TURNOS_FUEGO
+		estado_aplicado.emit(a_quien, "quemado")
 
 
 ## Torres automáticas: al terminar el turno, cada torre que no disparó elige a quién pegarle:
@@ -687,8 +728,8 @@ func dano_habilidad(nombre: String, objetivo: Unidad, parte := -1.0) -> int:
 	if not nombre in ["rayo", "cataclismo"]:
 		var puntos: int = nivel_defensa(objetivo, objetivo.celda) + objetivo.datos()["defensa"]
 		dano *= 1.0 - minf(puntos * Datos.DEFENSA_POR_PUNTO, Datos.DEFENSA_MAXIMA)
-	if nombre == "flechas" and se_cubre(objetivo):
-		dano *= 0.5
+	if nombre == "flechas":
+		dano *= factor_cubierto(objetivo)
 	var n := maxi(1, int(round(dano)))
 	if nombre in ["rayo", "cataclismo"]:
 		return mini(n, objetivo.vida)
@@ -711,6 +752,7 @@ func _herir_con_habilidad(nombre: String, equipo: String, u: Unidad, dano: int, 
 		_quitar(u)
 	elif quema:
 		u.ardiendo = Datos.TURNOS_FUEGO
+		estado_aplicado.emit(u, "quemado")
 
 
 func usar_curacion(equipo: String, u: Unidad) -> bool:
@@ -744,6 +786,7 @@ func usar_meteoros(equipo: String, centro: Vector2i, nombre := "meteoros") -> bo
 			_herir_con_habilidad(nombre, equipo, u, dano_habilidad(nombre, u), nombre == "meteoros")
 			if cubre and is_instance_valid(u) and u.vida > 0:
 				unidad_se_cubre.emit(u)
+
 	return true
 
 
@@ -832,6 +875,9 @@ func usar_rayo(equipo: String, objetivo: Unidad) -> bool:
 		return false
 	_pagar_habilidad("rayo", equipo)
 	_herir_con_habilidad("rayo", equipo, objetivo, dano_habilidad("rayo", objetivo), false)
+	if is_instance_valid(objetivo) and objetivo.vida > 0 and not objetivo.datos().get("construccion", false):
+		objetivo.electrocutado = true
+		estado_aplicado.emit(objetivo, "electrocutado")
 	revisar_victoria()
 	return true
 

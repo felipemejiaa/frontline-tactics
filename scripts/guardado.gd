@@ -60,7 +60,7 @@ static func capturar(main: Node) -> Dictionary:
 		datos["duenos"].append([c.x, c.y, mapa.duenos[c]])
 	for u in mapa.unidades.values():
 		datos["unidades"].append({"tipo": u.tipo, "equipo": u.equipo, "x": u.celda.x, "y": u.celda.y,
-			"vida": u.vida, "rango": u.rango, "movio": u.ya_se_movio, "ataco": u.ya_ataco, "bono": u.bono_mov, "edad": u.edad, "def": u.bono_def, "paral": u.paralizada,
+			"vida": u.vida, "rango": u.rango, "movio": u.ya_se_movio, "ataco": u.ya_ataco, "bono": u.bono_mov, "edad": u.edad, "def": u.bono_def, "paral": u.paralizada, "veneno": u.envenenado, "electro": u.electrocutado,
 			"fuego": u.ardiendo, "ix": u.celda_inicio.x, "iy": u.celda_inicio.y})
 	for c in reglas._captura:
 		var u := mapa.unidad_en(c)
@@ -183,6 +183,8 @@ static func aplicar(main: Node, datos: Dictionary) -> void:
 		u.bono_mov = int(d.get("bono", 0))
 		u.bono_def = int(d.get("def", 0))
 		u.paralizada = bool(d.get("paral", false))
+		u.envenenado = int(d.get("veneno", 0))
+		u.electrocutado = bool(d.get("electro", false))
 		if u.paralizada:
 			u.modulate = Color(0.6, 0.8, 1.0)
 		if not u.paralizada:

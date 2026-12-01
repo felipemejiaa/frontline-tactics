@@ -4,7 +4,7 @@ Uso:
     python herramientas/preparar_sonidos.py <carpeta_combat> <carpeta_impact> <carpeta_rpg> <carpeta_jingles> <carpeta_voces> <war_horns.wav>
         <carpeta_medieval> <carpeta_choques> <aguila.wav> <relinchos.wav> <resoplidos.wav>
         <catapulta.wav> <fuego_whoosh.flac> <dragon_fuego.wav> <ciclope.wav> <calls_beyond_earth.wav>
-        <boom.wav> <cannon_shots.wav> <muffled_explosion.wav>
+        <boom.wav> <cannon_shots.wav> <muffled_explosion.wav> <sizzle.wav> <bubbling.wav>
 
   carpeta_combat: "Combat Sound Effects Pack" (OpenGameArt, 150gameeffectsounds.zip)
   carpeta_impact: Kenney Impact Sounds (kenney_impact-sounds.zip)
@@ -26,6 +26,8 @@ Uso:
   boom.wav:       "Cinematic Boom" de rhapsodize (Freesound 255111, CC0)
   cannon_shots:   "Cannon shots" de Andykub (Freesound 415293, CC0)
   muffled:        "Muffled Distant Explosion" de NenadSimic (OpenGameArt, CC0)
+  sizzle.wav:     "Sizzle" de roboroo (Freesound 436791, CC0): el «Tssss» del quemado
+  bubbling.wav:   "Bubbling" de pillwave (Freesound 423959, CC0): burbujas del envenenado
 
 Las explosiones NO se comprimen ni se saturan (eso hacía la estática del final): solo se
 mezclan y se baja todo si el pico pasa de 0.95.
@@ -72,6 +74,8 @@ CB = "calls"
 BO = "boom"
 CN = "canon_real"
 MU = "muffled"
+SZ = "sizzle"
+BU = "bubbling"
 SELECCION = {
     # Interfaz
     "clic": ([(I, "Audio/impactWood_light_000.ogg", 0), (I, "Audio/impactWood_light_001.ogg", 0)], 0.06, 0.3),
@@ -414,14 +418,29 @@ def mezclas(paquetes):
     guardar("grito", nivelar(x, 0.16))
 
 
+def mezclas_estados(paquetes):
+    """Estados alterados: el chisporroteo del quemado y las burbujas espesas del veneno."""
+    def hp(x, corte=90):
+        return sosfilt(butter(4, corte, "high", fs=SR, output="sos"), x)
+    sz = hp(cargar(paquetes[SZ]), 150)
+    for i, f in enumerate([1.0, 0.85, 1.15]):
+        guardar(f"chisporroteo_{i + 1}", nivelar(recortar(tono(sz, f), 0.0, 0.7, 0.003, 0.2), 0.11))
+    # burbujas: más graves y lentas, para que suenen a veneno espeso y no a vaso de agua
+    bu = hp(cargar(paquetes[BU]), 100)
+    for i, desde in enumerate([0.1, 1.9, 4.8]):
+        x = tono(recortar(bu, desde, 0.9, 0.02, 0.25), 0.7)
+        x = sosfilt(butter(2, 2500, "low", fs=SR, output="sos"), x)
+        guardar(f"burbujas_{i + 1}", nivelar(x, 0.10))
+
+
 def main():
-    if len(sys.argv) != 20:
+    if len(sys.argv) != 22:
         print(__doc__)
         sys.exit(1)
     paquetes = {C: sys.argv[1], I: sys.argv[2], R: sys.argv[3], J: sys.argv[4], V: sys.argv[5], H: sys.argv[6],
                 M: sys.argv[7], W: sys.argv[8], A: sys.argv[9], RL: sys.argv[10], RS: sys.argv[11],
                 CA: sys.argv[12], FW: sys.argv[13], DF: sys.argv[14], CI: sys.argv[15], CB: sys.argv[16],
-                BO: sys.argv[17], CN: sys.argv[18], MU: sys.argv[19]}
+                BO: sys.argv[17], CN: sys.argv[18], MU: sys.argv[19], SZ: sys.argv[20], BU: sys.argv[21]}
     for nombre, (fuentes, rms, maximo) in SELECCION.items():
         for i, (paq, archivo, desde) in enumerate(fuentes):
             x = nivelar(limpiar(cargar(os.path.join(paquetes[paq], archivo)), desde, maximo), rms)
@@ -429,6 +448,7 @@ def main():
     mezclas(paquetes)
     mezclas_nuevas(paquetes)
     mezclas_seleccion(paquetes)
+    mezclas_estados(paquetes)
     print("listo")
 
 

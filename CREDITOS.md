@@ -45,6 +45,8 @@ Recortados, nivelados y pasados a OGG con `herramientas/preparar_sonidos.py`.
 - **rhapsodize** — [Cinematic Boom](https://freesound.org/s/255111) (explosiones, Fuego de asedio y Cataclismo).
 - **Andykub** — [Cannon shots](https://freesound.org/s/415293) (cañonazos de las explosiones).
 - **NenadSimic** — [Muffled Distant Explosion](https://opengameart.org/content/muffled-distant-explosion) (cola grave del boom).
+- **roboroo** — [Sizzle](https://freesound.org/people/roboroo/sounds/436791/) (el «Tssss» cuando el fuego quema).
+- **pillwave** — [Bubbling](https://freesound.org/s/423959/) (burbujas del veneno, más graves).
 - **Resaural** — [Calls Beyond Earth](https://freesound.org/s/466871) (rugido del dragón ancestral).
 - Voces al elegir infantería: Warrior Voice Pack (arriba).
 

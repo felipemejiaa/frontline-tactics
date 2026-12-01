@@ -114,7 +114,7 @@ const DISTANCIA_TORRETA := 2
 ## Una construcción que no ataca tiene ataque 0 y alcance 0.
 const _F := {
 	"infanteria": [
-		[12, 5, 2, 3, 1, 1, 1000, ["furia"]],                       # Vikingo
+		[12, 5, 2, 3, 1, 1, 1000, ["furia", "escudo_madera"]],      # Vikingo
 		[15, 6, 4, 3, 1, 1, 1800, ["escudo"]],                      # Caballero
 		[20, 8, 5, 3, 1, 1, 3000, ["escudo", "inspirar"]],          # Caballero dorado
 	],
@@ -173,6 +173,7 @@ const HABILIDADES_UNIDAD := {
 	"asedio": ["Asedio", "Doble daño a edificios, muros y Centro Urbano."],
 	"fuego": ["Fuego", "El objetivo arde: pierde 1 de vida al empezar sus 2 próximos turnos (no lo mata)."],
 	"furia": ["Furia", "+2 de ataque si está herido."],
+	"escudo_madera": ["Escudo de madera", "Se cubre: recibe 25 % menos de flechas, virotes y magia."],
 	"inspirar": ["Inspirar", "Los aliados pegados a esta unidad tienen +1 de ataque."],
 	"cuerpo_debil": ["Cuerpo a cuerpo débil", "Pegado al enemigo (1 casilla) pelea con su cuchillo: la mitad de su ataque."],
 	"automatica": ["Automática", "Al terminar tu turno dispara sola si no la usaste."],
@@ -183,6 +184,12 @@ const BONO_CARGA := 3
 const CASILLAS_CARGA := 3
 const BONO_FURIA := 2
 const BONO_INSPIRAR := 1
+## Escudo de madera (vikingo): cuánto para de flechas, virotes y magia (el Escudo para la mitad).
+const PARA_ESCUDO_MADERA := 0.25
+## Envenenado: turnos que dura (pierde 1 de vida al empezar cada uno; el veneno SÍ puede matar).
+const TURNOS_VENENO := 3
+## Electrocutado (Rayo celestial): hasta su próximo turno no contraataca, y en ese turno tiene esto menos de movimiento.
+const MOV_ELECTROCUTADO := 2
 const TURNOS_FUEGO := 2
 ## Cada punto de Defensa (de la unidad y del terreno) quita este porcentaje del daño...
 const DEFENSA_POR_PUNTO := 0.08
@@ -360,7 +367,7 @@ const HABILIDADES := {
 		"texto": "Un halcón vigila: ves todo el mapa durante este turno"},
 	# ---- Edad Arcana ----
 	"rayo": {"nombre": "Rayo celestial", "precio": 3500, "objetivo": "enemigo", "edad": 3, "porcentaje": 0.75,
-		"max_turno": 2, "texto": "Cae un rayo gigante: 75 % de daño a un enemigo que veas, ignora la Defensa (puede destruirlo)"},
+		"max_turno": 2, "texto": "Cae un rayo gigante: 75 % de daño a un enemigo que veas, ignora la Defensa (puede destruirlo). Lo deja electrocutado: no contraataca y se mueve 2 menos"},
 	"cataclismo": {"nombre": "Cataclismo", "precio": 15000, "objetivo": "casilla", "edad": 3, "max_turno": 1,
 		"texto": "Destrucción total en un radio de 3, también al Centro Urbano (¡y a lo tuyo!)"},
 }

@@ -36,6 +36,16 @@ var ardiendo := 0:
 	set(valor):
 		ardiendo = maxi(0, valor)
 		queue_redraw()
+## Turnos que le quedan envenenada: pierde 1 de vida al empezar cada uno (puede morir).
+var envenenado := 0:
+	set(valor):
+		envenenado = maxi(0, valor)
+		queue_redraw()
+## Electrocutada (Rayo celestial): no contraataca hasta su próximo turno, y en ese turno se mueve menos.
+var electrocutado := false:
+	set(valor):
+		electrocutado = valor
+		queue_redraw()
 ## Defensa extra temporal (Muralla, Blindaje) y parálisis (Parálisis).
 var bono_def := 0
 var paralizada := false
@@ -48,6 +58,8 @@ var halo := false:
 
 
 var _esc := Arte.ESC
+var _sobre: Node2D
+var _con_estados := false
 var _destellando := false
 var _furia_dibujada := false
 ## Variante de dibujo (por si alguna unidad tiene dibujos alternativos).
@@ -72,6 +84,10 @@ func _ready() -> void:
 	# La sombra va en el suelo, justo bajo los pies: el origen del sprite ya es el punto de apoyo
 	# (el "offset" solo mueve el dibujo, no a los hijos). Se compensa la escala del sprite.
 	sombra.scale = sombra.scale / _esc
+	# capa por encima del dibujo de la unidad para los estados (llamas, burbujas, chispazos)
+	_sobre = Node2D.new()
+	_sobre.draw.connect(_dibujar_estados)
+	add_child(_sobre)
 	sombra.position = Vector2(0, 2.0 / _esc)
 	add_child(sombra)
 	mirar_hacia(Vector2(1, 1) if equipo == "azul" else Vector2(-1, 1))
@@ -205,8 +221,16 @@ func _process(delta: float) -> void:
 	if tipo == "muro" and anim in ["hit", "death"]:
 		queue_redraw()
 	var con_furia := _con_furia()
-	if ardiendo > 0:
+	if ardiendo > 0 or envenenado > 0 or electrocutado:
 		queue_redraw()
+		if _sobre != null:
+			_sobre.queue_redraw()
+			_con_estados = true
+	elif _con_estados:
+		_con_estados = false   # se le pasó: borrar lo que quedó dibujado
+		_sobre.queue_redraw()
+	if envenenado > 0 and not halo and not _destellando:
+		self_modulate = Color(0.8, 1.0, 0.7)   # tinte verde mientras esté envenenada
 	if con_furia or _furia_dibujada:
 		_furia_dibujada = con_furia
 		queue_redraw()
@@ -268,6 +292,85 @@ func _dibujar_furia() -> void:
 			Color(1, 0.3 + 0.3 * (1.0 - fase), 0.1, (1.0 - fase) * 0.8))
 
 
+## Dibuja los estados encima de la unidad (en la capa _sobre).
+func _dibujar_estados() -> void:
+	_sobre.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE / _esc)
+	if ardiendo > 0:
+		_dibujar_llamas(_sobre)
+	if envenenado > 0:
+		_dibujar_veneno(_sobre)
+	if electrocutado:
+		_dibujar_chispazos(_sobre)
+
+
+## Quemado: rodeado de llamas que bailan (dibujadas a mano: tres capas, rojo, naranja y amarillo).
+func _dibujar_llamas(c: CanvasItem) -> void:
+	var t := Time.get_ticks_msec() / 1000.0
+	for k in 7:
+		var ang := k * TAU / 7.0 + t * 0.6
+		var delante := sin(ang) > -0.2
+		if not delante:
+			continue   # las de atrás las tapa el cuerpo
+		var base := Vector2(cos(ang) * 15.0, sin(ang) * 6.0 + 3.0)
+		var alto := 13.0 + 5.0 * sin(t * 7.0 + k * 1.7) + (5.0 if abs(cos(ang)) > 0.7 else 0.0)
+		var ancho := 4.5 + 1.0 * sin(t * 9.0 + k)
+		var meneo := sin(t * 8.0 + k * 2.1) * 2.0
+		_llama(c, base, alto, ancho, meneo, Color(0.9, 0.2, 0.05, 0.55))
+		_llama(c, base + Vector2(0, -1), alto * 0.72, ancho * 0.7, meneo * 0.8, Color(1.0, 0.55, 0.1, 0.7))
+		_llama(c, base + Vector2(0, -2), alto * 0.42, ancho * 0.42, meneo * 0.6, Color(1.0, 0.92, 0.45, 0.85))
+	# chispitas que suben
+	for k in 4:
+		var fase := fmod(t * 0.9 + k * 0.25, 1.0)
+		var x := sin(k * 3.1 + t) * 12.0
+		c.draw_circle(Vector2(x, -6.0 - fase * 48.0), 1.3, Color(1, 0.8, 0.3, 1.0 - fase))
+
+
+## Una llama: gota con la punta arriba que se mece.
+func _llama(c: CanvasItem, base: Vector2, alto: float, ancho: float, meneo: float, color: Color) -> void:
+	var p := PackedVector2Array()
+	var n := 10
+	for i in n + 1:   # media vuelta abajo (la base redonda)
+		var a := PI * i / n
+		p.append(base + Vector2(cos(a) * ancho, sin(a) * ancho * 0.5))
+	# lado izquierdo subiendo a la punta y bajando por el derecho
+	p.append(base + Vector2(-ancho * 0.9 + meneo * 0.3, -alto * 0.35))
+	p.append(base + Vector2(-ancho * 0.45 + meneo * 0.7, -alto * 0.7))
+	p.append(base + Vector2(meneo, -alto))
+	p.append(base + Vector2(ancho * 0.45 + meneo * 0.7, -alto * 0.65))
+	p.append(base + Vector2(ancho * 0.9 + meneo * 0.3, -alto * 0.3))
+	c.draw_colored_polygon(p, color)
+
+
+## Envenenado: brillo verde en el suelo y burbujas moradas que suben y revientan.
+func _dibujar_veneno(c: CanvasItem) -> void:
+	var t := Time.get_ticks_msec() / 1000.0
+	for k in 6:
+		var fase := fmod(t * 0.7 + k * 0.167, 1.0)
+		var x := sin(k * 2.3 + t * 2.0) * 10.0
+		var pos := Vector2(x, -4.0 - fase * 40.0)
+		var radio := 1.5 + 2.5 * fase
+		var a := 0.85 if fase < 0.85 else (1.0 - fase) / 0.15 * 0.85   # revienta arriba
+		c.draw_circle(pos, radio, Color(0.65, 0.3, 0.9, a * 0.5))
+		c.draw_arc(pos, radio, 0.0, TAU, 12, Color(0.8, 0.5, 1.0, a), 1.0)
+		c.draw_circle(pos + Vector2(-radio * 0.35, -radio * 0.35), radio * 0.25, Color(1, 1, 1, a * 0.7))
+
+
+## Electrocutado: chispazos azules que saltan alrededor del cuerpo.
+func _dibujar_chispazos(c: CanvasItem) -> void:
+	var t := Time.get_ticks_msec() / 1000.0
+	var paso := int(t * 12.0)
+	for k in 3:
+		var semilla := (paso * 7 + k * 13) % 23
+		if (paso + k) % 3 == 0:
+			continue   # parpadea
+		var centro := Vector2(-12.0 + semilla * 1.1, -40.0 + float((semilla * 5) % 34))
+		var p := PackedVector2Array([centro])
+		for i in 3:
+			p.append(p[-1] + Vector2(randf_range(-5, 5), randf_range(3, 7)))
+		c.draw_polyline(p, Color(0.75, 0.9, 1.0, 0.95), 1.6)
+		c.draw_polyline(p, Color(0.4, 0.7, 1.0, 0.35), 4.0)
+
+
 func _draw() -> void:
 	if tipo == "muro":
 		_dibujar_muro()
@@ -275,11 +378,14 @@ func _draw() -> void:
 	if _con_furia():
 		_dibujar_furia()
 		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE / _esc)
-	if ardiendo > 0:
-		# llamita encima de la cabeza mientras arde (habilidad Fuego)
+	# brillo en el suelo de los estados (las llamas, burbujas y chispas van encima, en _sobre)
+	if ardiendo > 0 or envenenado > 0:
 		var t := Time.get_ticks_msec() / 1000.0
-		var tam := 12.0 + 2.0 * sin(t * 9.0)
-		draw_texture_rect(Espectaculo.textura("flame6"), Rect2(-tam * 0.5 + 10, -58 - tam, tam, tam * 1.3), false, Color(1, 0.55, 0.15, 0.95))
+		draw_set_transform(Vector2(0, 2) / _esc, 0.0, Vector2(1.0, 0.45) / _esc)
+		var r := 24.0 + 2.0 * sin(t * 6.0)
+		var c := Color(1, 0.45, 0.05, 0.6) if ardiendo > 0 else Color(0.4, 1.0, 0.25, 0.45)
+		draw_texture_rect(Espectaculo.textura("circle5"), Rect2(-r, -r, r * 2, r * 2), false, c)
+		draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE / _esc)
 	if halo:
 		var latido := 0.5 + 0.5 * sin(Time.get_ticks_msec() / 220.0)
 		var p := Hex.poligono(Vector2i.ZERO, 0.8 + 0.1 * latido)

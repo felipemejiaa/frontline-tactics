@@ -133,6 +133,32 @@ func _initialize() -> void:
 	revisar(not reglas.usar_cataclismo("azul", Vector2i(7, 0)), "un Cataclismo por turno")
 	revisar(reglas.motivo_no_compra("dragon", "azul") == "", "dragón desbloqueado")
 
+	print("Estados: electrocutado, envenenado y escudo de madera")
+	var e3 := mapa.crear_unidad("infanteria", "rojo", Vector2i(6, 1))
+	e3.edad = 3
+	reglas.al_empezar_turno("azul")
+	reglas.creditos["azul"] = 40000
+	revisar(reglas.usar_rayo("azul", e3) and e3.electrocutado, "el Rayo deja electrocutado")
+	var pegador := mapa.crear_unidad("infanteria", "azul", Vector2i(5, 1))
+	pegador.edad = 1
+	revisar(reglas.estimar(pegador, e3, pegador.celda)["contra"] == 0, "electrocutado no contraataca")
+	e3.reiniciar_turno()
+	reglas.al_empezar_turno("rojo")
+	revisar(not e3.electrocutado and e3.movimiento() == e3.datos()["movimiento"] - Datos.MOV_ELECTROCUTADO, "en su turno se le pasa, pero se mueve 2 menos")
+	e3.vida = 2
+	reglas.envenenar(e3)
+	reglas.al_empezar_turno("rojo")
+	revisar(e3.vida == 1 and e3.envenenado == Datos.TURNOS_VENENO - 1, "el veneno quita 1 por turno")
+	reglas.al_empezar_turno("rojo")
+	revisar(mapa.unidad_en(Vector2i(6, 1)) == null, "el veneno sí puede matar")
+	var vik := mapa.crear_unidad("infanteria", "rojo", Vector2i(6, 1))
+	vik.edad = 1
+	var jinete_r := mapa.crear_unidad("caballeria", "rojo", Vector2i(7, 1))
+	revisar(vik.tiene("escudo_madera") and reglas.se_cubre(vik) and reglas.factor_cubierto(vik) == 0.75, "el vikingo para 25 % con su escudo de madera")
+	mapa.eliminar_unidad(vik)
+	mapa.eliminar_unidad(jinete_r)
+	mapa.eliminar_unidad(pegador)
+
 	print("Economía y niveles de unidad")
 	revisar(Reglas.CREDITOS_INICIALES == 1000 and Datos.INGRESO_POR_EDIFICIO == 200, "menos dinero inicial e ingreso por edificio")
 	revisar(Datos.COSTO_EDAD[2] >= 6000 and Datos.COSTO_EDAD[3] >= 14000, "las mejoras son caras")
