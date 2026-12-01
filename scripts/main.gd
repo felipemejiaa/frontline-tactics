@@ -1319,13 +1319,15 @@ func animar_marcha(equipo: String) -> void:
 ## se levantan ondas doradas y la niebla se va despejando detrás de ella: al terminar ves
 ## todo el mapa este turno.
 func animar_halcon(equipo: String) -> void:
+	var lado := 1.0 if equipo == "azul" else -1.0
+	# hasta que pase el águila la niebla sigue como estaba (nada se destapa durante el cartel)
+	if not modo_prueba:
+		mapa.barrido_halcon = [-lado * 1e9, lado]
 	await _anunciar("OJO DEL HALCÓN", Color(0.95, 0.85, 0.55), "Un halcón vigila todo el mapa este turno", equipo)
 	if modo_prueba:
 		return
 	Sonido.reproducir("aguila")
 	var vista := _vista_mundo()
-	var luz := _oscurecer(0.18, 0.4, Color(1.0, 0.85, 0.45))
-	var lado := 1.0 if equipo == "azul" else -1.0
 	var c := vista.get_center()
 	# picada desde arriba (cerca de la cámara, grande) y salida subiendo por el otro lado
 	var p0 := Vector2(c.x - lado * (vista.size.x * 0.5 + 60), vista.position.y - 60)
@@ -1334,7 +1336,6 @@ func animar_halcon(equipo: String) -> void:
 	var curva := func(k: float) -> Vector2:
 		return p0.lerp(p1, k).lerp(p1.lerp(p2, k), k)
 	# la niebla se va borrando detrás del águila (la vista se repinta sola cada cuadro)
-	mapa.barrido_halcon = [p0.x, lado]
 	var aguila := Espectaculo.aguila()
 	aguila.z_index = 30
 	mapa.add_child(aguila)
@@ -1377,7 +1378,6 @@ func animar_halcon(equipo: String) -> void:
 	Efectos.onda(mapa, c, vista.size.x * 0.7, Color(1, 0.95, 0.7), 0.9)
 	aguila.queue_free()
 	sombra.queue_free()
-	_aclarar(luz, 0.5)
 	await _esperar(0.3)
 
 

@@ -4,6 +4,7 @@ Uso:
     python herramientas/preparar_sonidos.py <carpeta_combat> <carpeta_impact> <carpeta_rpg> <carpeta_jingles> <carpeta_voces> <war_horns.wav>
         <carpeta_medieval> <carpeta_choques> <aguila.wav> <relinchos.wav> <resoplidos.wav>
         <catapulta.wav> <fuego_whoosh.flac> <dragon_fuego.wav> <ciclope.wav> <calls_beyond_earth.wav>
+        <boom.wav> <cannon_shots.wav> <muffled_explosion.wav>
 
   carpeta_combat: "Combat Sound Effects Pack" (OpenGameArt, 150gameeffectsounds.zip)
   carpeta_impact: Kenney Impact Sounds (kenney_impact-sounds.zip)
@@ -22,6 +23,12 @@ Uso:
   dragon_fuego:   "S42-03 Dragon spits fire; breathy roar" de craigsmith (Freesound 675519, CC0)
   ciclope.wav:    "Cyclops Monster" de jonccox (Freesound 191809, CC0)
   calls_beyond_earth.wav: "Calls Beyond Earth" de Resaural (Freesound 466871, CC0)
+  boom.wav:       "Cinematic Boom" de rhapsodize (Freesound 255111, CC0)
+  cannon_shots:   "Cannon shots" de Andykub (Freesound 415293, CC0)
+  muffled:        "Muffled Distant Explosion" de NenadSimic (OpenGameArt, CC0)
+
+Las explosiones NO se comprimen ni se saturan (eso hacía la estática del final): solo se
+mezclan y se baja todo si el pico pasa de 0.95.
 
 Ojo: las grabaciones de craigsmith empiezan con la voz del archivista que dice el número de la
 toma; esa parte se salta siempre.
@@ -62,6 +69,9 @@ FW = "fuego_whoosh"
 DF = "dragon_fuego"
 CI = "ciclope"
 CB = "calls"
+BO = "boom"
+CN = "canon_real"
+MU = "muffled"
 SELECCION = {
     # Interfaz
     "clic": ([(I, "Audio/impactWood_light_000.ogg", 0), (I, "Audio/impactWood_light_001.ogg", 0)], 0.06, 0.3),
@@ -76,9 +86,6 @@ SELECCION = {
     # Asedio y fuego
     "canon": ([(C, "04_magic_spells/Earth Spell Impact 4_s07.wav", 0.15),
                (C, "04_magic_spells/Earth Spell Impact 2_s07.wav", 0.35)], 0.15, 0.9),
-    "explosion": ([(C, "03_explosions_destruction/explosion_crunch_000_48kHz_16bit_0.78s_e875be4e_s04.wav", 0),
-                   (C, "03_explosions_destruction/explosion_crunch_001_48kHz_16bit_1.36s_5803a7f0_s04.wav", 0),
-                   (C, "03_explosions_destruction/explosion_crunch_003_48kHz_16bit_1.55s_4b973e9c_s04.wav", 0)], 0.16, 1.4),
     "fuego": ([(C, "04_magic_spells/Fire Spell Impact 4_s06.wav", 0),
                (C, "04_magic_spells/Fire Spell Impact 5_s06.wav", 0.2)], 0.13, 1.3),
     # Habilidades
@@ -311,13 +318,19 @@ def mezclas_seleccion(paquetes):
     guardar("asedio_lanzar", nivelar(mezclar(1.6, [(recortar(cat, 0.05, 1.1, 0.005, 0.4), 0.0, 1.0),
                                                    (recortar(whoosh, 0.0, 1.4, 0.01, 0.5), 0.25, 0.7)]), 0.15))
     guardar("asedio_vuelo", nivelar(recortar(tono(whoosh, 0.8), 0.0, 1.6, 0.05, 0.6), 0.12))
-    ex = "03_explosions_destruction/"
-    golpe = recortar(cat, 1.95, 1.0, 0.005, 0.3)
-    x = mezclar(2.2, [(golpe, 0.0, 0.9), (g(C, ex + "explosion_crunch_001_48kHz_16bit_1.36s_5803a7f0_s04.wav", corte=60), 0.0, 0.9),
-                      (g(C, "04_magic_spells/Fire Spell Impact 2_s06.wav", 0, 1.5), 0.1, 0.6)])
-    f = int(SR * 0.6)
-    x[-f:] *= np.linspace(1, 0, f)
-    guardar("asedio_impacto", nivelar(np.tanh(x / np.max(np.abs(x)) * 1.6), 0.18))
+    boom = hp(cargar(paquetes[BO]), 45)
+    canon = hp(cargar(paquetes[CN]), 50)
+    lejos = hp(cargar(paquetes[MU]), 45)
+    disparos = [recortar(canon, a, 1.3, 0.002, 0.5) for a in (3.28, 53.78, 69.58)]
+    golpe = recortar(cat, 1.95, 0.8, 0.005, 0.3)
+    x = mezclar(3.2, [(disparos[0], 0.0, 1.0), (recortar(boom, 0.0, 3.0, 0.002, 1.2), 0.02, 0.9),
+                      (recortar(lejos, 0.0, 3.0, 0.01, 1.2), 0.15, 0.7), (golpe, 0.0, 0.5),
+                      (g(C, "04_magic_spells/Fire Spell Impact 2_s06.wav", 0, 1.5), 0.15, 0.35)])
+    guardar("asedio_impacto", nivelar(x, 0.17))
+    # Explosión común (catapulta, meteoros, bola del mago): un cañonazo real con algo de boom.
+    for i in range(3):
+        x = mezclar(1.8, [(disparos[i], 0.0, 1.0), (recortar(boom, 0.0, 1.8, 0.002, 0.9), 0.01, 0.45)])
+        guardar(f"explosion_{i + 1}", nivelar(x, 0.15))
     # Aliento del dragón: rugido con chorro de fuego.
     df = hp(cargar(paquetes[DF]), 80)
     for i, (desde, largo) in enumerate([(3.9, 1.6), (9.1, 1.6), (25.1, 1.6)]):
@@ -361,25 +374,25 @@ def mezclas(paquetes):
         capas.append((bombo[k % 5], t, v))
         capas.append((golpe[k % 3], t, v * 0.6))
     guardar("tambores", nivelar(mezclar(3.0, capas), 0.17))
-    # Cataclismo: varias explosiones encima, un estruendo grave y escombros que caen.
-    ex = "03_explosions_destruction/"
+    # Cataclismo: boom de película, cañonazos encima, un estruendo lejano y escombros que caen.
+    # Sin saturar (la compresión fuerte era la que hacía la estática del final).
+    boom = sosfilt(butter(4, 45, "high", fs=SR, output="sos"), cargar(paquetes[BO]))
+    canon = sosfilt(butter(4, 50, "high", fs=SR, output="sos"), cargar(paquetes[CN]))
+    lejos = sosfilt(butter(4, 45, "high", fs=SR, output="sos"), cargar(paquetes[MU]))
     capas = [
-        (g(C, ex + "explosion_crunch_004_48kHz_16bit_1.98s_b6838d5c_s04.wav", corte=55), 0.0, 1.0),
-        (g(C, ex + "explosion_crunch_001_48kHz_16bit_1.36s_5803a7f0_s04.wav", corte=55), 0.0, 0.9),
-        (g(C, ex + "explosion_crunch_000_48kHz_16bit_0.78s_e875be4e_s04.wav", corte=55), 0.05, 0.8),
-        (g(C, ex + "low_frequency_explosion_000_48kHz_16bit_2s_84586419_s04.wav", corte=50), 0.0, 1.2),
-        (g(C, "04_magic_spells/Earth Spell Impact 2_s07.wav", 0.4, corte=60), 0.0, 0.8),
-        (g(C, ex + "explosion_crunch_003_48kHz_16bit_1.55s_4b973e9c_s04.wav", corte=55), 0.55, 0.7),
-        (g(C, "04_magic_spells/Earth Spell Impact 5_s07.wav", 0.7, corte=60), 0.6, 0.6),
-        (g(C, "04_magic_spells/Fire Spell Impact 2_s06.wav", 0.7), 1.1, 0.5),
+        (recortar(boom, 0.0, 4.0, 0.002, 1.5), 0.0, 1.0),
+        (recortar(canon, 69.58, 1.4, 0.002, 0.6), 0.0, 0.9),
+        (recortar(canon, 3.28, 1.4, 0.002, 0.6), 0.35, 0.7),
+        (recortar(canon, 53.78, 1.4, 0.002, 0.6), 0.8, 0.6),
+        (recortar(lejos, 0.0, 3.5, 0.01, 1.5), 0.4, 0.9),
+        (g(C, "04_magic_spells/Fire Spell Impact 2_s06.wav", 0.7), 1.1, 0.4),
     ]
     for i in range(8):
-        capas.append((madera_l[i % 5], rng.uniform(1.2, 2.8), rng.uniform(0.15, 0.35)))
-    x = mezclar(4.0, capas)
-    x = np.tanh(x / np.max(np.abs(x)) * 2.2)   # comprimido: suena fuerte todo el tiempo
-    f = int(SR * 1.2)
+        capas.append((madera_l[i % 5], rng.uniform(1.2, 2.8), rng.uniform(0.1, 0.25)))
+    x = mezclar(4.2, capas)
+    f = int(SR * 1.0)
     x[-f:] *= np.linspace(1, 0, f) ** 1.5
-    guardar("cataclismo", nivelar(x, 0.30))
+    guardar("cataclismo", nivelar(x, 0.24))
     # Cuerno de guerra: la primera llamada de "War Horns".
     x = limpiar(cargar(paquetes[H]), 0.4, 4.2)
     f = int(SR * 0.8)
@@ -402,12 +415,13 @@ def mezclas(paquetes):
 
 
 def main():
-    if len(sys.argv) != 17:
+    if len(sys.argv) != 20:
         print(__doc__)
         sys.exit(1)
     paquetes = {C: sys.argv[1], I: sys.argv[2], R: sys.argv[3], J: sys.argv[4], V: sys.argv[5], H: sys.argv[6],
                 M: sys.argv[7], W: sys.argv[8], A: sys.argv[9], RL: sys.argv[10], RS: sys.argv[11],
-                CA: sys.argv[12], FW: sys.argv[13], DF: sys.argv[14], CI: sys.argv[15], CB: sys.argv[16]}
+                CA: sys.argv[12], FW: sys.argv[13], DF: sys.argv[14], CI: sys.argv[15], CB: sys.argv[16],
+                BO: sys.argv[17], CN: sys.argv[18], MU: sys.argv[19]}
     for nombre, (fuentes, rms, maximo) in SELECCION.items():
         for i, (paq, archivo, desde) in enumerate(fuentes):
             x = nivelar(limpiar(cargar(os.path.join(paquetes[paq], archivo)), desde, maximo), rms)

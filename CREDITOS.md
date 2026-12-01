@@ -34,7 +34,7 @@ Recortados, nivelados y pasados a OGG con `herramientas/preparar_sonidos.py`.
 - **John Carroll** — [Warrior Voice Pack](https://johncarroll.itch.io/warrior-voice-pack) (Grito de guerra).
 - **Eldritch Grim** — [War Horns](https://opengameart.org/content/war-horns) (cuerno de guerra).
 - **Combat Sound Effects Pack** — [OpenGameArt](https://opengameart.org/node/195932), compilación CC0 de:
-  - Kenney — [Sci-fi Sounds](https://kenney.nl/assets/sci-fi-sounds) (explosiones, unidad destruida, Cataclismo).
+  - Kenney — [Sci-fi Sounds](https://kenney.nl/assets/sci-fi-sounds) (unidad destruida).
   - lentikula — [Basic Spell Impacts](https://lentikula.itch.io/freecc0-basic-spell-impacts-sfx) (fuego, meteoros, rayos), [Druid Spell Impacts](https://lentikula.itch.io/druid-spell-impacts) (catapulta, Cataclismo) y [Healing Spell Impacts](https://lentikula.itch.io/healing-spell-impacts) (Curación y Bendición).
 
 - **Ben Jaszczak y Brian Nelson** — [Medieval sound effects: Weapon Textures](https://opengameart.org/node/146862) (arco, ballesta, flechas que pasan silbando, espadas) y Weapon on Weapon (choque de espadas).
@@ -42,6 +42,9 @@ Recortados, nivelados y pasados a OGG con `herramientas/preparar_sonidos.py`.
 - **craigsmith** — [Horse Whinnies](https://freesound.org/s/437100) y [Four Horse Snorts](https://freesound.org/s/437111) (hipogrifo y caballería), [Catapult Launch and Hit Target](https://freesound.org/s/479921) (Fuego de asedio) y [Dragon spits fire](https://freesound.org/s/675519) (aliento del dragón).
 - **LookIMadeAThing** — [Basic Fire whoosh](https://freesound.org/s/260554) (bola del Fuego de asedio en el aire).
 - **jonccox** — [Cyclops Monster](https://freesound.org/s/191809) (rugido del dragón joven).
+- **rhapsodize** — [Cinematic Boom](https://freesound.org/s/255111) (explosiones, Fuego de asedio y Cataclismo).
+- **Andykub** — [Cannon shots](https://freesound.org/s/415293) (cañonazos de las explosiones).
+- **NenadSimic** — [Muffled Distant Explosion](https://opengameart.org/content/muffled-distant-explosion) (cola grave del boom).
 - **Resaural** — [Calls Beyond Earth](https://freesound.org/s/466871) (rugido del dragón ancestral).
 - Voces al elegir infantería: Warrior Voice Pack (arriba).
 

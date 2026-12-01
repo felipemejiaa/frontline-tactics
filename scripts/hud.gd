@@ -320,11 +320,15 @@ func _on_boton_salir() -> void:
 		confirmar("¿Salir al menú?", "Vuelves al menú principal.", "Salir", ir_al_menu_principal)
 
 
-## "Salir sin guardar": vuelve al menú sin guardar lo de ahora. Si la partida se guardó sola
-## al empezar el turno, «Continuar» sigue desde ese momento.
+## "Salir sin guardar": vuelve al menú y la partida NO queda guardada (se borra también el
+## guardado automático del comienzo del turno). Para guardar está «Guardar y salir».
 func _on_salir_sin_guardar() -> void:
-	var texto := "Se pierde lo que hiciste en este turno." if _guarda_al_salir else "Vuelves al menú principal."
-	confirmar("¿Salir sin guardar?", texto, "Sí, salir", ir_al_menu_principal)
+	if not _guarda_al_salir:
+		confirmar("¿Salir al menú?", "Vuelves al menú principal.", "Sí, salir", ir_al_menu_principal)
+		return
+	confirmar("¿Salir sin guardar?", "La partida no se guarda y no podrás continuarla.", "Sí, salir", func():
+		Guardado.borrar()
+		ir_al_menu_principal())
 
 
 ## Ventana para confirmar: título, texto y dos botones ("si" hace la acción, "Cancelar" vuelve).
